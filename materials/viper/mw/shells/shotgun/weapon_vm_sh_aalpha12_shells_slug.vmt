@@ -1,0 +1,27 @@
+"VertexLitGeneric"
+{
+	$basetexture	"viper/mw/shells/shotgun/weapon_vm_sh_aalpha12_shells_slug_c"
+	$bumpmap	"viper/mw/shells/shotgun/weapon_vm_sh_aalpha12_shells_n"
+	$phongexponenttexture	"viper/mw/shells/shotgun/weapon_vm_sh_aalpha12_shells_m"
+	$color2	"[ .3 .3 .3 ]" //this controls the colors of the metallic part
+	$blendtintbybasealpha	"1" //this allows us to control the metallic parts
+
+	$phong	"1"
+	$phongboost	"5"
+	$phongexponent	"30"
+	$phongalbedotint	"1"
+	"$PhongFresnelRanges"	    "[ 2 4 30 ]" //x = front facing, y = in between, z = parallel facing
+
+	$envmap	"env_cubemap"
+	$basemapalphaenvmapmask	"1"
+	$envmapfresnel	"0.3"
+	$envmaptint	"[ .5 .5 .5 ]"
+	"Proxies"
+	{
+		"MwEnvMapTint"
+		{
+			"min" "0"
+			"max" "0.015"
+		}
+	}
+}

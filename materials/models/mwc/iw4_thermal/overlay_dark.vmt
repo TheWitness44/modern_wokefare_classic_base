@@ -1,0 +1,7 @@
+"UnlitGeneric"
+{
+    "$basetexture" "models/mwc/iw4_thermal/overlay_dark"
+    "$translucent" "1"
+    "$ignorez" "1"
+    "$nocull" "1"
+}

@@ -1,0 +1,6 @@
+"UnlitGeneric"
+{
+    "$basetexture" "models/mwc/ak47/weapon_trinium_site_white"
+    "$additive" "1"
+    "$nocull" "1"
+}

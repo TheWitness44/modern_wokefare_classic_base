@@ -1,0 +1,39 @@
+"VertexlitGeneric"
+{
+
+//Textures
+	"$basetexture" "viper/MW/shells/rifle/shell_c"
+	"$bumpmap" "viper/MW/shells/rifle/shell_n"
+	"$phongexponenttexture"   "viper/MW/shells/rifle/shell_mrao"
+	"$color2"		"[ .5 .5 .5 ]"
+
+	"$phong"					"1"
+	"$phongfresnelranges"			 "[1 5 22.5]"
+	"$phongalbedotint"				"1"
+	"$phongboost"				"25"
+	"$phongexponent"				"24"
+
+	"$envmap" 				"env_cubemap"
+	"$basemapalphaenvmapmask"		"1"
+	"$envmapfresnel"				"0.1"
+
+	"Proxies"
+	{
+		"MwEnvMapTint"
+		{
+			"min" "0"
+			"max" "0.1"
+		}
+	}
+}
+
+
+
+
+
+
+
+
+
+
+

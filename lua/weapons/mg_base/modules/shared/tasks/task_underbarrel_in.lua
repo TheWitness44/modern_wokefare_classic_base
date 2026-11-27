@@ -1,0 +1,36 @@
+AddCSLuaFile()
+
+local task = {}
+task.Name = "UnderbarrelIn"
+task.Priority = 5
+
+function task:CanBeSet(weapon)
+    return weapon.Secondary != nil
+        && weapon.Secondary.ClipSize != nil && weapon.Secondary.ClipSize > 0
+        && weapon.Secondary.Ammo != nil
+        && weapon:GetUnderbarrel() != nil --an underbarrel attachment must actually be mounted
+        && weapon:GetAnimation("Underbarrel_On")
+        && !weapon:HasFlag("UsingUnderbarrel")
+end
+
+function task:OnSet(weapon)
+    weapon:PlayViewModelAnimation("Underbarrel_On")
+    --fork: IW's alt switch lifts the hip spread to at least half (mwc_spread)
+    mwc_spread.Raise(weapon, true)
+    weapon:SetNextPrimaryFire(CurTime() + weapon:GetAnimLength("Underbarrel_On"))
+end
+
+function task:Think(weapon)
+    if (CurTime() > weapon:GetNextPrimaryFire()) then
+        weapon:AddFlag("UsingUnderbarrel")
+        return true
+    end
+
+    return false
+end
+
+function task:SetupDataTables(weapon)
+    weapon:CustomNetworkVar("Flag", "UsingUnderbarrel")
+end
+
+SWEP:RegisterTask(task) 

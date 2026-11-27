@@ -1,0 +1,10 @@
+"Refract"
+{
+	"$normalmap" "mwc/ghostsfx/vfx_distort_bulge_slight_soft"
+	"$refractamount" "0.06"
+	"$refracttint" "[1 1 1]"
+	"$forcerefract" "1"
+	"$model" "1"
+	"$nofog" "1"
+	"$nocull" "1"
+}

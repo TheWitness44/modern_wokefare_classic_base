@@ -1,0 +1,8 @@
+"UnlitGeneric"
+{
+    "$basetexture" "mwc/iw4_heartbeat/ping_enemy"
+    "$additive" "1"
+    "$vertexalpha" "1"
+    "$vertexcolor" "1"
+    "$nocull" "1"
+}

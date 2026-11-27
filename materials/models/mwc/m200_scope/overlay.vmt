@@ -1,0 +1,7 @@
+"UnlitGeneric"
+{
+    "$basetexture" "models/mwc/m200_scope/overlay"
+    "$translucent" "1"
+    "$ignorez" "1"
+    "$nocull" "1"
+}

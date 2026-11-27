@@ -1,0 +1,8 @@
+"UnlitGeneric"
+{
+	"$basetexture" "mwc/attachments/icons/laser/icon_attachment_laser01"
+	"$nolod" 1
+	"$vertexalpha" 1
+	"$vertexcolor" 1
+	"$translucent" "1"
+}

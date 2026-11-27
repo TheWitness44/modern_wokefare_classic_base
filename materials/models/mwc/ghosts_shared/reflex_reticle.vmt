@@ -1,0 +1,7 @@
+"UnlitGeneric"
+{
+ "$basetexture" "models/mwc/ghosts_shared/reflex_reticle"
+ "$translucent" "1"
+ "$ignorez" "1"
+ "$nocull" "1"
+}

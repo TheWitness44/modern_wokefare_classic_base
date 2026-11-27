@@ -1,0 +1,9 @@
+// Stand-in for the spark sprite the matin_mwb_* muzzle device particles name, which was never shipped with them. Uses
+// the base game's spark.
+"SpriteCard"
+{
+	"$basetexture" "effects/spark"
+	"$additive" "1"
+	"$vertexcolor" "1"
+	"$vertexalpha" "1"
+}

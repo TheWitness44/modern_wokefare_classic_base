@@ -1,0 +1,10 @@
+// Stand-in for the Firearms: Source dust sprite that mw19_attachments.pcf (40mm_trail_smoke) names. It only ever came with
+// ArcCW/ARC9/TacRP; without them the trail drew the error material ("unimplemented sprite renderer" every frame).
+// This uses the base game's smoke grenade puff instead.
+"SpriteCard"
+{
+	"$basetexture" "particle/particle_smokegrenade"
+	"$depthblend" "1"
+	"$vertexcolor" "1"
+	"$vertexalpha" "1"
+}

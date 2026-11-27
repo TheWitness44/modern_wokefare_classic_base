@@ -1,0 +1,12 @@
+"VertexLitGeneric"
+{
+    "$basetexture" "models/mwc/f2000/weapon_fn2000_new_col_detail_black_paint"
+    "$bumpmap" "models/mwc/f2000/weapon_fn2000_new_nml"
+    "$phong" "1"
+    "$phongboost" "0.45"
+    "$phongexponent" "24"
+    "$phongfresnelranges" "[0.2 0.5 1]"
+    "$envmap" "env_cubemap"
+    "$envmaptint" "[0.01 0.01 0.01]"
+    "$nocull" "1"
+}

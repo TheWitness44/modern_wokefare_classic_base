@@ -1,0 +1,11 @@
+"VertexLitGeneric"
+{
+    "$basetexture" "models/mwc/shells/iw4/fx_bullet_chain_col"
+    "$phong" "1"
+    "$phongboost" "1.0"
+    "$phongexponent" "24"
+    "$phongtint" "[0.379 0.378 0.379]"
+    "$phongfresnelranges" "[0.6 0.8 1]"
+    "$envmap" "env_cubemap"
+    "$envmaptint" "[0.045 0.045 0.045]"
+}

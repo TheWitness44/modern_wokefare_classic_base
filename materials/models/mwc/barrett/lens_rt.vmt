@@ -1,0 +1,9 @@
+// RT-writable lens plug for the CheyTac's scope (att_iw4_m200_scope, c_m200_scope_hide): att_optic puts its clear
+// render target into this material's $basetexture at runtime; the eyepiece glass is only the placeholder.
+"UnlitGeneric"
+{
+    "$basetexture" "models/mwc/barrett/weapon_wa2000_scope_lens_col_a"
+    "$model" "1"
+    "$translucent" "1"
+    "$nocull" "1"
+}

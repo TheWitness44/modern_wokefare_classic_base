@@ -1,0 +1,1000 @@
+-- Ghosts (IW6) hit registration for mg_base weapons, enabled by mgbase_sv_hitreg 1. Bullets become hitscan rounds with
+-- IW6's spread and penetration, traced against player hitboxes rewound by up to mgbase_sv_ghosts_rewind_ms. Live
+-- entities are never moved, so Source's own lag compensation is untouched. The shooter's client predicts the impacts
+-- and reports actor hits the server missed; the server re-traces each report against its own records before it
+-- applies any damage.
+AddCSLuaFile()
+require("mwc_bullet_fx")
+require("mwc_penetration")
+module("mwc_hitreg", package.seeall)
+
+local clamp = math.Clamp
+
+local MAX_REWIND_MS = 1000
+local mode = CreateConVar("mgbase_sv_hitreg", "0", {FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY},
+    "0: existing Modern ballistics; 1: Ghosts hitscan and bounded rewind", 0, 1)
+local maxRewind = CreateConVar("mgbase_sv_ghosts_rewind_ms", "400", {FCVAR_ARCHIVE, FCVAR_REPLICATED},
+    "Ghosts maximum player/NPC rewind in milliseconds (0 disables rewind)", 0, MAX_REWIND_MS)
+local bodyTolerance = CreateConVar("mgbase_sv_ghosts_body_tolerance", "2", {FCVAR_ARCHIVE, FCVAR_REPLICATED},
+    "Maximum body hitbox edge allowance for verified client hit reports, in Source units (head unchanged)", 0, 4)
+local nearMiss = CreateConVar("mgbase_sv_ghosts_nearmiss", "4", {FCVAR_ARCHIVE, FCVAR_REPLICATED},
+    "Ghosts actor head/body near-miss allowance per hitbox axis, in Source units (0 disables)", 0, 6)
+
+local function enabled() return mode:GetBool() end
+
+local function isActor(entity)
+    return IsValid(entity) and (entity:IsPlayer() or entity:IsNPC() or entity:IsNextBot())
+end
+
+local function isTarget(entity)
+    if not IsValid(entity) or not entity:IsSolid() or entity:Health() <= 0 then return false end
+    if entity:IsPlayer() then return entity:Alive() and entity:GetObserverMode() == OBS_MODE_NONE end
+    return entity:IsNPC() or entity:IsNextBot()
+end
+
+-- Inside weapon prediction CurTime is the shooter's tickbase, not the world clock the history is recorded on
+local function serverTime() return engine.TickCount() * engine.TickInterval() end
+local function now() return SERVER and serverTime() or CurTime() end
+
+local function weakTable() return setmetatable({}, {__mode = "k"}) end
+
+-- Damage shared with mg_base's own bullets
+
+local STREAK_CLASSES = {
+    mwc_guard_dog_npc = true, mwc_sentry_turret = true,
+    npc_turret_floor = true, npc_turret_ceiling = true, npc_turret_ground = true,
+    npc_helicopter = true, npc_combinegunship = true, npc_combinedropship = true,
+    npc_strider = true, prop_vehicle_apc = true
+}
+-- how many parents a hit proxy may sit under its sentry or vehicle
+local MAX_PROXY_DEPTH = 5
+-- the share of a bullet a strider takes
+local STRIDER_SHARE = 0.05
+
+-- Source's stock hit group scaling (ScalePlayerDamage / ScaleNPCDamage)
+function SourceHitgroupScale(group)
+    if group == HITGROUP_HEAD then return 2 end
+    if group == HITGROUP_LEFTARM or group == HITGROUP_RIGHTARM or group == HITGROUP_LEFTLEG
+        or group == HITGROUP_RIGHTLEG then return 0.25 end
+    return 1
+end
+
+-- IW splits each limb in two (locLeftArmLower, locLeftLegLower...), Source's hit groups don't: the hit's hitbox bone
+-- tells a forearm, hand or finger from the upper arm, and a calf, foot or toe from the thigh
+local LOWER_PARTS = {LowerArm = {"forearm", "hand", "finger", "wrist", "ulna"}, LowerLeg = {"calf", "foot", "toe"}}
+local LIMB_ZONES = {[HITGROUP_LEFTARM] = "LowerArm", [HITGROUP_RIGHTARM] = "LowerArm",
+    [HITGROUP_LEFTLEG] = "LowerLeg", [HITGROUP_RIGHTLEG] = "LowerLeg"}
+-- per model and hitbox set, each hitbox's zone (false: none)
+local lowerZones = {}
+
+-- The lower limb a hit landed on, as the key a weapon's location table can give its own multiplier ("LowerArm",
+-- "LowerLeg"), or nil
+function LowerLimb(tr)
+    local zone = LIMB_ZONES[tr.HitGroup]
+    local entity = tr.Entity
+    if not zone or not tr.HitBox or not IsValid(entity) then return end
+    local set = entity:GetHitboxSet() or 0
+    local key = (entity:GetModel() or "") .. "#" .. set
+    local zones = lowerZones[key]
+    if not zones then
+        zones = {}
+        lowerZones[key] = zones
+    end
+    local found = zones[tr.HitBox]
+    if found == nil then
+        found = false
+        local bone = entity:GetHitBoxBone(tr.HitBox, set)
+        local name = bone and string.lower(entity:GetBoneName(bone) or "") or ""
+        for _, part in ipairs(LOWER_PARTS[zone]) do
+            if string.find(name, part, 1, true) then
+                found = zone
+                break
+            end
+        end
+        zones[tr.HitBox] = found
+    end
+    return found or nil
+end
+
+-- Hit proxies forward their damage to the sentry or vehicle they belong to, so the streak bonus is decided here by
+-- walking up the parents: scaling in EntityTakeDamage would scale a forwarded hit twice
+local function isStreakTarget(entity)
+    for _ = 1, MAX_PROXY_DEPTH do
+        if not IsValid(entity) or entity:IsPlayer() then return false end
+        if STREAK_CLASSES[entity:GetClass()] or entity:IsVehicle() or entity.IsGlideVehicle or entity.IsSimfphyscar
+            or entity.LVS or entity.LFS or entity.IS_DRONE then return true end
+        if (entity:IsNPC() or entity:IsNextBot()) and not entity.MWCSentryProxy then return false end
+        entity = entity:GetParent()
+    end
+    return false
+end
+
+-- Applies the streak bonus from the bullet callback. A strider's TraceAttack throws ordinary bullets away, so its hit
+-- becomes generic damage for DeliverStrider (returns true): a share of this bullet, not of the strider's health, with
+-- the hit group scaling the callback cancelled put back.
+function PrepareDamage(bullet, tr, damage)
+    if not damage:IsBulletDamage() or not IsValid(tr.Entity) then return false end
+    if isStreakTarget(tr.Entity) then damage:ScaleDamage(bullet.GhostsStreakDamageMultiplier or 1) end
+    if tr.Entity:GetClass() ~= "npc_strider" then return false end
+    damage:ScaleDamage(STRIDER_SHARE * SourceHitgroupScale(tr.HitGroup))
+    damage:SetDamageType(DMG_GENERIC)
+    damage:SetDamageForce(damage:GetDamageForce() * STRIDER_SHARE)
+    return true
+end
+
+-- TakeDamageInfo still goes through the usual damage hooks and protections
+function DeliverStrider(entity, damage)
+    if not SERVER or not IsValid(entity) or entity:GetClass() ~= "npc_strider"
+        or damage:GetDamageType() ~= DMG_GENERIC then return false end
+    if damage:GetDamage() > 0 then entity:TakeDamageInfo(damage) end
+    return true
+end
+
+-- Spread
+
+-- projectile classes that are plain bullets, and so become hitscan rounds
+local HITSCAN_PROJECTILES = {mg_bullet = true}
+-- mg_base cone to degrees, and IW6's widest spread
+local CONE_DEGREES, MAX_SPREAD = 5, 80
+-- shot and pellet indices travel in 9 bits
+local INDEX_BITS, MAX_INDEX = 9, 256
+
+local function getProfile(weapon)
+    local data = weapon:HasFlag("UsingUnderbarrel") and weapon.Secondary or weapon
+    local bullet, projectile = data.Bullet, data.Projectile
+    if not bullet or data.Explosive or weapon.Explosive or bullet.Ricochet then return end
+    if projectile and not HITSCAN_PROJECTILES[projectile.Class] then return end
+    return bullet, projectile
+end
+
+function CanUse(weapon) return enabled() and getProfile(weapon) ~= nil end
+
+local function clampIndex(index)
+    return isnumber(index) and clamp(math.floor(index), 1, MAX_INDEX) or 1
+end
+
+-- IW6's random: an LCG whose upper 15 bits give [0, 1)
+local function random(seed)
+    seed = (seed * 214013 + 2531011) % 4294967296
+    return seed, math.floor(seed / 131072) / 32768
+end
+
+-- IW6 spread: a random direction around the circle at a LINEAR random radius (not sqrt, so shots bunch toward the
+-- middle)
+local function spreadDirection(angles, cone, seed)
+    local azimuth, radius
+    seed, azimuth = random(seed)
+    seed, radius = random(seed)
+    local theta = azimuth * math.pi * 2
+    local r = math.tan(math.rad(clamp(cone * CONE_DEGREES, 0, MAX_SPREAD))) * radius
+    local dir = angles:Forward() + angles:Right() * (math.cos(theta) * r) + angles:Up() * (math.sin(theta) * r)
+    return dir:GetNormalized(), seed
+end
+
+-- Source hands both predicted realms the same command seed; a Lua shot counter or the clock would drift apart on
+-- prediction replays
+local function shotSeed(weapon, shotIndex)
+    local ammo = weapon:HasFlag("UsingUnderbarrel") and weapon:Clip2() or weapon:Clip1()
+    local extra = weapon:EntIndex() * 131 + clampIndex(shotIndex) * 17 + math.max(ammo, 0)
+    return math.floor(util.SharedRandom("mwc_ghosts_hitscan", 0, 0x7FFFFFFF, extra))
+end
+
+-- Rewind history
+
+local MAX_HISTORY, MAX_RECORDS = 1.0, 128
+local MAX_FRAME_GAP, MAX_FRAME_JUMP = 0.35, 128
+local MAX_NPC_HISTORIES = 64
+
+local histories = weakTable()
+
+-- Rewind to the pose the shooter saw: full RTT (snapshot travel + command return) plus view interpolation,
+-- preferring the command's tick age when it agrees with measured latency.
+local function getRewind(owner, time)
+    if not owner:IsPlayer() or owner:IsBot() or game.SinglePlayer() then return 0 end
+    local tick = engine.TickInterval()
+    local limit = clamp(maxRewind:GetFloat() * 0.001, 0, MAX_HISTORY)
+    if limit <= 0 then return 0 end
+    local interp = math.max(owner:GetInfoNum("cl_interp", 0),
+        owner:GetInfoNum("cl_interp_ratio", 1) / math.max(owner:GetInfoNum("cl_updaterate", 66), 1))
+    local lerp = clamp(interp, 0, limit)
+    local rtt = math.max(owner:Ping(), 0) * 0.001
+    local budget = clamp(rtt + lerp, 0, limit)
+    local cmd = owner:GetCurrentCommand()
+    if cmd and cmd:TickCount() > 0 then
+        local age = time - cmd:TickCount() * tick
+        if age >= 0 and math.abs((age + lerp) - (rtt + lerp)) <= tick * 4 + 0.05 then
+            return clamp(age + lerp, 0, limit)
+        end
+    end
+    return budget
+end
+
+local function clampToBox(v, box)
+    return Vector(clamp(v.x, box.mins.x, box.maxs.x), clamp(v.y, box.mins.y, box.maxs.y),
+        clamp(v.z, box.mins.z, box.maxs.z))
+end
+
+-- A model's hitbox bounds never change, so they're read once per model and set: the history read them, and made four
+-- vectors from them, for every hitbox of every player each tick. `false` marks a hitbox without bounds.
+local hitboxBounds = {}
+
+local function boundsOf(entity, model, set, index)
+    local bySet = hitboxBounds[model]
+    if not bySet then
+        bySet = {}
+        hitboxBounds[model] = bySet
+    end
+    local byIndex = bySet[set]
+    if not byIndex then
+        byIndex = {}
+        bySet[set] = byIndex
+    end
+    local bounds = byIndex[index]
+    if bounds == nil then
+        local mins, maxs = entity:GetHitBoxBounds(index, set)
+        bounds = mins and maxs and {mins, maxs} or false
+        byIndex[index] = bounds
+    end
+    return bounds
+end
+
+-- Snapshots an entity's hitboxes in world space
+local function capture(entity, time)
+    local set = entity:GetHitboxSet()
+    if set == nil then return end
+    local count = entity:GetHitBoxCount(set) or 0
+    if count == 0 then return end
+    if CLIENT then
+        entity:InvalidateBoneCache()
+        entity:SetupBones()
+    end
+    local boxes = {}
+    local origin = entity:GetPos()
+    local model = entity:GetModel()
+    -- some custom models give the server broken bone matrices; those entities keep the engine's live trace rather
+    -- than getting made-up hitboxes
+    local maxBoneDistance = math.max(512, entity:BoundingRadius() * 4)
+    for i = 0, count - 1 do
+        local bone = entity:GetHitBoxBone(i, set)
+        local matrix = bone and entity:GetBoneMatrix(bone)
+        local bounds = boundsOf(entity, model, set, i)
+        if not matrix or not bounds then return end
+        local position = matrix:GetTranslation()
+        local distance = position:Distance(origin)
+        if distance ~= distance or distance > maxBoneDistance then return end
+        -- the bounds scaled by the bone, in plain numbers (a negative scale swaps an axis's ends)
+        local sx, sy, sz = matrix:GetScale():Unpack()
+        local ax, ay, az = bounds[1]:Unpack()
+        local bx, by, bz = bounds[2]:Unpack()
+        ax, ay, az, bx, by, bz = ax * sx, ay * sy, az * sz, bx * sx, by * sy, bz * sz
+        boxes[i + 1] = {
+            pos = position, ang = matrix:GetAngles(),
+            mins = Vector(math.min(ax, bx), math.min(ay, by), math.min(az, bz)),
+            maxs = Vector(math.max(ax, bx), math.max(ay, by), math.max(az, bz)),
+            group = entity:GetHitBoxHitGroup(i, set), bone = bone, index = i
+        }
+    end
+    return {time = time, origin = origin, model = model, set = set, scale = entity:GetModelScale(), boxes = boxes}
+end
+
+local function compatible(a, b)
+    return a and b and a.model == b.model and a.set == b.set and a.scale == b.scale and #a.boxes == #b.boxes
+        and b.time >= a.time and b.time - a.time <= MAX_FRAME_GAP
+        and a.origin:DistToSqr(b.origin) <= MAX_FRAME_JUMP * MAX_FRAME_JUMP
+end
+
+-- Like IW6, bracket the rewind time between two recorded frames and interpolate. IW6 records only each player's
+-- origin; Source needs every hitbox, or crouching and poses wouldn't rewind.
+local function sample(records, time, current)
+    if not records or #records == 0 or time < records[1].time or time > current.time then return end
+    local a, b = records[#records], current
+    if not compatible(a, current) then return end
+    if time < a.time then
+        for i = #records - 1, 1, -1 do
+            if records[i].time <= time then
+                a, b = records[i], records[i + 1]
+                break
+            end
+        end
+    end
+    if not compatible(a, b) then return end
+    local f = b.time > a.time and clamp((time - a.time) / (b.time - a.time), 0, 1) or 0
+    local boxes = {}
+    for i, first in ipairs(a.boxes) do
+        local last = b.boxes[i]
+        if first.bone ~= last.bone or first.group ~= last.group then return end
+        boxes[i] = {pos = LerpVector(f, first.pos, last.pos), ang = LerpAngle(f, first.ang, last.ang),
+            mins = LerpVector(f, first.mins, last.mins), maxs = LerpVector(f, first.maxs, last.maxs),
+            group = first.group, bone = first.bone, index = first.index}
+    end
+    return {time = time, origin = LerpVector(f, a.origin, b.origin), boxes = boxes}
+end
+
+local function rewindsPossible()
+    if game.SinglePlayer() then return false end
+    for _, p in player.Iterator() do
+        if not p:IsBot() then return true end
+    end
+    return false
+end
+
+local function recordEntityFrame(ent, time, oldest)
+    local frame = isTarget(ent) and capture(ent, time)
+    if not frame then
+        histories[ent] = nil
+        return false
+    end
+    local records = histories[ent] or {}
+    local last = records[#records]
+    if last and not compatible(last, frame) then records = {} end
+    if last and last.time == time then return true end
+    records[#records + 1] = frame
+    while #records > 2 and (records[2].time < oldest or #records > MAX_RECORDS) do
+        table.remove(records, 1)
+    end
+    histories[ent] = records
+    return true
+end
+
+if SERVER then
+    hook.Add("Tick", "MWC_GhostsHitHistory", function()
+        if not enabled() or maxRewind:GetFloat() <= 0 or not rewindsPossible() then
+            for ent in pairs(histories) do histories[ent] = nil end
+            return
+        end
+        local time = serverTime()
+        local keep = clamp(maxRewind:GetFloat() * 0.001, 0, MAX_HISTORY)
+        local oldest = time - keep - engine.TickInterval() * 3
+        for _, p in player.Iterator() do
+            recordEntityFrame(p, time, oldest)
+        end
+        local npcCount = 0
+        for _, ent in ents.Iterator() do
+            if npcCount >= MAX_NPC_HISTORIES then break end
+            if IsValid(ent) and (ent:IsNPC() or ent:IsNextBot()) then
+                if recordEntityFrame(ent, time, oldest) then
+                    npcCount = npcCount + 1
+                end
+            end
+        end
+    end)
+end
+
+local function makeContext(owner, time)
+    local rewind = SERVER and getRewind(owner, time) or 0
+    local allowance = nearMiss:GetFloat()
+    local context = {owner = owner, time = time, rewind = rewind, allowance = allowance, targets = {}}
+    if rewind <= 0 and allowance <= 0 then return context end
+    for _, p in player.Iterator() do
+        if p == owner or not isTarget(p) then continue end
+        local current = capture(p, time)
+        local past = current and rewind > 0 and sample(histories[p], time - rewind, current)
+        -- near misses also work without a rewind (bots, singleplayer, no latency, no history yet) on the current
+        -- pose; a historical pose is never made up
+        if not past and allowance > 0 then past = current end
+        if past then context.targets[p] = {past = past, current = current} end
+    end
+    return context
+end
+
+-- Tracing
+
+-- how far beyond the near-miss allowance to look for NPCs: raised limbs reach outside the collision hull
+local NPC_SEARCH_PAD = 32
+local FLESH = util.GetSurfaceIndex("flesh")
+
+-- Populate NPCs/NextBots along the ray using rewound history when available (or current pose for near-miss)
+local function addRayNPCs(context, start, finish, allowance, ignored)
+    local pad = math.max(allowance, 0) + NPC_SEARCH_PAD + (context.rewind and context.rewind > 0 and 96 or 0)
+    local reach = Vector(pad, pad, pad)
+    local checked = context.checkedNPCs or {}
+    context.checkedNPCs = checked
+    local added = false
+    for _, entity in ipairs(ents.FindAlongRay(start, finish, -reach, reach)) do
+        if entity == context.owner or entity:IsPlayer() or checked[entity] or context.targets[entity]
+            or ignored[entity] or not isTarget(entity) then continue end
+        checked[entity] = true
+        local current = capture(entity, context.time)
+        if current then
+            local past = context.rewind and context.rewind > 0
+                and sample(histories[entity], context.time - context.rewind, current)
+            if past then
+                context.targets[entity] = {past = past, current = current}
+                added = true
+            elseif allowance > 0 then
+                context.targets[entity] = {past = current, current = current, nearOnly = true}
+                added = true
+            end
+        end
+    end
+    return added
+end
+
+local function intersect(start, delta, box)
+    return util.IntersectRayWithOBB(start, delta, box.pos, box.ang, box.mins, box.maxs)
+end
+
+-- The point of a box closest to a finite segment. In box space the squared distance is quadratic between the places
+-- the segment crosses a face plane, so each of those intervals is minimised on its own.
+local function closestBoxContact(start, delta, box)
+    local origin = WorldToLocal(start, angle_zero, box.pos, box.ang)
+    local direction = WorldToLocal(start + delta, angle_zero, box.pos, box.ang) - origin
+    local axes, cuts = {"x", "y", "z"}, {0, 1}
+    for _, axis in ipairs(axes) do
+        if math.abs(direction[axis]) < 1e-9 then continue end
+        for _, bound in ipairs({box.mins[axis], box.maxs[axis]}) do
+            local t = (bound - origin[axis]) / direction[axis]
+            if t > 0 and t < 1 then cuts[#cuts + 1] = t end
+        end
+    end
+    table.sort(cuts)
+    local bestPoint, bestDistance = nil, math.huge
+    for i = 1, #cuts - 1 do
+        local low, high = cuts[i], cuts[i + 1]
+        local middle, quadratic, linear = (low + high) * 0.5, 0, 0
+        for _, axis in ipairs(axes) do
+            local value = origin[axis] + direction[axis] * middle
+            local bound = value < box.mins[axis] and box.mins[axis] or value > box.maxs[axis] and box.maxs[axis]
+            if bound then
+                quadratic = quadratic + direction[axis] * direction[axis]
+                linear = linear + direction[axis] * (origin[axis] - bound)
+            end
+        end
+        local t = quadratic > 0 and clamp(-linear / quadratic, low, high) or low
+        local rayPoint = origin + direction * t
+        local point = clampToBox(rayPoint, box)
+        local distance = point:DistToSqr(rayPoint)
+        if distance < bestDistance then bestPoint, bestDistance = point, distance end
+    end
+    return LocalToWorld(bestPoint, angle_zero, box.pos, box.ang), bestDistance
+end
+
+local function coverClear(start, hit, owner, target)
+    local cover = util.TraceLine({start = start, endpos = hit, mask = MASK_SHOT,
+        filter = function(e) return e ~= owner and e ~= target and not e:IsPlayer() end})
+    return not cover.Hit and not cover.StartSolid
+end
+
+local function trace(context, start, finish, ignored)
+    local tr = util.TraceLine({start = start, endpos = finish, mask = MASK_SHOT, filter = function(e)
+        local frames = context.targets[e]
+        return e ~= context.owner and not ignored[e] and (not frames or frames.nearOnly)
+    end})
+    local delta = finish - start
+    for p, frames in pairs(context.targets) do
+        if not isTarget(p) or ignored[p] or frames.nearOnly and not context.nearMissPass then continue end
+        local padding = (context.nearMissPass or context.paddedTarget == p) and context.padding or 0
+        local best, bestDistance
+        for i, box in ipairs(frames.past.boxes) do
+            local pos, normal, fraction = intersect(start, delta, box)
+            local padded, missDistance = false, 0
+            local paddable = box.group >= HITGROUP_CHEST and box.group <= HITGROUP_RIGHTLEG
+                or context.nearMissPass and box.group == HITGROUP_HEAD
+            if not pos and padding > 0 and paddable then
+                local pad = Vector(padding, padding, padding)
+                pos, normal, fraction = util.IntersectRayWithOBB(start, delta, box.pos, box.ang, box.mins - pad,
+                    box.maxs + pad)
+                if pos then
+                    -- the contact goes on the real box, not the padded shell, and that point needs a clear line too:
+                    -- otherwise the padding could poke round a thin wall the body itself can't
+                    if context.nearMissPass then
+                        pos, missDistance = closestBoxContact(start, delta, box)
+                    else
+                        pos = LocalToWorld(clampToBox(WorldToLocal(pos, angle_zero, box.pos, box.ang), box),
+                            angle_zero, box.pos, box.ang)
+                    end
+                    if pos:DistToSqr(start) > delta:Dot(delta) or not coverClear(start, pos, context.owner, p) then
+                        continue
+                    end
+                    padded = true
+                end
+            end
+            if not pos or fraction < 0 or fraction >= tr.Fraction then continue end
+            if not padded and not coverClear(start, pos, context.owner, p) then continue end
+            if best then
+                -- near misses go to the closest contact, then the earliest
+                if context.nearMissPass then
+                    if missDistance > bestDistance + 1e-6
+                        or math.abs(missDistance - bestDistance) <= 1e-6 and fraction >= best.Fraction then continue end
+                elseif fraction >= best.Fraction then
+                    continue
+                end
+            end
+            bestDistance = missDistance
+            best = {Hit = true, HitWorld = false, HitNonWorld = true, Entity = p, Fraction = fraction, HitPos = pos,
+                HitNormal = normal, Normal = delta:GetNormalized(), StartPos = start, StartSolid = false,
+                AllSolid = false, HitSky = false, HitNoDraw = false, HitGroup = box.group, HitBox = box.index,
+                PhysicsBone = 0, MatType = MAT_FLESH, SurfaceProps = FLESH, Contents = CONTENTS_HITBOX,
+                MWCHistoricalBox = box, MWCNearMiss = padded and context.nearMissPass or nil}
+        end
+        if best then tr = best end
+    end
+    return tr
+end
+
+local function traceShot(context, start, finish, ignored)
+    local allowance = math.min(context.allowance or 0, nearMiss:GetFloat())
+    if context.rewind and context.rewind > 0 then
+        addRayNPCs(context, start, finish, allowance, ignored)
+    end
+    local tr = trace(context, start, finish, ignored)
+    if allowance <= 0 or tr.StartSolid or tr.AllSolid or isActor(tr.Entity) then return tr end
+    if addRayNPCs(context, start, tr.Hit and tr.HitPos or finish, allowance, ignored) then
+        tr = trace(context, start, finish, ignored)
+        if tr.StartSolid or tr.AllSolid or isActor(tr.Entity) then return tr end
+    end
+    return trace({owner = context.owner, targets = context.targets, nearMissPass = true, padding = allowance},
+        start, finish, ignored)
+end
+
+-- Melee (mwc_quick_knife's knife) traces its rays like rounds: against the shot-time player hitboxes, then with the
+-- near-miss allowance on players and NPCs. One context serves all of a swing's rays. nil when the mode is off.
+function MeleeContext(owner)
+    if not enabled() then return nil end
+    return makeContext(owner, now())
+end
+
+function TraceMelee(context, start, finish)
+    return traceShot(context, start, finish, {})
+end
+
+-- Penetration
+
+-- Where the round comes out of what it hit, if within maxDepth
+local function findExit(context, tr, dir, maxDepth)
+    -- a near miss touches a real body surface beside the ray: the round stops there rather than taking a made-up path
+    if tr.MWCNearMiss then return end
+    if tr.MWCHistoricalBox then
+        -- the actor is only damaged once, so charge the whole body depth on the ray, not just an arm in front of it
+        local frames = context.targets[tr.Entity]
+        local far = tr.HitPos + dir * (maxDepth + 0.1)
+        local exit, normal, depth = nil, nil, 0
+        for _, box in ipairs(frames and frames.past.boxes or {tr.MWCHistoricalBox}) do
+            if intersect(tr.HitPos - dir * 0.1, dir * (maxDepth + 0.2), box) then
+                if WorldToLocal(far, angle_zero, box.pos, box.ang):WithinAABox(box.mins, box.maxs) then return end
+                local out, outNormal = intersect(far, -dir * (maxDepth + 0.2), box)
+                local d = out and (out - tr.HitPos):Dot(dir) or 0
+                if d > depth then exit, normal, depth = out, outNormal, d end
+            end
+        end
+        if exit and depth <= maxDepth then
+            return {HitPos = exit, HitNormal = normal, MatType = tr.MatType, SurfaceProps = tr.SurfaceProps}
+        end
+        return
+    end
+    -- anything else: the world's or a live entity's far side (mwc_penetration)
+    return mwc_penetration.FindExit(tr, dir, maxDepth)
+end
+
+-- Follows one round through everything it penetrates, calling visit(tr, energy) at each surface it reaches. Stops when
+-- visit returns true, the round misses, or it runs out of penetrations, energy or range; returns the last trace.
+local function walkRound(context, start, dir, range, pen, visit)
+    local position, finish = start, start + dir * range
+    local ignored, energy = {}, 1
+    local max = pen and pen.max or 0
+    for pass = 0, max do
+        local tr = traceShot(context, position, finish, ignored)
+        if not tr.Hit or tr.HitSky or tr.StartSolid or tr.AllSolid then return tr end
+        local depth = pen and mwc_penetration.Depth(pen, tr) or 0
+        -- find the exit before damage can break or move what was hit
+        local exit = pass < max and depth > 0
+            and findExit(context, tr, dir, mwc_penetration.SearchDepth(pen, depth, energy))
+        if visit(tr, energy) or not exit then return tr end
+        -- a body's thickness runs from its own front (mwc_penetration.FindExit's MWCEntry), not a padded contact
+        energy = mwc_penetration.Remaining(pen, energy, (exit.MWCEntry or tr.HitPos):Distance(exit.HitPos), depth,
+            mwc_penetration.Depth(pen, exit))
+        if energy <= 0 or (exit.HitPos - start):Dot(dir) >= range then return tr end
+        if IsValid(tr.Entity) and not tr.HitWorld then ignored[tr.Entity] = true end
+        position = exit.HitPos + dir * 0.05
+    end
+end
+
+-- Impacts and damage
+
+-- Ghosts' impact sound with Source's visuals (mwc_bullet_fx)
+local function impact(tr, excludeOwner, weapon)
+    mwc_bullet_fx.Impact(tr, weapon, excludeOwner)
+end
+
+-- Server only. The weapon's bullet callback scales the damage; MWCGhosts tells it the round was traced here.
+-- travelled: the round's path before start (a ricochet's earlier legs), which its damage range counts
+local function applyDamage(weapon, owner, tr, dir, start, energy, travelled)
+    tr.MWCGhosts = true
+    tr.MWCGhostsEnergy = energy
+    tr.MWCGhostsDistance = (travelled or 0) + start:Distance(tr.HitPos)
+    local damage = DamageInfo()
+    damage:SetAttacker(owner)
+    damage:SetInflictor(weapon)
+    damage:SetDamageType(DMG_BULLET)
+    damage:SetDamage(getProfile(weapon).Damage[1])
+    damage:SetDamagePosition(tr.HitPos)
+    damage:SetReportedPosition(start)
+    weapon:BulletCallback(owner, tr, damage)
+    if IsValid(tr.Entity) and not DeliverStrider(tr.Entity, damage) then
+        tr.Entity:DispatchTraceAttack(damage, tr, dir)
+    end
+end
+
+-- Client hit reports
+--
+-- A report is a hint, never permission to apply damage. It only supplies the shooter's displayed aim offset and a
+-- target. The server matches it to a shot it fired itself, then repeats that shot's ray, spread and penetration
+-- against the shot-time hitboxes; positions, hit groups, damage, timestamps and spread from the client are never used.
+
+local CLAIM_MESSAGE = "mwc_hitreg_claim"
+local CLAIM_TTL, CLAIM_CAPACITY, CLAIM_RATE = 1.0, 128, 256
+-- how far (degrees) the displayed aim may sit from the server's: breathing sway and ADS bob scaled by the weapon's
+-- own settings, plus the sight kick (mwc_scopes caps it at 5 degrees, applied from 0.9 ADS)
+local MAX_AIM_OFFSET, SIGHT_KICK_MAX, SIGHT_KICK_ADS = 12, 5, 0.9
+-- the weapon stats a shot's damage depends on: a report for a shot fired before an attachment swap is void
+local PROFILE_FIELDS = {"NumBullets", "EffectiveRange", "DropOffStartRange", "HeadshotMultiplier", "TorsoMultiplier",
+    "LimbMultiplier", "PhysicsMultiplier"}
+
+local claims = weakTable()
+
+local function finite(n) return isnumber(n) and n == n and math.abs(n) < math.huge end
+
+local function commandNumber(owner)
+    local cmd = owner:GetCurrentCommand()
+    return cmd and cmd:CommandNumber() or 0
+end
+
+local function claimKey(weapon, command, index, pellet)
+    return weapon:EntIndex() .. ":" .. command .. ":" .. index .. ":" .. pellet
+end
+
+local function profileKey(weapon, bullet)
+    local values = {tostring(bullet.Damage[1]), tostring(bullet.Damage[2])}
+    for _, field in ipairs(PROFILE_FIELDS) do values[#values + 1] = tostring(bullet[field]) end
+    values[#values + 1] = tostring(weapon.InAsltFire and weapon:InAsltFire() or false)
+    return table.concat(values, ":")
+end
+
+local function aimOffsetLimit(weapon)
+    local zoom = weapon.Zoom or {}
+    local aim = clamp(weapon:GetAimDelta(), 0, 1)
+    local sway = math.abs(zoom.IdleSway or 0) * 2.5 + math.abs(zoom.AdsViewBobMult or 0.5) * 8
+    return math.min(MAX_AIM_OFFSET, sway * aim + (aim >= SIGHT_KICK_ADS and SIGHT_KICK_MAX or 0) + 0.05)
+end
+
+-- the player's waiting shots and reports, with the expired ones dropped
+local function claimState(owner, time)
+    local state = claims[owner]
+    if not state then
+        state = {entries = {}, count = 0, tokens = CLAIM_RATE, refill = time}
+        claims[owner] = state
+    end
+    for id, entry in pairs(state.entries) do
+        if time - entry.time > CLAIM_TTL or time < entry.time then
+            state.entries[id] = nil
+            state.count = state.count - 1
+        end
+    end
+    return state
+end
+
+local function addEntry(state, id, entry)
+    if state.count >= CLAIM_CAPACITY then
+        local oldest, oldestTime
+        for key, value in pairs(state.entries) do
+            if not oldestTime or value.time < oldestTime then oldest, oldestTime = key, value.time end
+        end
+        state.entries[oldest] = nil
+        state.count = state.count - 1
+    end
+    state.entries[id] = entry
+    state.count = state.count + 1
+end
+
+-- The reported hit along the reported aim, or nil plus whether another actor was in the way
+local function traceClaim(context, record, target, dir)
+    local hit, hitEnergy
+    walkRound(context, record.start, dir, record.range, record.pen, function(tr, energy)
+        if isActor(tr.Entity) then
+            hit, hitEnergy = tr, energy
+            return true
+        end
+    end)
+    if not hit then return nil, false end
+    if hit.Entity ~= target then return nil, true end
+    return {trace = hit, dir = dir, energy = hitEnergy}
+end
+
+local function validateClaim(record, claim)
+    local target = claim.target
+    if not isTarget(target) then return end
+    local time = serverTime()
+    local rewind = record.context.rewind or 0
+    local context = {owner = record.owner, time = time, rewind = rewind, targets = {},
+        allowance = math.min(record.context.allowance, nearMiss:GetFloat())}
+    for p, frames in pairs(record.context.targets) do
+        if isTarget(p) then
+            context.targets[p] = {past = frames.past, current = frames.current}
+        end
+    end
+    if not context.targets[target] then
+        local current = capture(target, time)
+        if not current then return end
+        local past = rewind > 0 and sample(histories[target], record.time - rewind, current) or current
+        context.targets[target] = {past = past, current = current}
+    end
+    local dir = spreadDirection(record.base + Angle(claim.p, claim.y, record.offset.r), record.cone, record.seed)
+    local result, blocked = traceClaim(context, record, target, dir)
+    if result or blocked then return result end
+
+    -- Check +/- 1 tick neighbor poses in rewind history to absorb network jitter on high-ping shots.
+    local recs = histories[target]
+    if recs and rewind > 0 then
+        local tick = engine.TickInterval()
+        local baseFrames = context.targets[target]
+        local shotTime = record.time - rewind
+        for _, dt in ipairs({-tick, tick, -tick * 2, tick * 2}) do
+            local alt = sample(recs, shotTime + dt, baseFrames.current)
+            if alt then
+                context.targets[target] = {past = alt, current = baseFrames.current}
+                result, blocked = traceClaim(context, record, target, dir)
+                if result or blocked then return result end
+            end
+        end
+        context.targets[target] = baseFrames
+    end
+
+    local padding = bodyTolerance:GetFloat()
+    if padding <= 0 then return end
+    context.paddedTarget, context.padding = target, padding
+    return (traceClaim(context, record, target, dir))
+end
+
+-- Runs once both halves (the server's shot and the client's report) have arrived
+local function resolve(entry)
+    local record, claim = entry.record, entry.claim
+    if not record or not claim or entry.resolved then return end
+    -- spend the report before any damage callback can come back in here
+    entry.resolved = true
+    -- the server's own trace already hit an actor, or damaged a breakable that changed the path
+    if record.actorHit or record.damagedProp then return end
+    local weapon, owner = record.weapon, record.owner
+    if not enabled() or not IsValid(weapon) or not IsValid(owner) or not owner:Alive()
+        or weapon:GetOwner() ~= owner or owner:GetActiveWeapon() ~= weapon or getProfile(weapon) ~= record.bullet
+        or profileKey(weapon, record.bullet) ~= record.profileKey then return end
+    local time = serverTime()
+    if time - record.time > CLAIM_TTL or time < record.time then return end
+    if math.abs(claim.p) > record.aimLimit or math.abs(claim.y) > record.aimLimit then return end
+    local result = validateClaim(record, claim)
+    if not result then return end
+    record.actorHit = true
+    applyDamage(weapon, owner, result.trace, result.dir, record.start, result.energy)
+    -- server-confirmed actor impacts go to everyone, the shooter included
+    impact(result.trace, nil, weapon)
+end
+
+-- Keeps the server's shot briefly so the shooter's report can be checked against it
+local function rememberShot(record, index, pellet)
+    local command = commandNumber(record.owner)
+    if command <= 0 or pellet > MAX_INDEX then return end
+    local time = serverTime()
+    local state = claimState(record.owner, time)
+    local id = claimKey(record.weapon, command, clampIndex(index), pellet)
+    local entry = state.entries[id]
+    -- the same command simulated again
+    if entry and entry.record then return end
+    record.aimLimit = aimOffsetLimit(record.weapon)
+    record.profileKey = profileKey(record.weapon, record.bullet)
+    if entry then
+        entry.record = record
+    else
+        entry = {record = record, time = time}
+        addEntry(state, id, entry)
+    end
+    resolve(entry)
+end
+
+local function reportClaim(weapon, index, pellet, target, offset)
+    if pellet > MAX_INDEX or util.NetworkStringToID(CLAIM_MESSAGE) == 0 then return end
+    local command = commandNumber(weapon:GetOwner())
+    if command <= 0 then return end
+    -- reliable; the server's own damage never waits for it
+    net.Start(CLAIM_MESSAGE)
+    net.WriteEntity(weapon)
+    net.WriteUInt(command, 32)
+    net.WriteUInt(clampIndex(index), INDEX_BITS)
+    net.WriteUInt(pellet, INDEX_BITS)
+    net.WriteEntity(target)
+    net.WriteFloat(offset.p)
+    net.WriteFloat(offset.y)
+    net.SendToServer()
+end
+
+if SERVER then
+    util.AddNetworkString(CLAIM_MESSAGE)
+    net.Receive(CLAIM_MESSAGE, function(_, owner)
+        local weapon = net.ReadEntity()
+        local command, index, pellet = net.ReadUInt(32), net.ReadUInt(INDEX_BITS), net.ReadUInt(INDEX_BITS)
+        local target = net.ReadEntity()
+        local p, y = net.ReadFloat(), net.ReadFloat()
+        if not owner:Alive() or not IsValid(weapon) or weapon:GetOwner() ~= owner
+            or owner:GetActiveWeapon() ~= weapon or not weapon.HasFlag or not CanUse(weapon)
+            or not isTarget(target) or target == owner or command <= 0
+            or index < 1 or index > MAX_INDEX or pellet < 1 or pellet > MAX_INDEX
+            or not finite(p) or not finite(y) or math.abs(p) > MAX_AIM_OFFSET or math.abs(y) > MAX_AIM_OFFSET then
+            return
+        end
+
+        local time = serverTime()
+        local state = claimState(owner, time)
+        state.tokens = math.min(CLAIM_RATE, state.tokens + math.max(time - state.refill, 0) * CLAIM_RATE)
+        state.refill = time
+        if state.tokens < 1 then return end
+        state.tokens = state.tokens - 1
+
+        local id = claimKey(weapon, command, index, pellet)
+        local entry = state.entries[id]
+        if entry and (entry.resolved or entry.claim) then return end
+        local claim = {target = target, p = p, y = y}
+        if entry then
+            entry.claim = claim
+        else
+            -- the report can beat the shot's input command here: it waits (firing nothing itself) for the shot or
+            -- expires
+            entry = {claim = claim, time = time}
+            addEntry(state, id, entry)
+        end
+        resolve(entry)
+    end)
+
+    local function clearPlayer(p) histories[p], claims[p] = nil, nil end
+    local function clearAll() histories, claims = weakTable(), weakTable() end
+    for _, name in ipairs({"PlayerSpawn", "PlayerDeath", "PlayerDisconnected"}) do
+        hook.Add(name, "MWC_GhostsHitreg", clearPlayer)
+    end
+    hook.Add("PostCleanupMap", "MWC_GhostsHitreg", clearAll)
+    cvars.AddChangeCallback("mgbase_sv_hitreg", clearAll, "MWC_GhostsHitreg")
+end
+
+-- Firing
+
+-- Fires the weapon's rounds as Ghosts hitscan; false means mg_base's own ballistics should fire instead
+-- a ricochet leaves the round's last surface just this far out
+local RICOCHET_LIFT = 0.5
+
+-- a round can ricochet off where it stopped: the world or a prop, not a character, the sky or the inside of a solid
+local function canRicochet(tr)
+    return tr.Hit and not tr.HitSky and not tr.HitNoDraw and not tr.StartSolid and not isActor(tr.Entity)
+end
+
+function Fire(weapon, hitpos, shotIndex)
+    local bullet, projectile = getProfile(weapon)
+    if not enabled() or not bullet then return false end
+    local owner = weapon:GetOwner()
+    if not IsValid(owner) then return true end
+    -- the shooter's client plays the impacts at once and only once; singleplayer has no client fire task, so its
+    -- server plays them
+    if CLIENT and (game.SinglePlayer() or not IsFirstTimePredicted() or owner ~= LocalPlayer()) then return true end
+    local range = weapon.GetBulletMaxRange and weapon:GetBulletMaxRange(bullet)
+        or (weapon:MetersToHU(bullet.Range) * GetConVar("mgbase_sv_range"):GetFloat())
+    if range <= 0 then return true end
+
+    local time = now()
+    local context = makeContext(owner, time)
+    -- the shooter has already drawn its own world impacts
+    local excludeOwner = SERVER and not game.SinglePlayer() and owner:IsPlayer() and not owner:IsBot() and owner or nil
+    local start = owner:GetShootPos()
+    local base = weapon:GetFireEyeAngles() + weapon:GetFireViewPunchAngles()
+    if not isvector(hitpos) and weapon.ApplyThirdPersonAim then
+        base = weapon:ApplyThirdPersonAim(start, base)
+    end
+    local offset = weapon:GetBreathingSwayAngle() + mwc_scopes.SightKick(weapon)
+    local angles, cone = base + offset, weapon:GetEffectiveCone()
+    if isvector(hitpos) then
+        angles, cone = (hitpos - start):Angle(), 0
+    end
+    -- nil: rounds that don't penetrate
+    local pen = mwc_penetration.Profile(weapon)
+    local seed = shotSeed(weapon, shotIndex)
+
+    for pellet = 1, math.max(1, bullet.NumBullets) do
+        local pelletSeed = seed
+        local dir
+        dir, seed = spreadDirection(angles, cone, seed)
+        local actorHit, damagedProp, claimed = false, false, nil
+        -- the round's current leg, and the path before it: a ricochet starts a new leg
+        local legStart, legDir, travelled = start, dir, 0
+        local function visit(tr, energy)
+            local actor = isActor(tr.Entity)
+            -- prediction traces the same round, but only the server damages anything
+            if SERVER then
+                actorHit = actorHit or actor
+                damagedProp = damagedProp or IsValid(tr.Entity) and not tr.HitWorld and not actor
+                    and tr.Entity:Health() > 0
+                applyDamage(weapon, owner, tr, legDir, legStart, energy, travelled)
+            elseif not claimed and isTarget(tr.Entity) then
+                claimed = tr.Entity
+            end
+            -- world impacts show at once, blood only from the server: a predicted miss can't fake a hit
+            if SERVER or not actor then impact(tr, not actor and excludeOwner or nil, weapon) end
+        end
+        local last = walkRound(context, start, dir, range, pen, visit)
+        if SERVER then mwc_bullet_fx.Whizby(owner, start, last.HitPos, weapon) end
+        local firstHit = last.HitPos
+        -- Infinite Warfare's ricochet rounds (SWEP:IWRicochet's rule): off the world or a prop, mirrored about the
+        -- surface, on with the range left, Bullet.IWRicochet.Max times
+        local bounces = bullet.IWRicochet and bullet.IWRicochet.Max or 0
+        while bounces > 0 and canRicochet(last) do
+            travelled = travelled + last.HitPos:Distance(legStart)
+            local remaining = range - travelled
+            if remaining <= RICOCHET_LIFT then break end
+            local normal = last.HitNormal
+            legDir = legDir - normal * (2 * legDir:Dot(normal))
+            legStart = last.HitPos + normal * RICOCHET_LIFT
+            if SERVER then mwc_bullet_fx.PlayAt("MWC_IW7.EnergyImpact.ricochet", last.HitPos) end
+            last = walkRound(context, legStart, legDir, remaining, pen, visit)
+            if SERVER then mwc_bullet_fx.Whizby(owner, legStart, last.HitPos, weapon) end
+            if bullet.Tracer then mwc_iw7vfx.TracerSegment(weapon, legStart, last.HitPos, excludeOwner) end
+            bounces = bounces - 1
+        end
+        if not isvector(hitpos) then
+            if CLIENT and claimed then
+                reportClaim(weapon, shotIndex, pellet, claimed, offset)
+            elseif excludeOwner then
+                rememberShot({weapon = weapon, owner = owner, bullet = bullet, context = context, base = base,
+                    offset = offset, start = start, cone = cone, seed = pelletSeed, range = range, pen = pen,
+                    time = time, actorHit = actorHit, damagedProp = damagedProp}, shotIndex, pellet)
+            end
+        end
+        if bullet.Tracer then weapon:FireTracer(firstHit, true, excludeOwner ~= nil) end
+    end
+    return true
+end
+
+-- Settings
+
+local SETTINGS_MESSAGE = "mwc_hitreg_settings"
+
+if SERVER then
+    util.AddNetworkString(SETTINGS_MESSAGE)
+    net.Receive(SETTINGS_MESSAGE, function(_, ply)
+        if not ply:IsAdmin() then return end
+        local isRewind, value = net.ReadBool(), net.ReadUInt(10)
+        if isRewind then maxRewind:SetInt(clamp(value, 0, MAX_REWIND_MS)) else mode:SetInt(clamp(value, 0, 1)) end
+    end)
+    return
+end
+
+-- the slider sends once it settles, not on every step of a drag
+local SLIDER_SETTLE = 0.15
+
+local function sendSetting(isRewind, value)
+    net.Start(SETTINGS_MESSAGE)
+    net.WriteBool(isRewind)
+    net.WriteUInt(clamp(math.Round(value), 0, MAX_REWIND_MS), 10)
+    net.SendToServer()
+end
+
+-- Adds the ballistics choice and the rewind slider to mg_base's server settings
+function BuildMenu(panel)
+    local choice = panel:ComboBox("Hit Registration")
+    choice:AddChoice("Modern CoD", 0, not mode:GetBool())
+    choice:AddChoice("CoD Ghosts", 1, mode:GetBool())
+    function choice:OnSelect(_, _, value) sendSetting(false, value) end
+    panel:ControlHelp("Modern CoD uses projectiles. CoD Ghosts uses instant hitscan.")
+
+    local slider = vgui.Create("DNumSlider", panel)
+    slider:SetText("Ghosts Max Rewind (ms)")
+    slider:SetMinMax(0, MAX_REWIND_MS)
+    slider:SetDecimals(0)
+    slider:SetValue(maxRewind:GetFloat())
+    panel:AddItem(slider)
+    function slider:OnValueChanged(value)
+        self.PendingRewind = math.Round(value)
+        self.SendAt = RealTime() + SLIDER_SETTLE
+    end
+    local baseThink = slider.Think
+    function slider:Think()
+        if baseThink then baseThink(self) end
+        if self.SendAt and RealTime() >= self.SendAt then
+            self.SendAt = nil
+            sendSetting(true, self.PendingRewind)
+        end
+    end
+    panel:ControlHelp("Maximum lag compensation rewind in milliseconds. Zero disables rewind.")
+end

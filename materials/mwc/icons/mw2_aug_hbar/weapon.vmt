@@ -1,0 +1,8 @@
+"UnlitGeneric"
+{
+    "$basetexture" "mwc/icons/mw2_aug_hbar/weapon"
+    "$translucent" "1"
+    "$vertexcolor" "1"
+    "$vertexalpha" "1"
+    "$ignorez" "1"
+}

@@ -1,0 +1,7 @@
+"UnlitGeneric"
+{
+    "$color2" "[1 0 0]"
+    "$basetexture" "models/mwc/iw4_eotech/reticle"
+    "$additive" "1"
+    "$color" "[1.5 1.5 1.5]"
+}

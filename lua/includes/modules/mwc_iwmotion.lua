@@ -1,0 +1,123 @@
+-- IW's stance and move weapon position: one routine in MW2 (iw4mp 0x47B760), MW3 (iw5mp 0x140054A80), Ghosts
+-- (iw6mp64 0x140249090) and IW7 (iw7_ship 0x140755980), with each gun's fields from its own game's WeaponDef in
+-- SWEP.IWMotion (CoDTools/iw_weapon_motion/extract_motion.py; the RE in CoDTools/RE/iw4_pmove_re.md).
+-- Crouched or prone the gun takes DuckedOfs / ProneOfs. Moving faster than the stance's MoveMinSpeed it takes the
+-- stance's Move and Rot, the rotation scaled out by ADS, plus StrafeMove / StrafeRot for the sideways speed; not on a
+-- ladder or while reloading. It eases toward that at PosMoveRate / PosRotRate per second (the prone rates prone), and
+-- the result fades out by half ADS. With MW2's and MW3's prone rates (25, 30) a crawling gun swings off screen;
+-- Ghosts and IW7 set them to 0, so their guns hold still prone. Stance, ladder and the move speed come from IW4 Player
+-- Mechanics when it runs the player.
+AddCSLuaFile()
+module("mwc_iwmotion", package.seeall)
+if SERVER then return end
+
+-- the pack's viewmodels are IW's at this scale
+local SCALE = 0.375
+-- a ladder climb drives the gun from half a second after a jump (BG_GetBobSpeed)
+local LADDER_DELAY = 500
+local STAND, CROUCH, PRONE = 0, 1, 2
+
+local target, targetAng = Vector(), Vector()
+
+local function stanceOf(p)
+    if IW4 ~= nil and IW4.ShouldSimulate ~= nil and IW4.ShouldSimulate(p) then
+        local flags = IW4.GetFlags(p)
+        local ladder = bit.band(flags, IW4.PMF.LADDER) ~= 0
+        if bit.band(flags, IW4.PMF.PRONE) ~= 0 then return PRONE, ladder end
+        if bit.band(flags, IW4.PMF.DUCKED) ~= 0 then return CROUCH, ladder end
+        return STAND, ladder
+    end
+    return p:Crouching() and CROUCH or STAND, p:GetMoveType() == MOVETYPE_LADDER
+end
+
+local function bobSpeed(p, ladder)
+    local vel = p:GetVelocity()
+    if not ladder then return math.sqrt(vel.x * vel.x + vel.y * vel.y) end
+    if IW4 ~= nil and IW4.STATE_INT ~= nil and CurTime() * 1000 - p:GetDTInt(IW4.STATE_INT.jumpTime) < LADDER_DELAY then
+        return 0
+    end
+    return vel.z
+end
+
+local function addScaled(v, values, scale)
+    v.x = v.x + values[1] * scale
+    v.y = v.y + values[2] * scale
+    v.z = v.z + values[3] * scale
+end
+
+local function stanceFields(motion, stance)
+    if stance == PRONE then
+        return motion.ProneMoveMinSpeed, motion.ProneMove, motion.ProneRot
+    elseif stance == CROUCH then
+        return motion.DuckedMoveMinSpeed, motion.DuckedMove, motion.DuckedRot
+    end
+    return motion.StandMoveMinSpeed, motion.StandMove, motion.StandRot
+end
+
+-- either hand reloading, an akimbo gun's left one too (SWEP:GetLeftHandTask): MW2 checks both (0x47B490)
+local function reloading(w)
+    return w:HasFlag("Reloading") or w.GetLeftHandTask ~= nil and w:GetLeftHandTask() == "Reload"
+end
+
+local function targets(p, w, motion, stance, ladder)
+    target:SetUnpacked(0, 0, 0)
+    targetAng:SetUnpacked(0, 0, 0)
+    local ads = w:GetAimDelta()
+
+    if stance ~= STAND then
+        addScaled(target, stance == PRONE and motion.ProneOfs or motion.DuckedOfs, 1)
+        if w.CanAim == nil or w:CanAim() then
+            targetAng.x = targetAng.x + motion.AdsAimPitch * ads
+        end
+    end
+
+    local minSpeed, move, rot = stanceFields(motion, stance)
+    local bob = bobSpeed(p, ladder)
+    local speed = p:GetNW2Float("IW4Speed", p:GetWalkSpeed())
+    if not (minSpeed < bob and speed > minSpeed) or ladder or reloading(w) then return end
+
+    local f = math.min((bob - minSpeed) / (speed - minSpeed), 1)
+    local unaimed = 1 - ads
+    addScaled(target, move, f)
+    addScaled(targetAng, rot, f * unaimed)
+
+    local right = p:EyeAngles():Right()
+    local vel = p:GetVelocity()
+    local sideways = (vel.y * right.y + right.x * vel.x) * f / bob
+    addScaled(target, motion.StrafeMove, sideways)
+    addScaled(targetAng, motion.StrafeRot, sideways * unaimed)
+end
+
+-- Adds the gun's offset to mg_viewmodel's movement pass: pos is (right, forward, up), ang (pitch up, yaw, roll).
+function Apply(vm, w, pos, ang)
+    local motion = IsValid(w) and w.IWMotion
+    if not motion then return end
+    local p = vm:GetPlayerOwner()
+    if not IsValid(p) then return end
+
+    vm.m_IWMotionPos = vm.m_IWMotionPos or Vector()
+    vm.m_IWMotionAng = vm.m_IWMotionAng or Vector()
+    local cur, curAng = vm.m_IWMotionPos, vm.m_IWMotionAng
+
+    local stance, ladder = stanceOf(p)
+    targets(p, w, motion, stance, ladder)
+
+    local dt = math.max(RealFrameTime(), 0)
+    local posRate = math.min(dt * (stance == PRONE and motion.PosProneMoveRate or motion.PosMoveRate), 1)
+    local rotRate = math.min(dt * (stance == PRONE and motion.PosProneRotRate or motion.PosRotRate), 1)
+    cur:SetUnpacked((target.x - cur.x) * posRate + cur.x, (target.y - cur.y) * posRate + cur.y,
+        (target.z - cur.z) * posRate + cur.z)
+    curAng:SetUnpacked((targetAng.x - curAng.x) * rotRate + curAng.x, (targetAng.y - curAng.y) * rotRate + curAng.y,
+        (targetAng.z - curAng.z) * rotRate + curAng.z)
+
+    local fade = 1 - (w:GetAimDelta() + w:GetAimDelta())
+    if fade <= 0 then return end
+    -- IW's offset is (forward, left, up) and (pitch down, yaw left, roll clockwise)
+    local scale = fade * SCALE
+    pos.x = pos.x - cur.y * scale
+    pos.y = pos.y + cur.x * scale
+    pos.z = pos.z + cur.z * scale
+    ang.p = ang.p - curAng.x * fade
+    ang.y = ang.y + curAng.y * fade
+    ang.r = ang.r + curAng.z * fade
+end

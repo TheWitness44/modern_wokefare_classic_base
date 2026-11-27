@@ -1,0 +1,9 @@
+// frame-blended twin of vfx_muzzle_flash_side_c_anim (Ghosts frameBlend 1): same atlas and blend
+"UnlitGeneric"
+{
+	"$basetexture" "mwc/ghostsfx/vfx_muzzle_flash_side_c_anim"
+	"$additive" "1"
+	"$vertexcolor" "1"
+	"$vertexalpha" "1"
+	"$nocull" "1"
+}

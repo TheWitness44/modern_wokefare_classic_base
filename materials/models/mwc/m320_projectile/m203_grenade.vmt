@@ -1,0 +1,11 @@
+"VertexLitGeneric"
+{
+    "$basetexture" "models/mwc/m320_projectile/weapon_m203_grenade_col"
+    "$phong" "1"
+    "$phongboost" "0.45"
+    "$phongexponent" "24"
+    "$phongfresnelranges" "[0.2 0.5 1]"
+    "$envmap" "env_cubemap"
+    "$envmaptint" "[0.01 0.01 0.01]"
+    "$nocull" "1"
+}

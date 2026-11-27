@@ -1,0 +1,6 @@
+"UnlitGeneric"
+{
+    "$basetexture" "models/mwc/pp2000/weapon_trintium_sight_amber_c"
+    "$translucent" "1"
+    "$nocull" "1"
+}

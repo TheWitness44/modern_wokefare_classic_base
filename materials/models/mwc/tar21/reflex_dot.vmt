@@ -1,0 +1,7 @@
+"UnlitGeneric"
+{
+	"$color2" "[1 0 0]"
+	"$basetexture" "models/mwc/tar21/reflex_dot"
+	"$additive"	"1"
+	"$color"		"[1.5 1.5 1.5]"
+}

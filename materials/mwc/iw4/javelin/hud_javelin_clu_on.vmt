@@ -1,0 +1,7 @@
+"UnlitGeneric"
+{
+    "$basetexture" "mwc/iw4/javelin/hud_javelin_clu_on"
+    "$additive" "1"
+    "$vertexcolor" "1"
+    "$ignorez" "1"
+}

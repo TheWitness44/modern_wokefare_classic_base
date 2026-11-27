@@ -1,0 +1,8 @@
+"UnlitGeneric"
+{
+    "$basetexture" "mwc/iw4/javelin/ac130_overlay_grain"
+    "$translucent" "1"
+    "$vertexcolor" "1"
+    "$vertexalpha" "1"
+    "$ignorez" "1"
+}

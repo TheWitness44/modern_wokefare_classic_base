@@ -1,0 +1,1522 @@
+-- Call of Duty: Ghosts muzzle effects, and the sentry's, replayed from the game's own FxEffectDefs: read out of its
+-- fastfiles into data_static/mwc_ghostsfx (muzzle.json, sentry.json), with the game's textures in
+-- materials/mwc/ghostsfx.
+--
+-- IW6 semantics kept, per element: one-shot count, spawn delay and life are base + random * amplitude; runners start a
+-- child effect picked from their list; spawn origins are in the effect's axes (forward, left, up); velocity samples
+-- hold the integrated motion (units/msec summed over sample intervals, so offset = totalDelta * life / intervals);
+-- gravity is a fraction of 800 u/s^2; visual samples lerp colour, alpha and HDR between their base and amplitude
+-- curves by a per-particle random, and add random * amplitude to size, rotation and scale; atlases pick frames by
+-- behaviour (random start, play over life, loop N times, fps); omni lights take their radius from size and their
+-- intensity from scale. Elements that run relative to the effect follow the muzzle; the rest (smoke) stay where they
+-- spawned.
+--
+-- First-person effects follow the viewmodel's muzzle and draw in the viewmodel pass (its FOV). Elements that stay in
+-- the world are moved to where the muzzle appears on screen at the world FOV, and draw with the world.
+-- Per weapon: SWEP.GhostsMuzzleFX = {Class = "dmr", ViewAttachment = "muzzle", WorldAttachment = "muzzle", Scale = 1};
+-- the effects are vfx_muz_<class>_v, _v_ads and _w, with _si while a suppressor is fitted (or always, with
+-- Suppressed = true: an integrally suppressed gun such as the Honey Badger).
+--
+-- Spent shells (USER 2026-10-19): the games' own shell eject effects (data_static/mwc_ghostsfx/shells_<game>.json, named
+-- "<game>:<effect>"), played by SWEP:DoEjection through PlayShell with SWEP.ShellEject = {View = ..., World = ...}.
+-- First person: the viewmodel is the game's at VIEWMODEL_SCALE about the eye, drawn at its own FOV, so its ejection
+-- port maps to the world point that shows at the same spot and at the same size next to the gun; the effect stays in
+-- the camera's frame there, as IW's draw-with-viewmodel elements do, its run-relative-to-effect shells fly with the view
+-- and die where they touch the world, starting their resting effect (its "<impact>_<surface>" take where the game has
+-- one). In flight they're drawn in mg_viewmodel's pass (DrawViewShells), mapped back onto the viewmodel, so they leave
+-- the port in front of the gun. World: the world model's ejection port, for everyone else (and the owner in third
+-- person). Shell models are drawn through one shared clientside model per path.
+AddCSLuaFile()
+require("mwc_infmap")
+require("mw_utils")
+module("mwc_ghostsfx", package.seeall)
+
+local NET_FLASH = "mwc_ghostsfx_flash"
+local NET_WORLD = "mwc_ghostsfx_world"
+
+if SERVER then
+    util.AddNetworkString(NET_FLASH)
+    util.AddNetworkString(NET_WORLD)
+    -- Server -> PVS only, each client getting the position in its own frame (mwc_infmap). World-position events
+    -- survive the source entity's removal.
+    function PlayWorld(name, pos, ang)
+        local filter = RecipientFilter()
+        filter:AddPVS(pos)
+        for _, ply in ipairs(filter:GetPlayers()) do
+            local clientPos = mwc_infmap.ClientPosition(pos, ply)
+            if clientPos then
+                net.Start(NET_WORLD)
+                net.WriteString(name)
+                net.WriteVector(clientPos)
+                net.WriteAngle(ang or angle_zero)
+                net.Send(ply)
+            end
+        end
+    end
+end
+
+local function isSuppressor(att)
+    local cls = att
+    for _ = 1, 8 do
+        if not istable(cls) then return false end
+        if cls.ClassName == "att_suppressor" then return true end
+        cls = cls.Base and MW_ATTS and MW_ATTS[cls.Base]
+    end
+    return false
+end
+
+local function isSuppressed(weapon)
+    if weapon.GhostsMuzzleFX.Suppressed then return true end
+    if not weapon.GetAllAttachmentsInUse then return false end
+    for _, att in pairs(weapon:GetAllAttachmentsInUse()) do
+        if isSuppressor(att) then return true end
+    end
+    return false
+end
+
+-- the effect for a weapon, first-person (view) or world
+local function effectName(weapon, view)
+    local cfg = weapon.GhostsMuzzleFX
+    local name = "vfx_muz_" .. cfg.Class .. (view and "_v" or "_w")
+    local suffix = isSuppressed(weapon) and "_si" or ""
+    if view and weapon.GetAimDelta and weapon:GetAimDelta() > 0.5 then
+        return name .. suffix .. "_ads"
+    end
+    return name .. suffix
+end
+
+-- SWEP:DoParticle(name, att) lands here on both realms. The shooting client plays its own
+-- (predicted) flash; the server tells everyone else. In singleplayer the client runs no
+-- animation events, so the server's message is the owner's flash too. left: an akimbo
+-- weapon's left gun (mg_beretta/akimbo.lua), which flashes on its viewmodel's muzzle_le and
+-- on its left world gun (GetLeftWorldModel)
+function WeaponParticle(weapon, name, att, left)
+    if name ~= "MuzzleFlash" or not weapon.GhostsMuzzleFX or weapon.GhostsHideMuzzleFlash then return end
+
+    if SERVER then
+        local filter = RecipientFilter()
+        filter:AddPVS(weapon:GetPos())
+        local owner = weapon:GetOwner()
+        if not game.SinglePlayer() and IsValid(owner) and owner:IsPlayer() then
+            filter:RemovePlayer(owner)
+        end
+        net.Start(NET_FLASH, true)
+        net.WriteEntity(weapon)
+        net.WriteBool(left == true)
+        net.Send(filter)
+        return
+    end
+
+    if game.SinglePlayer() or not IsFirstTimePredicted() then return end
+    PlayWeaponFlash(weapon, left)
+end
+
+if SERVER then return end
+
+local DATA_PATH = "data_static/mwc_ghostsfx/muzzle.json"
+local MATERIAL_ROOT = "mwc/ghostsfx/"
+local GRAVITY = 800
+local MAX_PARTICLES = 1000
+-- model elements drawn (pooled models: a shell is a draw, not an entity); a 900 RPM gun keeps ~120 shells in the air and
+-- on the ground
+local MAX_MODELS = 512
+-- the c_ viewmodels' $scale: the game's viewmodel shrunk about the eye
+local VIEWMODEL_SCALE = 0.375
+-- shells land on solid ground and water
+local SHELL_MASK = bit.bor(MASK_SOLID, CONTENTS_WATER)
+-- the most a first-person shell's resting shell inherits: the speed of a fall from the eye. The view shells' speed in
+-- the camera's frame is stylized (~2x that as they land); MW2's own world shell lands at ~280 and bounces ~11 units
+local INHERIT_SPEED_MAX = math.sqrt(2 * GRAVITY * 64)
+-- Source surface materials -> the games' resting-effect surfaces
+local SURFACES = {[MAT_DIRT] = "dirt", [MAT_GRASS] = "grass", [MAT_FOLIAGE] = "grass", [MAT_METAL] = "metalthick",
+    [MAT_GRATE] = "metalthin", [MAT_VENT] = "metalthin", [MAT_WOOD] = "wood", [MAT_SAND] = "sand", [MAT_SNOW] = "snow",
+    [MAT_SLOSH] = "mud"}
+local EXTRA_DATA = {"sentry.json", "shells_iw4.json", "shells_iw6.json", "shells_iw7.json"}
+-- one-shot sounds in an effect
+local SOUND_LEVEL, SOUND_VOLUME = 55, 0.35
+
+-- Cost controls. Ghosts drew these on a deferred renderer at up to ~900 RPM; Source pays per
+-- world dynamic light (it rebuilds the lightmaps under it) and per refraction (a full-screen
+-- copy), and the Death Machine fires at 2000 RPM:
+--  * one muzzle light per weapon, its radius capped like HL2's own muzzle lights (Ghosts'
+--    lights reach 900 units and would relight whole rooms every shot)
+--  * the lingering elements (smoke, heat bulge) spawn at most every LINGER_INTERVAL per
+--    weapon (~850 RPM, a Ghosts LMG): faster guns keep every flash, not every puff
+--  * at most one refraction copy per frame, none for bulges too far away to see
+--  * other players' flashes spawn only within range and in front of the camera
+--  * fill: Ghosts' first-person smoke puffs are large and sit right in front of the camera;
+--    rapid semi-auto fire stacked ~5 full screens of them per frame. Only the newest shots'
+--    smoke is kept per weapon (older puffs fade out quickly), and quads too faint to see
+--    aren't drawn
+local LINGER_MS = 90                -- elements living this long stay behind as smoke
+local LINGER_INTERVAL = 0.07
+local SMOKE_FADE = 0.2              -- seconds an evicted shot's smoke takes to fade out
+local ALPHA_CULL = 0.006            -- quads fainter than this aren't drawn
+local LIGHT_RANGE = 2048            -- no muzzle lights from shooters further than this
+local REFRACT_RANGE = 1024
+local LIGHT_BASE = 0x6D77           -- DynamicLight ids reserved for muzzle lights
+local LIGHT_SLOTS = 64
+
+-- FxElemDef flags
+local RUN_MASK = 0x1C0
+local RUN_RELATIVE_TO_EFFECT = 0x80
+local SPAWN_SHAPE_MASK = 0x30
+local SPAWN_SPHERE = 0x10 -- otherwise a cylinder
+local DIE_ON_TOUCH = 0x200
+local HAS_GRAVITY = 0x4000000
+local NONUNIFORM_SCALE = 0x10000000
+-- FxElemAtlas behaviour
+local ATLAS_START_MASK = 3
+local ATLAS_START_RANDOM = 1
+local ATLAS_START_INDEXED = 2
+local ATLAS_PLAY_OVER_LIFE = 4
+local ATLAS_LOOP_ONLY_N_TIMES = 8
+
+local KIND_BLEND, KIND_ADD, KIND_REFRACT = 0, 1, 2
+local ADDITIVE = {
+    vfx_muzzle_flash_side_a_anim = true, vfx_muzzle_flash_side_b_anim = true,
+    vfx_muzzle_flash_side_c_anim = true, vfx_muzzle_flash_side_d_anim = true,
+    vfx_muzzle_flash_view_atlas = true, vfx_muzzle_glow = true
+}
+local REFRACT = {vfx_distort_bulge_slight_soft = true}
+
+local cvEnable = CreateClientConVar("mwc_ghostsfx", "1", true, false, "Draw the Ghosts muzzle effects")
+-- the guns' heat distortion is a choice, off by default (USER); the sentry's always draws
+local cvDistortion = CreateClientConVar("mwc_ghostsfx_heat_distortion", "0", true, false,
+    "Draw the heat distortion off Ghosts guns' muzzles (the sentry turret's always draws)")
+local cvLights = CreateClientConVar("mwc_ghostsfx_lights", "1", true, false, "Ghosts muzzle flashes light the scene")
+local cvLightRadius = CreateClientConVar("mwc_ghostsfx_light_radius", "256", true, false,
+    "Largest muzzle light radius (Ghosts uses up to 900; big world lights are expensive in Source)")
+local cvRange = CreateClientConVar("mwc_ghostsfx_range", "4096", true, false,
+    "Other players' muzzle effects further than this don't spawn")
+-- 4 recent shots halves rapid semi-auto fill (5.1 -> 2.6 screens per frame, measured) and
+-- still covers over a second of smoke at a normal firing pace
+local cvSmokeShots = CreateClientConVar("mwc_ghostsfx_smoke_shots", "4", true, false,
+    "Smoke kept from this many recent shots per weapon (0 = all, as in Ghosts)")
+local cvShells = CreateClientConVar("mwc_ghostsfx_shells", "1", true, false,
+    "Draw the games' spent shells (MW2's, Ghosts', Infinite Warfare's)")
+
+local floor, min, max, sqrt, random = math.floor, math.min, math.max, math.sqrt, math.random
+local band = bit.band
+local cos, sin, tan, rad = math.cos, math.sin, math.tan, math.rad
+
+local defs
+local materialInfo = {}
+local warm = {cache = {}, mats = {}, models = {}, matsPerFrame = 6}
+local view, world = {}, {}      -- live particles by draw pass
+local loops = {}                -- bounded looping-emitter jobs, not random one-shot counts
+local pending = {}              -- delayed spawns {time, inst, el}
+local lights = {}               -- source -> live light particle
+local lightSlot = setmetatable({}, {__mode = "k"}) -- source -> DynamicLight id
+local nextLightSlot = 0
+local lingerNext = setmetatable({}, {__mode = "k"})
+local smokeShots = setmetatable({}, {__mode = "k"}) -- source -> recent shots with smoke, oldest first
+local count = 0
+local passStamp = 0
+local refractFrame = -1
+-- the viewmodel pass's camera, for moving first-person spawns into the world, and the world pass's FOV
+local vmFov, vmOx, vmOy, vmOz, vmFx, vmFy, vmFz = 64, 0, 0, 0, 1, 0, 0
+local worldFov = 90
+-- the camera the viewmodel pass draws from (the view's own, in first person): EyePos() and EyeAngles() are only
+-- reliable inside render hooks, and shells start from net messages
+local camOrigin, camAngles = Vector(), Angle()
+-- one clientside model per model path, drawn for every particle using it
+local modelPool = {}
+-- the first-person shells in flight, drawn with the gun (DrawViewShells) through models of their own: in the viewmodel's
+-- render group and render mode (with the default one a model fails the depth test against the gun)
+local viewModelPool = {}
+local flying = {}
+
+local function rnd(r) return r[1] + random() * r[2] end
+
+-- per-element constants, resolved once
+local function prepare(el)
+    local f = el.f
+    el.follow = band(f, RUN_MASK) == RUN_RELATIVE_TO_EFFECT
+    el.gravity = band(f, HAS_GRAVITY) ~= 0
+    el.nonuniform = band(f, NONUNIFORM_SCALE) ~= 0
+    el.lingers = not el.extended and el.t ~= "r" and el.t ~= "l" and not el.follow and el.lf[1] >= LINGER_MS
+    el.kn = el.k and #el.k - 1 or 0
+    el.vn = el.v and #el.v - 1 or 0
+    local at = el.at
+    el.frames = at[7]
+    el.cols, el.rows = at[5], at[6]
+    el.startMode = band(at[1], ATLAS_START_MASK)
+    el.overLife = band(at[1], ATLAS_PLAY_OVER_LIFE) ~= 0
+    el.loopN = band(at[1], ATLAS_LOOP_ONLY_N_TIMES) ~= 0
+    el.loops = max(at[4], 1)
+    if el.m then
+        el.mats, el.kinds, el.eyeOffsets = {}, {}, {}
+        for i, name in ipairs(el.m) do
+            local path = MATERIAL_ROOT .. name
+            local mat = warm.cache[path]
+            if not mat then
+                mat = Material(path)
+                warm.cache[path] = mat
+                warm.mats[#warm.mats + 1] = mat
+            end
+            el.mats[i] = mat
+            local info = materialInfo[name]
+            el.kinds[i] = (ADDITIVE[name] or info and info.kind == "add") and KIND_ADD
+                or (REFRACT[name] or info and info.kind == "refract") and KIND_REFRACT or KIND_BLEND
+            el.eyeOffsets[i] = info and info.eyeOffset or 0
+            el.lingers = el.lingers or REFRACT[name] ~= nil
+        end
+    end
+end
+
+local function queueShellModels()
+    if not defs or not cvShells:GetBool() then return end
+    local seen = {}
+    for _, path in pairs(defs.models) do
+        if isstring(path) and not seen[path] and not IsValid(modelPool[path]) then
+            seen[path] = true
+            warm.models[#warm.models + 1] = path
+        end
+    end
+end
+
+local function loadDefs()
+    if defs ~= nil then return defs end
+    local raw = file.Read(DATA_PATH, "GAME")
+    defs = raw and util.JSONToTable(raw) or {fx = {}}
+    if not raw then ErrorNoHalt("[mwc_ghostsfx] missing " .. DATA_PATH .. "\n") end
+    defs.models, defs.sounds = {}, {}
+    -- the sentry's effects and the games' shells, each from whichever add-on ships it
+    for _, name in ipairs(EXTRA_DATA) do
+        local extra = file.Read("data_static/mwc_ghostsfx/" .. name, "GAME")
+        extra = extra and util.JSONToTable(extra)
+        if extra and extra.version == 2 then
+            for key, def in pairs(extra.fx) do defs.fx[key] = def end
+            for key, info in pairs(extra.materialInfo or {}) do materialInfo[key] = info end
+            for key, model in pairs(extra.models or {}) do defs.models[key] = model end
+            for key, snd in pairs(extra.sounds or {}) do defs.sounds[key] = snd end
+        end
+    end
+    for _, def in pairs(defs.fx) do
+        for _, el in ipairs(def.e) do prepare(el) end
+    end
+    queueShellModels()
+    return defs
+end
+
+-- Loads the effect data now and warms materials/shell models over the next frames, so the first shot doesn't stall
+function Preload()
+    if cvEnable:GetBool() then loadDefs() end
+end
+
+hook.Add("InitPostEntity", "mwc_ghostsfx_preload", Preload)
+
+local attachmentCache = setmetatable({}, {__mode = "k"})
+
+local function findAttachment(ent, name)
+    if not IsValid(ent) then return end
+    local cache = attachmentCache[ent]
+    if cache and cache.model ~= ent:GetModel() then cache = nil end
+    if not cache then
+        cache = {model = ent:GetModel()}
+        attachmentCache[ent] = cache
+    end
+    local hit = cache[name]
+    if hit ~= nil then
+        if hit and IsValid(hit[1]) then return hit[1], hit[2] end
+        if hit == false then return end
+    end
+    local function search(e)
+        local id = e:LookupAttachment(name)
+        if id and id > 0 then return e, id end
+        for _, c in ipairs(e:GetChildren()) do
+            local ce, ci = search(c)
+            if ci then return ce, ci end
+        end
+    end
+    local e, id = search(ent)
+    cache[name] = id and {e, id} or false
+    return e, id
+end
+
+-- Frames: an effect's transform, refreshed at most once per draw pass
+
+local function frameValid(fr)
+    if fr.stamp ~= passStamp then
+        fr.stamp = passStamp
+        fr:update()
+    end
+    return fr.ok
+end
+
+local function setFrame(fr, pos, ang)
+    fr.px, fr.py, fr.pz = pos:Unpack()
+    fr.fx, fr.fy, fr.fz = ang:Forward():Unpack()
+    local rx, ry, rz = ang:Right():Unpack()
+    fr.lx, fr.ly, fr.lz = -rx, -ry, -rz
+    fr.ux, fr.uy, fr.uz = ang:Up():Unpack()
+    fr.ok = true
+end
+
+local function attachmentUpdate(fr)
+    local ent = fr.ent
+    if not IsValid(ent) then fr.ok = false return end
+    local a = ent:GetAttachment(fr.id)
+    if not a then fr.ok = false return end
+    setFrame(fr, a.Pos, a.Ang)
+end
+
+-- a point on a bone a BuildBonePositions callback moves (an akimbo left gun's muzzle): the bone's own matrix, where
+-- GetAttachment would give the clip's pose (mw_utils.MovedAttachmentBone)
+local function boneUpdate(fr)
+    local ent = fr.ent
+    if not IsValid(ent) then fr.ok = false return end
+    local pos, ang = mw_utils.MovedAttachmentPoint(ent, fr.bone, fr.offset)
+    if not pos then fr.ok = false return end
+    setFrame(fr, pos, ang)
+end
+
+local function childUpdate(fr)
+    local pa = fr.parent
+    if not frameValid(pa) then fr.ok = false return end
+    local ox, oy, oz = fr.ox, fr.oy, fr.oz
+    fr.fx, fr.fy, fr.fz = pa.fx, pa.fy, pa.fz
+    fr.lx, fr.ly, fr.lz = pa.lx, pa.ly, pa.lz
+    fr.ux, fr.uy, fr.uz = pa.ux, pa.uy, pa.uz
+    fr.px = pa.px + pa.fx * ox + pa.lx * oy + pa.ux * oz
+    fr.py = pa.py + pa.fy * ox + pa.ly * oy + pa.uy * oz
+    fr.pz = pa.pz + pa.fz * ox + pa.lz * oy + pa.uz * oz
+    fr.ok = true
+end
+
+local function staticUpdate() end
+
+-- a frame held in the camera's frame: it moves with the view
+local function cameraUpdate(fr)
+    local pos, ang = LocalToWorld(fr.localPos, fr.localAng, camOrigin, camAngles)
+    setFrame(fr, pos, ang)
+end
+
+local function copyFrame(src, x, y, z)
+    return {
+        ok = true, update = staticUpdate, stamp = passStamp,
+        px = x, py = y, pz = z,
+        fx = src.fx, fy = src.fy, fz = src.fz, lx = src.lx, ly = src.ly, lz = src.lz,
+        ux = src.ux, uy = src.uy, uz = src.uz
+    }
+end
+
+-- first-person point -> the world point that appears at the same spot on screen
+local function viewToWorld(x, y, z)
+    local k = tan(rad(render.GetViewSetup().fov * 0.5)) / tan(rad(vmFov * 0.5))
+    local rx, ry, rz = x - vmOx, y - vmOy, z - vmOz
+    local depth = rx * vmFx + ry * vmFy + rz * vmFz
+    local dx, dy, dz = vmFx * depth, vmFy * depth, vmFz * depth
+    return vmOx + dx + (rx - dx) * k, vmOy + dy + (ry - dy) * k, vmOz + dz + (rz - dz) * k
+end
+
+-- a point on the viewmodel -> the world point that shows at the same spot and at the same size next to the gun: depth
+-- and offsets divided by the viewmodel's scale, the depth also by the ratio of the FOVs (the gun's is narrower)
+local function viewmodelToWorld(pos)
+    local origin, forward = Vector(vmOx, vmOy, vmOz), Vector(vmFx, vmFy, vmFz)
+    local rel = pos - origin
+    local depth = rel:Dot(forward)
+    local k = tan(rad(worldFov * 0.5)) / tan(rad(vmFov * 0.5))
+    return origin + (forward * (depth / k) + (rel - forward * depth)) / VIEWMODEL_SCALE
+end
+
+-- and back: where a first-person shell in the world is drawn in the viewmodel's pass, at VIEWMODEL_SCALE
+local function worldToViewmodel(pos)
+    local origin, forward = Vector(vmOx, vmOy, vmOz), Vector(vmFx, vmFy, vmFz)
+    local rel = pos - origin
+    local depth = rel:Dot(forward)
+    local k = tan(rad(worldFov * 0.5)) / tan(rad(vmFov * 0.5))
+    return origin + (forward * (depth * k) + (rel - forward * depth)) * VIEWMODEL_SCALE
+end
+
+-- the resting effect for a shell landing on what tr hit: the game's take for that surface where it has one
+local function impactEffect(name, tr)
+    local surface = band(tr.Contents, CONTENTS_WATER) ~= 0 and "water" or SURFACES[tr.MatType]
+    local take = surface and name .. "_" .. surface
+    return take and defs.fx[take] and take or name
+end
+
+local function pooledModel(path)
+    local ent = modelPool[path]
+    if IsValid(ent) then return ent end
+    ent = ClientsideModel(path, RENDERGROUP_TRANSLUCENT)
+    if not IsValid(ent) then return end
+    ent:SetNoDraw(true)
+    modelPool[path] = ent
+    return ent
+end
+
+local function playSound(snd, pos)
+    if istable(snd) then
+        local volume = snd.vol and snd.vol[1] + random() * (snd.vol[2] - snd.vol[1]) or SOUND_VOLUME
+        local pitch = snd.pitch and snd.pitch[1] + random() * (snd.pitch[2] - snd.pitch[1]) or 1
+        sound.Play(snd.files[random(#snd.files)], pos, SOUND_LEVEL, pitch * 100, volume)
+    else
+        sound.Play(snd, pos, SOUND_LEVEL, 100, SOUND_VOLUME)
+    end
+end
+
+-- Spawning
+
+local startEffect
+local extendedInit, extendedPosition, extendedVelocity, extendedStep, releaseParticle, drawModelParticle, runnerFrame
+local modelCount = 0
+
+local function stopped(inst)
+    local control = inst.control or inst
+    return control.stopped or control.attached and not IsValid(control.source)
+end
+
+local function position(fr, x, y, z)
+    return Vector(fr.px + fr.fx * x + fr.lx * y + fr.ux * z,
+        fr.py + fr.fy * x + fr.ly * y + fr.uy * z, fr.pz + fr.fz * x + fr.lz * y + fr.uz * z)
+end
+
+local function axes(fr, v)
+    return Vector(fr.fx * v.x + fr.lx * v.y + fr.ux * v.z,
+        fr.fy * v.x + fr.ly * v.y + fr.uy * v.z, fr.fz * v.x + fr.lz * v.y + fr.uz * v.z)
+end
+
+local function angleFrame(pos, ang)
+    local f, l, u = ang:Forward(), -ang:Right(), ang:Up()
+    return {ok = true, update = staticUpdate, px = pos.x, py = pos.y, pz = pos.z,
+        fx = f.x, fy = f.y, fz = f.z, lx = l.x, ly = l.y, lz = l.z, ux = u.x, uy = u.y, uz = u.z}
+end
+
+local function offsetOrigin(el, scale)
+    local x, y, z = rnd(el.o[1]) * scale, rnd(el.o[2]) * scale, rnd(el.o[3]) * scale
+    if not el.extended then return x, y, z end
+    -- a sphere or a cylinder along the effect's X
+    local mode = band(el.f, SPAWN_SHAPE_MASK)
+    if mode ~= 0 then
+        local sphere = mode == SPAWN_SPHERE
+        local theta = random() * math.pi * 2
+        local radius = rnd(el.off[1]) * scale
+        local axial = sphere and random() * 2 - 1 or rnd(el.off[2]) * scale
+        local radial = sphere and sqrt(max(0, 1 - axial * axial)) * radius or radius
+        x, y, z = x + (sphere and axial * radius or axial), y + cos(theta) * radial, z + sin(theta) * radial
+    end
+    return x, y, z
+end
+
+local function spawnElement(inst, el, now, sparkIndex)
+    local fr = inst.frame
+    if stopped(inst) or not frameValid(fr) then return end
+    -- A fountain is a collection of independently moving sparks, not one giant sprite.
+    if el.t == "f" and not sparkIndex then
+        for i = 1, min(el.sf.sparkCount, MAX_PARTICLES - count) do spawnElement(inst, el, now, i) end
+        return
+    end
+    if el.lingers and not inst.linger then return end
+    local scale = inst.scale
+    local ox, oy, oz = offsetOrigin(el, scale)
+    if el.extended and not el.motionFlags.spawnRelativeToEffect then
+        -- Origins on these runners are world-space offsets; retain the emitter orientation.
+        local v = Vector(ox, oy, oz)
+        ox = v:Dot(Vector(fr.fx, fr.fy, fr.fz))
+        oy = v:Dot(Vector(fr.lx, fr.ly, fr.lz))
+        oz = v:Dot(Vector(fr.ux, fr.uy, fr.uz))
+    end
+    if el.t == "s" then
+        local snd = defs.sounds[el.assets[random(#el.assets)]]
+        if snd then playSound(snd, position(fr, ox, oy, oz)) end
+        return
+    end
+
+    if el.t == "r" then
+        local child
+        if el.extended then
+            child = runnerFrame(inst, el, fr, ox, oy, oz, now)
+        elseif el.follow then
+            child = {parent = fr, ox = ox, oy = oy, oz = oz, update = childUpdate}
+        else
+            child = copyFrame(fr,
+                fr.px + fr.fx * ox + fr.lx * oy + fr.ux * oz,
+                fr.py + fr.fy * ox + fr.ly * oy + fr.uy * oz,
+                fr.pz + fr.fz * ox + fr.lz * oy + fr.uz * oz)
+        end
+        startEffect(el.fx[random(#el.fx)], {
+            frame = child, view = inst.view, scale = scale, source = inst.source, follows = inst.follows,
+            linger = inst.linger, lit = inst.lit, shot = inst.shot, control = inst.control or inst
+        }, now)
+        return
+    end
+
+    if count >= MAX_PARTICLES then return end
+    local life = max(rnd(el.lf), 1)
+    local p = {
+        el = el, born = now, life = life / 1000, lifeMs = life, scale = scale,
+        control = inst.control or inst, source = inst.source, sparkIndex = sparkIndex,
+        ox = ox, oy = oy, oz = oz,
+        rvx = random(), rvy = random(), rvz = random(),
+        rc = random(), ra = random(), rs0 = random(), rrot = random(),
+        rot0 = rnd(el.r0), grav = el.gravity and rnd(el.g) * GRAVITY or 0
+    }
+    p.rs1 = el.nonuniform and random() or p.rs0
+
+    if el.t == "l" then
+        if not cvLights:GetBool() or not inst.lit then return end
+        p.frame = fr
+        p.view = inst.view
+        local src = el.extended and p.control or inst.source
+        local slot = lightSlot[src]
+        if not slot then
+            nextLightSlot = (nextLightSlot + 1) % LIGHT_SLOTS
+            slot = LIGHT_BASE + nextLightSlot
+            lightSlot[src] = slot
+        end
+        p.lightId = slot
+        lights[src] = p      -- a new shot takes over the weapon's light
+        return
+    end
+
+    if el.t == "m" then
+        if modelCount >= MAX_MODELS then return end
+        local path = defs.models[el.assets[random(#el.assets)]]
+        if not path then return end
+        p.model = pooledModel(path)
+        if not p.model then return end
+        modelCount = modelCount + 1
+    else
+        local pick = random(#el.mats)
+        p.mat, p.kind = el.mats[pick], el.kinds[pick]
+        p.eyeOffset = el.eyeOffsets[pick]
+    end
+    local frames = el.frames
+    p.frame0 = el.startMode == ATLAS_START_RANDOM and random(0, frames - 1)
+        or el.startMode == ATLAS_START_INDEXED and el.at[2] % frames or 0
+
+    local list
+    if el.follow and (el.t ~= "f" and el.t ~= "m" or inst.follows) then
+        -- a first-person shell flies with its (camera-held) frame
+        p.frame = fr
+        p.follows = el.t == "m" or nil
+        list = inst.view and view or world
+    else
+        -- stays where it spawned: freeze the frame (moved into the world if first-person)
+        local x, y, z = fr.px, fr.py, fr.pz
+        if inst.view then x, y, z = viewToWorld(x, y, z) end
+        p.frame = copyFrame(fr, x, y, z)
+        list = world
+    end
+
+    if el.extended then extendedInit(p, inst) end
+
+    if el.lit == 1 then
+        local c = render.GetLightColor(Vector(fr.px, fr.py, fr.pz))
+        p.tr, p.tg, p.tb = min(c.x, 1), min(c.y, 1), min(c.z, 1)
+    end
+
+    if el.lingers and inst.shot then
+        p.shot = inst.shot
+        p.shot.live = p.shot.live + 1
+    end
+
+    count = count + 1
+    list[#list + 1] = p
+end
+
+-- inst: {frame, view, scale, source, linger (spawn smoke this shot), lit (spawn lights)}
+function startEffect(name, inst, now)
+    local def = defs.fx[name]
+    if not def then return end
+    for _, el in ipairs(def.e) do
+        if el.mode == "looping" then
+            local interval = max(el.n[1], 1) / 1000
+            local first = now + rnd(el.d) / 1000
+            local finish = now + (def.loopLife or 0) / 1000
+            local limit = max(floor(el.n[2]), 0)
+            if limit > 0 and first <= finish then
+                loops[#loops + 1] = {time = first, interval = interval, remaining = limit,
+                    finish = finish, inst = inst, el = el}
+            end
+        else
+            local n = floor(rnd(el.n) + 0.5)
+            for _ = 1, min(n, MAX_PARTICLES) do
+                local delay = rnd(el.d) / 1000
+                if delay <= 0 then
+                    spawnElement(inst, el, now)
+                else
+                    pending[#pending + 1] = {now + delay, inst, el}
+                end
+            end
+        end
+    end
+end
+
+local function inFront(x, y, z, radius)
+    local eye = EyePos()
+    local dx, dy, dz = x - eye.x, y - eye.y, z - eye.z
+    local dist = sqrt(dx * dx + dy * dy + dz * dz)
+    if dist > cvRange:GetFloat() then return false, dist end
+    local f = EyeAngles():Forward()
+    return dist <= radius or dx * f.x + dy * f.y + dz * f.z > -radius, dist
+end
+
+-- plays `name` on an attachment; view = drawn with the viewmodel; source = whose effect it
+-- is (one light and one smoke cadence per source)
+function Play(name, ent, attachment, isView, scale, source)
+    if not cvEnable:GetBool() then return end
+    loadDefs()
+    local def = defs.fx[name]
+    if not def then return end
+    local fr
+    local bone, offset = mw_utils.MovedAttachmentBone(ent, attachment)
+    if bone then
+        fr = {ent = ent, bone = bone, offset = offset, update = boneUpdate}
+    else
+        local e, id = findAttachment(ent, attachment)
+        if not id then return end
+        fr = {ent = e, id = id, update = attachmentUpdate}
+    end
+    if not frameValid(fr) then return end
+    source = source or ent
+
+    local lit = true
+    if not isView then
+        local visible, dist = inFront(fr.px, fr.py, fr.pz, def.r or 256)
+        if not visible then return end
+        lit = dist <= LIGHT_RANGE
+    end
+
+    local now = UnPredictedCurTime()
+    local linger = now >= (lingerNext[source] or 0)
+    local shot
+    if linger and not def.e[1].extended then
+        lingerNext[source] = now + LINGER_INTERVAL
+        shot = {live = 0, born = now}
+        local shots = smokeShots[source]
+        if not shots then
+            shots = {}
+            smokeShots[source] = shots
+        end
+        -- forget shots whose smoke is gone, then fade the oldest beyond the budget
+        while shots[1] and shots[1].live <= 0 and now - shots[1].born > 0.1 do table.remove(shots, 1) end
+        shots[#shots + 1] = shot
+        local keep = cvSmokeShots:GetInt()
+        if keep > 0 then
+            local kept = 0
+            for i = #shots, 1, -1 do
+                local s = shots[i]
+                if not s.fade then
+                    kept = kept + 1
+                    if kept > keep then s.fade = now end
+                end
+            end
+        end
+    end
+    local inst = {frame = fr, view = isView, scale = scale or 1, source = source,
+        linger = linger, lit = lit, shot = shot, attached = true}
+    startEffect(name, inst, now)
+    return inst
+end
+
+-- Stops future emissions; kill also removes this handle's visible particles and light.
+function Stop(handle, kill)
+    if not handle then return end
+    handle.stopped, handle.kill = true, kill == true
+end
+
+-- velocity: what the effect's physics models start with on top of their own (a shell's resting shell drops in moving)
+function PlayAt(name, pos, ang, scale, source, velocity)
+    if not cvEnable:GetBool() then return end
+    loadDefs()
+    local def = defs.fx[name]
+    if not def then return end
+    local visible, dist = inFront(pos.x, pos.y, pos.z, def.r or 256)
+    if not visible then return end
+    local inst = {frame = angleFrame(pos, ang or angle_zero), view = false, scale = scale or 1,
+        source = source, linger = true, lit = dist <= LIGHT_RANGE, velocity = velocity}
+    inst.source = source or inst
+    startEffect(name, inst, UnPredictedCurTime())
+    return inst
+end
+-- clients play world effects where they are
+PlayWorld = PlayAt
+
+-- A spent shell: the game's shell eject effect `name` at an ejection port. view: pos and ang are on the viewmodel (the
+-- effect plays where that shows in the world, held in the camera's frame); otherwise in the world. source: the weapon
+function PlayShell(name, pos, ang, view, source)
+    if not cvEnable:GetBool() or not cvShells:GetBool() then return end
+    loadDefs()
+    local def = defs.fx[name]
+    if not def then return end
+    local fr
+    if view then
+        local world = viewmodelToWorld(pos)
+        local localPos, localAng = WorldToLocal(world, ang, camOrigin, camAngles)
+        fr = {localPos = localPos, localAng = localAng, update = cameraUpdate}
+        frameValid(fr)
+    else
+        if not inFront(pos.x, pos.y, pos.z, def.r or 256) then return end
+        fr = angleFrame(pos, ang)
+    end
+    local inst = {frame = fr, view = false, scale = 1, source = source, linger = true, lit = false, follows = view}
+    startEffect(name, inst, UnPredictedCurTime())
+    return inst
+end
+net.Receive(NET_WORLD, function()
+    local name, pos, ang = net.ReadString(), net.ReadVector(), net.ReadAngle()
+    PlayAt(name, pos, ang)
+end)
+
+-- each akimbo left gun's own source, so the two guns keep their own light and smoke cadence. An attached effect stops
+-- once its source isn't valid, so the source is valid while its weapon is; it holds the weapon weakly (as
+-- mwc_iw7vfx's)
+local LEFT_SOURCE = {__mode = "v", __index = {IsValid = function(source) return IsValid(source.weapon) end}}
+local leftSources = setmetatable({}, {__mode = "k"})
+
+-- left: an akimbo weapon's left gun, on its viewmodel's muzzle_le or its left world gun (GetLeftWorldModel)
+function PlayWeaponFlash(weapon, left)
+    local cfg = weapon.GhostsMuzzleFX
+    if not cfg then return end
+    local source = weapon
+    if left then
+        leftSources[weapon] = leftSources[weapon] or setmetatable({weapon = weapon}, LEFT_SOURCE)
+        source = leftSources[weapon]
+    end
+    local owner = weapon:GetOwner()
+    local firstPerson = IsValid(owner) and owner == LocalPlayer() and not owner:ShouldDrawLocalPlayer()
+    local inst
+    if firstPerson then
+        local vm = weapon:GetViewModel()
+        if not IsValid(vm) then return end
+        local attachment = left and "muzzle_le" or cfg.ViewAttachment or "muzzle"
+        inst = Play(effectName(weapon, true), vm, attachment, true, cfg.Scale, source)
+    else
+        local ent = weapon
+        local attachment = cfg.WorldAttachment or "muzzle"
+        if left then
+            ent = weapon.GetLeftWorldModel and weapon:GetLeftWorldModel()
+        elseif IsValid(weapon.MWBTPIK_Model) then
+            ent = weapon.MWBTPIK_Model
+            attachment = cfg.ViewAttachment or attachment
+        end
+        if not IsValid(ent) then return end
+        inst = Play(effectName(weapon, false), ent, attachment, false, cfg.Scale, source)
+    end
+    -- a gun's effect: its heat distortion follows mwc_ghostsfx_heat_distortion (every particle's control is this root)
+    if inst then inst.gun = true end
+end
+
+net.Receive(NET_FLASH, function()
+    local weapon = net.ReadEntity()
+    local left = net.ReadBool()
+    if IsValid(weapon) and weapon.GhostsMuzzleFX then
+        PlayWeaponFlash(weapon, left)
+    end
+end)
+
+-- Evaluation (scalar maths: nothing is allocated per particle per frame)
+
+-- lower sample index (1-based) and fraction for normalised time u over n intervals
+local function sample(n, u)
+    if n <= 0 then return 1, 0 end
+    -- Spawn and draw clocks can straddle a time correction; even a slightly negative age would otherwise select
+    -- sample 0.
+    u = max(0, min(u, 1))
+    local s = u * n
+    local i = floor(s)
+    if i >= n then i = n - 1 end
+    return i + 1, s - i
+end
+
+-- visual state: r, g, b, alpha, hdr, rotation, size0, size1, scale
+local function visual(p, el, u)
+    local k = el.k
+    local i, f = sample(el.kn, u)
+    local a, b = k[i], k[i + 1] or k[i]
+    local g = 1 - f
+    local rc, ra, rs0, rs1 = p.rc, p.ra, p.rs0, p.rs1
+    local r = (a[1] + (a[5] - a[1]) * rc) * g + (b[1] + (b[5] - b[1]) * rc) * f
+    local gg = (a[2] + (a[6] - a[2]) * rc) * g + (b[2] + (b[6] - b[2]) * rc) * f
+    local bb = (a[3] + (a[7] - a[3]) * rc) * g + (b[3] + (b[7] - b[3]) * rc) * f
+    local alpha = (a[4] + (a[8] - a[4]) * ra) * g + (b[4] + (b[8] - b[4]) * ra) * f
+    local hdr = (a[9] + (a[10] - a[9]) * rc) * g + (b[9] + (b[10] - b[9]) * rc) * f
+    local rot = (a[11] + p.rrot * a[12]) * g + (b[11] + p.rrot * b[12]) * f
+    local s0 = (a[13] + rs0 * a[14]) * g + (b[13] + rs0 * b[14]) * f
+    local s1 = (a[15] + rs1 * a[16]) * g + (b[15] + rs1 * b[16]) * f
+    local sc = (a[17] + rs0 * a[18]) * g + (b[17] + rs0 * b[18]) * f
+    return r, gg, bb, alpha, hdr, p.rot0 + rot * p.lifeMs / max(el.kn, 1), s0, s1, sc
+end
+
+-- local offset (forward, left, up) at normalised time u
+local function motion(p, el, u)
+    local v = el.v
+    if not v then return p.ox, p.oy, p.oz end
+    local i, f = sample(el.vn, u)
+    local a, b = v[i], v[i + 1] or v[i]
+    local k = p.lifeMs / max(el.vn, 1) * p.scale
+    local rx, ry, rz = p.rvx, p.rvy, p.rvz
+    local ax, ay, az = a[1] + rx * a[4], a[2] + ry * a[5], a[3] + rz * a[6]
+    return p.ox + (ax + (b[1] + rx * b[4] - ax) * f) * k,
+        p.oy + (ay + (b[2] + ry * b[5] - ay) * f) * k,
+        p.oz + (az + (b[3] + rz * b[6] - az) * f) * k
+end
+
+-- velocity direction in the frame's axes (tails)
+local function velocity(p, el, u)
+    local v = el.v
+    if not v then return 1, 0, 0 end
+    local i, f = sample(el.vn, u)
+    local a, b = v[i], v[i + 1] or v[i]
+    local rx, ry, rz = p.rvx, p.rvy, p.rvz
+    local ax, ay, az = a[7] + rx * a[10], a[8] + ry * a[11], a[9] + rz * a[12]
+    return ax + (b[7] + rx * b[10] - ax) * f, ay + (b[8] + ry * b[11] - ay) * f, az + (b[9] + rz * b[12] - az) * f
+end
+
+-- Extra IW6 emitter types used by sentries. Old muzzle definitions use the scalar path above.
+-- IW6 velocities are units/ms, angles radians, angular velocities radians/ms.
+-- Source traces substitute for IW6's particle/model collision solver; these are cosmetic only.
+local function graph(p, samples, u, velocityGraph)
+    if not samples or #samples == 0 then return Vector() end
+    local n = #samples - 1
+    local i, f = sample(n, u)
+    local a, b = samples[i], samples[i + 1] or samples[i]
+    local off = velocityGraph and 6 or 0
+    local k = velocityGraph and 1000 * p.scale or p.lifeMs / max(n, 1) * p.scale
+    local values = {}
+    for axis, rand in ipairs({p.rvx, p.rvy, p.rvz}) do
+        local av = a[off + axis] + rand * a[off + axis + 3]
+        values[axis] = (av + (b[off + axis] + rand * b[off + axis + 3] - av) * f) * k
+    end
+    return Vector(values[1], values[2], values[3])
+end
+
+local function orientedGraph(p, u, velocityGraph)
+    local el, fr = p.el, p.frame
+    local v = el.motionFlags.hasLocalVelocityGraph and graph(p, el.v, u, velocityGraph) or Vector()
+    -- Offset-relative motion radiates along the sampled sphere/cylinder spawn offset.
+    if p.offsetAxes then v = axes(p.offsetAxes, v) end
+    if el.motionFlags.runRelativeTo ~= "world" then v = axes(fr, v) end
+    if el.motionFlags.hasWorldVelocityGraph then v = v + graph(p, el.vw, u, velocityGraph) end
+    return v
+end
+
+function extendedPosition(p, u, age)
+    if p.physPos then return p.physPos end
+    local v = position(p.frame, p.ox, p.oy, p.oz) + orientedGraph(p, u, false)
+    v.z = v.z - 0.5 * p.grav * age * age
+    return v
+end
+
+function extendedVelocity(p, u, age)
+    if p.physVel then return p.physVel end
+    local v = orientedGraph(p, u, true)
+    v.z = v.z - p.grav * age
+    return v
+end
+
+function extendedInit(p, inst)
+    local el = p.el
+    local offset = Vector(p.ox, p.oy, p.oz)
+    if el.motionFlags.runRelativeTo == "offset" and offset:LengthSqr() > 1e-8 then
+        p.offsetAxes = angleFrame(vector_origin, offset:Angle())
+    end
+    p.spin = Angle(math.deg(rnd(el.av[1])) * 1000, math.deg(rnd(el.av[2])) * 1000, math.deg(rnd(el.av[3])) * 1000)
+    p.startAng = Angle(math.deg(rnd(el.ang[1])), math.deg(rnd(el.ang[2])), math.deg(rnd(el.ang[3])))
+    local fr = p.frame
+    p.baseAng = Vector(fr.fx, fr.fy, fr.fz):AngleEx(Vector(fr.ux, fr.uy, fr.uz))
+    if p.follows then
+        p.followTrace = el.motionFlags.useCollision
+        p.filter = {inst.source, IsValid(inst.source) and inst.source.GetOwner and inst.source:GetOwner() or nil}
+    elseif el.t == "f" or el.motionFlags.useCollision or el.motionFlags.useModelPhysics then
+        p.physPos = extendedPosition(p, 0, 0)
+        p.physVel = orientedGraph(p, 0, true)
+        -- the graph's own velocity, which each step follows the changes of; what the effect inherits comes on top
+        p.lastGraph = Vector(p.physVel)
+        if inst.velocity then p.physVel = p.physVel + inst.velocity end
+        p.physTime = p.born
+        p.bounce = math.Clamp(rnd(el.reflect), 0, 1)
+        p.collision = true
+        p.filter = IsValid(inst.source) and {inst.source} or {}
+        if IsValid(inst.source) and inst.source.GetSentryOwner then
+            p.filter[2] = inst.source:GetSentryOwner()
+        elseif IsValid(inst.source) and inst.source.GetOwner then
+            p.filter[2] = inst.source:GetOwner()
+        end
+        if el.t == "f" then
+            local sf = el.sf
+            -- Uniform cone about local +X, rotated by the emitter's sampled spawn angles.
+            local x = 1 - random() * math.Clamp(sf.velConeFrac, 0, 1) * 2
+            local t = random() * math.pi * 2
+            local r = sqrt(max(0, 1 - x * x))
+            local dir = Vector(x, cos(t) * r, sin(t) * r)
+            dir:Rotate(p.startAng)
+            dir = axes(fr, dir)
+            p.physVel = p.physVel + dir * (sf.velMin + random() * (sf.velMax - sf.velMin)) * 1000 * p.scale
+            p.grav = -sf.gravity * 1000000 * p.scale
+            p.bounce = math.Clamp(sf.bounceFrac + random() * sf.bounceRand, 0, 1)
+            p.restSpeed = sf.restSpeed * 1000
+            p.collision = not el.motionFlags.fountainDisableCollision
+            -- A boost is a short initial acceleration, applied once, not every bounce.
+            p.boostEnd = p.born + sf.boostTime / 1000
+            p.boost = sf.boostFactor
+        end
+    end
+end
+
+function releaseParticle(p)
+    if p.model then
+        p.model = nil
+        modelCount = max(0, modelCount - 1)
+    end
+end
+
+function runnerFrame(inst, el, fr, ox, oy, oz, now)
+    local life = max(rnd(el.lf), 1)
+    local p = {el = el, born = now, life = life / 1000, lifeMs = life, scale = inst.scale, ox = ox, oy = oy, oz = oz,
+        rvx = random(), rvy = random(), rvz = random(), control = inst.control or inst, source = inst.source,
+        frame = el.follow and fr or copyFrame(fr, fr.px, fr.py, fr.pz),
+        grav = el.gravity and rnd(el.g) * GRAVITY or 0}
+    extendedInit(p, inst)
+    local child = copyFrame(fr, fr.px, fr.py, fr.pz)
+    child.stamp = nil
+    child.update = function(frame)
+        if p.control.kill or not frameValid(p.frame) then frame.ok = false return end
+        local age = math.Clamp(UnPredictedCurTime() - p.born, 0, p.life)
+        extendedStep(p, p.born + age)
+        frame.px, frame.py, frame.pz = extendedPosition(p, age / p.life, age):Unpack()
+        frame.ok = true
+    end
+    frameValid(child)
+    return child
+end
+
+local function expireParticle(p, now)
+    if p.el.death and not p.control.kill and (p.died or now >= p.born + p.life) then
+        local pos = extendedPosition(p, 1, p.life)
+        PlayAt(p.el.death, pos, p.baseAng, p.scale, p.source)
+    end
+    releaseParticle(p)
+end
+
+-- a first-person shell: traced along its path in the world; where it touches, it's gone and its resting effect starts
+-- (IW's view shells all die on touch)
+local function followStep(p, now)
+    local age = math.Clamp(now - p.born, 0, p.life)
+    local pos = extendedPosition(p, age / p.life, age)
+    local last, lastTime = p.lastPos, p.lastStep
+    p.lastPos, p.lastStep = pos, now
+    if not last or not p.followTrace then return end
+    local tr = util.TraceLine({start = last, endpos = pos, mask = SHELL_MASK, filter = p.filter,
+        collisiongroup = COLLISION_GROUP_DEBRIS})
+    if not tr.Hit or tr.StartSolid then return end
+    if p.el.imp then
+        local velocity = (pos - last) / math.max(now - (lastTime or now), 0.001)
+        if velocity:Length() > INHERIT_SPEED_MAX then velocity = velocity:GetNormalized() * INHERIT_SPEED_MAX end
+        PlayAt(impactEffect(p.el.imp, tr), tr.HitPos + tr.HitNormal * 0.05, tr.HitNormal:Angle(), p.scale, p.source,
+            velocity)
+    end
+    p.died = true
+    -- the shot's blur copies that don't collide (IW lets them fall through the floor for the rest of their life) end
+    -- with it: hidden under the floor anyway, they'd only hold the model budget
+    p.control.landed = true
+end
+
+function extendedStep(p, now)
+    if p.follows then return followStep(p, now) end
+    if not p.physPos or p.resting or now <= p.physTime then return end
+    -- At most eight swept steps after a stall. Never integrate backwards.
+    local elapsed = min(now - p.physTime, 0.25)
+    local steps = min(8, max(1, math.ceil(elapsed * 120)))
+    local dt = elapsed / steps
+    for _ = 1, steps do
+        local t = p.physTime + dt
+        local v = orientedGraph(p, math.Clamp((t - p.born) / p.life, 0, 1), true)
+        p.physVel = p.physVel + (v - p.lastGraph)
+        p.lastGraph = v
+        if p.boostEnd and t < p.boostEnd then p.physVel = p.physVel * (1 + p.boost * dt) end
+        local nextPos = p.physPos + p.physVel * dt - Vector(0, 0, 0.5 * p.grav * dt * dt)
+        p.physVel.z = p.physVel.z - p.grav * dt
+        local tr = p.collision and util.TraceLine({start = p.physPos, endpos = nextPos,
+            mask = p.model and SHELL_MASK or MASK_SOLID, filter = p.filter, collisiongroup = COLLISION_GROUP_DEBRIS})
+        if tr and tr.Hit then
+            local hitVelocity = Vector(p.physVel)
+            p.physPos = tr.HitPos + tr.HitNormal * 0.05
+            -- its impact effect first: a die-on-touch element starts it too (IW's shells hand over to their resting
+            -- effect that way)
+            if not p.impacted and p.el.imp then
+                p.impacted = true
+                PlayAt(impactEffect(p.el.imp, tr), p.physPos, tr.HitNormal:Angle(), p.scale, p.source, hitVelocity)
+            end
+            if band(p.el.f, DIE_ON_TOUCH) ~= 0 then
+                p.died = true
+                break
+            end
+            p.physVel = (p.physVel - tr.HitNormal * (2 * p.physVel:Dot(tr.HitNormal))) * p.bounce
+            -- a shell sinks
+            if band(tr.Contents, CONTENTS_WATER) ~= 0 then
+                p.died = true
+                break
+            end
+            -- Rest only on a supporting plane; stop spin along with the debris.
+            if tr.StartSolid or tr.HitNormal.z > 0.5 and p.physVel:Length() < max(12, p.restSpeed or 0) then
+                p.resting = true
+                p.restAge = max(t - p.born, 0)
+                p.restNormal = tr.StartSolid and Vector(0, 0, 1) or Vector(tr.HitNormal)
+                p.physVel = Vector()
+                break
+            end
+        else
+            p.physPos = nextPos
+        end
+        p.physTime = t
+    end
+    p.physTime = now
+end
+
+-- a model at rest lies on the surface: its long axis (an XModel's y) in the plane, its z along the normal
+local function lyingFlat(ang, normal)
+    local y = -ang:Right()
+    y = y - normal * y:Dot(normal)
+    if y:LengthSqr() < 1e-6 then y = ang:Forward() - normal * ang:Forward():Dot(normal) end
+    y:Normalize()
+    return y:Cross(normal):AngleEx(normal)
+end
+
+-- model: the clientside model to draw it with (the particle's own by default)
+function drawModelParticle(p, pos, age, r, g, b, alpha, scale, model)
+    model = model or p.model
+    if not IsValid(model) then return end
+    if p.restAngle then
+        model:SetPos(pos)
+        model:SetAngles(p.restAngle)
+        model:SetModelScale(max(scale * p.scale, 0.001), 0)
+        model:SetupBones()
+        render.SetColorModulation(math.Clamp(r, 0, 1), math.Clamp(g, 0, 1), math.Clamp(b, 0, 1))
+        render.SetBlend(math.Clamp(alpha, 0, 1))
+        model:DrawModel()
+        render.SetBlend(1)
+        render.SetColorModulation(1, 1, 1)
+        return
+    end
+    age = p.restAge or age
+    local localAng = Angle(p.startAng.p + p.spin.p * age, p.startAng.y + p.spin.y * age,
+        p.startAng.r + p.spin.r * age)
+    local base = p.baseAng
+    if p.follows then
+        local fr = p.frame
+        base = Vector(fr.fx, fr.fy, fr.fz):AngleEx(Vector(fr.ux, fr.uy, fr.uz))
+    end
+    local _, ang = LocalToWorld(vector_origin, localAng, vector_origin, base)
+    if p.restNormal then
+        ang = lyingFlat(ang, p.restNormal)
+        p.restAngle = ang
+    end
+    model:SetPos(pos)
+    model:SetAngles(ang)
+    model:SetModelScale(max(scale * p.scale, 0.001), 0)
+    model:SetupBones()
+    render.SetColorModulation(math.Clamp(r, 0, 1), math.Clamp(g, 0, 1), math.Clamp(b, 0, 1))
+    render.SetBlend(math.Clamp(alpha, 0, 1))
+    model:DrawModel()
+    render.SetBlend(1)
+    render.SetColorModulation(1, 1, 1)
+end
+
+local function atlasFrame(p, el, u, age)
+    local frames = el.frames
+    if frames <= 1 then return 0 end
+    local frame
+    if el.overLife then
+        frame = p.frame0 + floor(u * frames * el.loops)
+    else
+        frame = p.frame0 + floor(age * el.at[3])
+    end
+    if el.loopN and frame >= frames * el.loops then return frames - 1 end
+    return frame % frames
+end
+
+-- Drawing
+
+local quads = {}      -- this pass's quads, sorted
+local quadPool = {}   -- their tables, kept between frames
+local quadCount = 0
+local C1, C2, C3, C4 = Vector(), Vector(), Vector(), Vector()
+local NRM, TGS, TGT = Vector(), Vector(), Vector()
+
+local function quadOrder(a, b) return a.key < b.key end
+
+local function vertex(pos, u, v, r, g, b, a)
+    mesh.Position(pos)
+    mesh.Normal(NRM)
+    mesh.TangentS(TGS)
+    mesh.TangentT(TGT)
+    mesh.TexCoord(0, u, v)
+    mesh.Color(r, g, b, a)
+    mesh.AdvanceVertex()
+end
+
+-- evaluates a pass's particles into `quads`; drops the expired ones
+local function build(list, now, ex, ey, ez, hide)
+    local n = 0
+    local i = 1
+    while i <= #list do
+        local p = list[i]
+        local el = p.el
+        local age = max(now - p.born, 0)
+        local u = age / p.life
+        local fr = p.frame
+        local ok = frameValid(fr)
+        -- like IW, anything spawned is drawn at least once: a 5 ms flash can fall between frames
+        if u >= 1 and not p.drawn and ok and not el.extended then u, age = 0.999, p.life * 0.999 end
+        -- smoke from a shot past the budget fades out
+        local fade = 1
+        local shot = p.shot
+        if shot and shot.fade then
+            fade = 1 - max(now - shot.fade, 0) / SMOKE_FADE
+            if fade <= 0 then u = 1 end
+        end
+        if u >= 1 or not ok or p.died or p.control and p.control.kill then
+            list[i] = list[#list]
+            list[#list] = nil
+            count = count - 1
+            if el.extended then expireParticle(p, now) else releaseParticle(p) end
+            if shot then shot.live = shot.live - 1 end
+        else
+            i = i + 1
+            p.drawn = true
+            if not (hide and el.follow) then
+                local lx, ly, lz = motion(p, el, u)
+                local x = fr.px + fr.fx * lx + fr.lx * ly + fr.ux * lz
+                local y = fr.py + fr.fy * lx + fr.ly * ly + fr.uy * lz
+                local z = fr.pz + fr.fz * lx + fr.lz * ly + fr.uz * lz
+                if p.grav ~= 0 then z = z - 0.5 * p.grav * age * age end
+                if el.extended then x, y, z = extendedPosition(p, u, age):Unpack() end
+                local r, g, b, a, hdr, rot, s0, s1, size = visual(p, el, u)
+                if p.model then
+                    -- a first-person shell in flight is drawn with the gun (DrawViewShells)
+                    if p.follows then
+                        flying[#flying + 1] = p
+                    else
+                        drawModelParticle(p, Vector(x, y, z), age, r, g, b, a * fade, size)
+                    end
+                    continue
+                end
+                a = a * fade
+                local dx, dy, dz = x - ex, y - ey, z - ez
+                local dist = dx * dx + dy * dy + dz * dz
+                local visible = (p.kind == KIND_ADD and a * hdr or a) > ALPHA_CULL or p.kind == KIND_REFRACT
+                if visible and (s0 > 0 or s1 > 0)
+                    and not (p.kind == KIND_REFRACT and (p.control.gun and not cvDistortion:GetBool()
+                        or dist > REFRACT_RANGE * REFRACT_RANGE)) then
+                    n = n + 1
+                    local q = quadPool[n]
+                    if not q then q = {} quadPool[n] = q end
+                    quads[n] = q
+                    q.p, q.u, q.age, q.x, q.y, q.z = p, u, age, x, y, z
+                    q.r, q.g, q.b, q.a, q.hdr, q.rot = r, g, b, a, hdr, rot
+                    local sc = p.scale
+                    q.s0, q.s1 = s0 * sc, (el.nonuniform and s1 or s0) * sc
+                    if el.t == "f" then
+                        local dir = p.physVel:GetNormalized()
+                        q.tx, q.ty, q.tz = dir:Unpack()
+                        q.s1 = min(el.sf.sparkLength * p.scale * 0.5, p.physVel:Length() * 0.025)
+                    elseif el.t == "t" then
+                        local vx, vy, vz = velocity(p, el, u)
+                        local tx = fr.fx * vx + fr.lx * vy + fr.ux * vz
+                        local ty = fr.fy * vx + fr.ly * vy + fr.uy * vz
+                        local tz = fr.fz * vx + fr.lz * vy + fr.uz * vz
+                        if el.extended then tx, ty, tz = extendedVelocity(p, u, age):Unpack() end
+                        local len = sqrt(tx * tx + ty * ty + tz * tz)
+                        if len < 1e-6 then tx, ty, tz, len = fr.fx, fr.fy, fr.fz, 1 end
+                        q.tx, q.ty, q.tz = tx / len, ty / len, tz / len
+                    end
+                    q.key = el.so * 1e9 - dist
+                end
+            end
+        end
+    end
+    for j = n + 1, quadCount do quads[j] = nil end
+    quadCount = n
+    if n > 1 then table.sort(quads, quadOrder) end
+    return n
+end
+
+local function emit(q, ex, ey, ez, rx, ry, rz, ux, uy, uz)
+    local p = q.p
+    local el = p.el
+    local frame = atlasFrame(p, el, q.u, q.age)
+    local cols, rows = el.cols, el.rows
+    local u0 = (frame % cols) / cols
+    local v0 = floor(frame / cols) / rows
+    local u1, v1 = u0 + 1 / cols, v0 + 1 / rows
+
+    local ax, ay, az, bx, by, bz   -- half extents: across (right) and along (up)
+    local s0, s1 = q.s0, q.s1
+    if el.t == "t" or el.t == "f" then
+        -- a tail stretches along its velocity and turns to face the camera around it
+        local tx, ty, tz = q.tx, q.ty, q.tz
+        local vx, vy, vz = q.x - ex, q.y - ey, q.z - ez
+        local sx, sy, sz = ty * vz - tz * vy, tz * vx - tx * vz, tx * vy - ty * vx
+        local len = sqrt(sx * sx + sy * sy + sz * sz)
+        if len < 1e-6 then sx, sy, sz, len = rx, ry, rz, 1 end
+        ax, ay, az = sx / len * s0, sy / len * s0, sz / len * s0
+        bx, by, bz = tx * s1, ty * s1, tz * s1
+    elseif el.t == "o" then
+        local fr = p.frame
+        local c, s = cos(q.rot), sin(q.rot)
+        ax, ay, az = (fr.lx * c + fr.ux * s) * s0, (fr.ly * c + fr.uy * s) * s0, (fr.lz * c + fr.uz * s) * s0
+        bx, by, bz = (fr.ux * c - fr.lx * s) * s1, (fr.uy * c - fr.ly * s) * s1, (fr.uz * c - fr.lz * s) * s1
+    else
+        local c, s = cos(q.rot), sin(q.rot)
+        ax, ay, az = (rx * c + ux * s) * s0, (ry * c + uy * s) * s0, (rz * c + uz * s) * s0
+        bx, by, bz = (ux * c - rx * s) * s1, (uy * c - ry * s) * s1, (uz * c - rz * s) * s1
+    end
+
+    local r, g, b, a = q.r, q.g, q.b, q.a
+    if p.tr then r, g, b = r * p.tr, g * p.tg, b * p.tb end
+    if p.kind == KIND_ADD then
+        a = a * q.hdr
+    else
+        r, g, b = r * q.hdr, g * q.hdr, b * q.hdr
+    end
+    r, g, b = min(r, 1) * 255, min(g, 1) * 255, min(b, 1) * 255
+    a = (a < 0 and 0 or a > 1 and 1 or a) * 255
+
+    -- tangent frame for Refract: s along "across", t down "along", normal toward the viewer
+    local la = sqrt(ax * ax + ay * ay + az * az)
+    local lb = sqrt(bx * bx + by * by + bz * bz)
+    if la > 0 and lb > 0 then
+        TGS:SetUnpacked(ax / la, ay / la, az / la)
+        TGT:SetUnpacked(-bx / lb, -by / lb, -bz / lb)
+        NRM:SetUnpacked(TGT.y * TGS.z - TGT.z * TGS.y, TGT.z * TGS.x - TGT.x * TGS.z, TGT.x * TGS.y - TGT.y * TGS.x)
+    end
+
+    local x, y, z = q.x, q.y, q.z
+    if p.eyeOffset and p.eyeOffset > 0 then
+        local dx, dy, dz = ex - x, ey - y, ez - z
+        local len = sqrt(dx * dx + dy * dy + dz * dz)
+        local k = min(p.eyeOffset * p.scale / max(len, 0.001), 1)
+        x, y, z = x + dx * k, y + dy * k, z + dz * k
+    end
+    C1:SetUnpacked(x - ax + bx, y - ay + by, z - az + bz)
+    C2:SetUnpacked(x + ax + bx, y + ay + by, z + az + bz)
+    C3:SetUnpacked(x + ax - bx, y + ay - by, z + az - bz)
+    C4:SetUnpacked(x - ax - bx, y - ay - by, z - az - bz)
+    vertex(C1, u0, v0, r, g, b, a)
+    vertex(C2, u1, v0, r, g, b, a)
+    vertex(C3, u1, v1, r, g, b, a)
+    vertex(C4, u0, v1, r, g, b, a)
+end
+
+local function draw(list, hide)
+    if #list == 0 then return end
+    passStamp = passStamp + 1
+    local now = UnPredictedCurTime()
+    local eye, ang = EyePos(), EyeAngles()
+    local ex, ey, ez = eye:Unpack()
+    local rx, ry, rz = ang:Right():Unpack()
+    local ux, uy, uz = ang:Up():Unpack()
+    local n = build(list, now, ex, ey, ez, hide)
+    local i = 1
+    while i <= n do
+        local mat, kind = quads[i].p.mat, quads[i].p.kind
+        local j = i
+        while j < n and quads[j + 1].p.mat == mat do j = j + 1 end
+        if kind == KIND_REFRACT and refractFrame ~= FrameNumber() then
+            refractFrame = FrameNumber()
+            render.UpdateRefractTexture()
+        end
+        render.SetMaterial(mat)
+        mesh.Begin(MATERIAL_QUADS, j - i + 1)
+        for k = i, j do emit(quads[k], ex, ey, ez, rx, ry, rz, ux, uy, uz) end
+        mesh.End()
+        i = j + 1
+    end
+end
+
+local function lensOpen()
+    local ply = LocalPlayer()
+    local w = IsValid(ply) and ply:GetActiveWeapon()
+    if not IsValid(w) or not w.GetSight or not mwc_scopes then return false end
+    local sight = w:GetSight()
+    return mwc_scopes.IsEnabled(sight) and mwc_scopes.IsLensOpen(w, sight)
+end
+
+-- the viewmodel pass's camera
+local function captureView()
+    local setup = render.GetViewSetup()
+    vmFov = setup.fovviewmodel or setup.fov
+    vmOx, vmOy, vmOz = setup.origin:Unpack()
+    vmFx, vmFy, vmFz = setup.angles:Forward():Unpack()
+    camOrigin, camAngles = Vector(setup.origin), Angle(setup.angles)
+end
+
+local function viewPassModel(path)
+    local ent = viewModelPool[path]
+    if IsValid(ent) then return ent end
+    ent = ClientsideModel(path, RENDERGROUP_VIEWMODEL)
+    if not IsValid(ent) then return end
+    ent:SetNoDraw(true)
+    ent:SetRenderMode(RENDERMODE_ENVIROMENTAL)
+    viewModelPool[path] = ent
+    return ent
+end
+
+-- mg_viewmodel's pass (its Draw): the first-person shells in flight, each at the viewmodel point that shows where it is
+-- in the world and at the viewmodel's scale
+function DrawViewShells()
+    if #flying == 0 then return end
+    captureView()
+    -- their camera-held frames follow this pass's camera
+    passStamp = passStamp + 1
+    local now = UnPredictedCurTime()
+    for i = 1, #flying do
+        local p = flying[i]
+        local model = IsValid(p.model) and not p.died and frameValid(p.frame) and viewPassModel(p.model:GetModel())
+        if model then
+            local age = max(now - p.born, 0)
+            local u = min(age / p.life, 1)
+            local r, g, b, a, _, _, _, _, size = visual(p, p.el, u)
+            local pos = worldToViewmodel(extendedPosition(p, u, age))
+            drawModelParticle(p, pos, age, r, g, b, a, size * VIEWMODEL_SCALE, model)
+        end
+    end
+end
+
+hook.Add("PostDrawViewModel", "mwc_ghostsfx", function(vm, ply, weapon)
+    if vm ~= ply:GetViewModel(0) then return end
+    captureView()
+    if #view == 0 then return end
+    -- a 3x+ lens shows the world through the housing: the flash sprites stay off it
+    draw(view, lensOpen())
+end)
+
+hook.Add("PostDrawTranslucentRenderables", "mwc_ghostsfx", function(depth, skybox)
+    if depth or skybox then return end
+    local mats = warm.mats
+    if #mats > 0 then
+        for _ = 1, min(warm.matsPerFrame, #mats) do
+            render.SetMaterial(mats[#mats])
+            mats[#mats] = nil
+        end
+    end
+    if #world == 0 then return end
+    worldFov = render.GetViewSetup().fov
+    for i = #flying, 1, -1 do flying[i] = nil end
+    draw(world, false)
+end)
+
+local function stepExtendedList(list, now)
+    for i = #list, 1, -1 do
+        local p = list[i]
+        if p.el.extended then
+            if p.died or now >= p.born + p.life or not frameValid(p.frame) or p.control.kill
+                or p.follows and not p.followTrace and p.control.landed or not cvEnable:GetBool() then
+                expireParticle(p, now)
+                table.remove(list, i)
+                count = count - 1
+            else
+                extendedStep(p, now)
+            end
+        end
+    end
+end
+
+local lightPosScratch = Vector()
+
+hook.Add("Think", "mwc_ghostsfx", function()
+    local models = warm.models
+    if #models > 0 then
+        local path = models[#models]
+        models[#models] = nil
+        pooledModel(path)
+        viewPassModel(path)
+    end
+    local now = UnPredictedCurTime()
+    passStamp = passStamp + 1
+    -- Bounded catch-up avoids an unbounded burst after a pause or time correction.
+    for i = #loops, 1, -1 do
+        local job = loops[i]
+        if stopped(job.inst) or not cvEnable:GetBool() then
+            if not cvEnable:GetBool() then (job.inst.control or job.inst).stopped = true end
+            table.remove(loops, i)
+        else
+            local emitted = 0
+            while job.time <= now and job.time <= job.finish + 1e-6 and job.remaining > 0 and emitted < 32 do
+                if now - job.time < max(job.el.lf[1] + job.el.lf[2], 100) / 1000 then
+                    spawnElement(job.inst, job.el, job.time)
+                end
+                job.time, job.remaining, emitted = job.time + job.interval, job.remaining - 1, emitted + 1
+            end
+            if job.time <= now then
+                local skip = floor((now - job.time) / job.interval) + 1
+                job.time, job.remaining = job.time + skip * job.interval, job.remaining - skip
+            end
+            if job.remaining <= 0 or job.time > job.finish + 1e-6 then table.remove(loops, i) end
+        end
+    end
+    -- Extended particles expire even when no world draw pass runs (PVS, menus, culling).
+    if #view > 0 then stepExtendedList(view, now) end
+    if #world > 0 then stepExtendedList(world, now) end
+
+    -- delayed spawns
+    if #pending > 0 then
+        passStamp = passStamp + 1
+        local i = 1
+        while i <= #pending do
+            local job = pending[i]
+            if job[1] <= now or stopped(job[2]) then
+                pending[i] = pending[#pending]
+                pending[#pending] = nil
+                spawnElement(job[2], job[3], now)
+            else
+                i = i + 1
+            end
+        end
+    end
+
+    -- muzzle lights: one per weapon, radius capped
+    if next(lights) ~= nil then
+        passStamp = passStamp + 1
+        local cap = cvLightRadius:GetFloat()
+        for src, p in pairs(lights) do
+            local u = max(now - p.born, 0) / p.life
+            local fr = p.frame
+            if u >= 1 or not frameValid(fr) or not cvLights:GetBool() or p.control and p.control.kill then
+                lights[src] = nil
+            else
+                local r, g, b, _, hdr, _, radius, _, intensity = visual(p, p.el, u)
+                local x = fr.px + fr.fx * p.ox + fr.lx * p.oy + fr.ux * p.oz
+                local y = fr.py + fr.fy * p.ox + fr.ly * p.oy + fr.uy * p.oz
+                local z = fr.pz + fr.fz * p.ox + fr.lz * p.oy + fr.uz * p.oz
+                if p.view then x, y, z = viewToWorld(x, y, z) end
+                local dl = DynamicLight(p.lightId)
+                if dl then
+                    lightPosScratch:SetUnpacked(x, y, z)
+                    dl.pos = lightPosScratch
+                    dl.r, dl.g, dl.b = min(r, 1) * 255, min(g, 1) * 255, min(b, 1) * 255
+                    dl.brightness = intensity * hdr
+                    dl.size = min(radius * p.scale, cap)
+                    dl.decay = 0
+                    dl.dietime = CurTime() + 0.05
+                end
+            end
+        end
+    end
+end)
+
+local function clear()
+    for _, list in ipairs({view, world}) do
+        for _, p in ipairs(list) do releaseParticle(p) end
+    end
+    for _, p in pairs(lights) do
+        local dl = DynamicLight(p.lightId)
+        if dl then dl.dietime = CurTime() end
+    end
+    view, world, pending, loops, lights = {}, {}, {}, {}, {}
+    count, modelCount = 0, 0
+    for _, pool in ipairs({modelPool, viewModelPool}) do
+        for _, ent in pairs(pool) do
+            if IsValid(ent) then ent:Remove() end
+        end
+    end
+    modelPool, viewModelPool, flying = {}, {}, {}
+    warm.models = {}
+    queueShellModels()
+end
+hook.Add("PostCleanupMap", "mwc_ghostsfx", clear)
+hook.Add("ShutDown", "mwc_ghostsfx", clear)

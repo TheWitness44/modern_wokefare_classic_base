@@ -1,0 +1,8 @@
+"UnlitGeneric"
+{
+	"$basetexture" "mwc/tracers/iw4/tracer_0"
+	"$vertexcolor" "1"
+	"$vertexalpha" "1"
+	"$additive" "1"
+	"$nocull" "1"
+}

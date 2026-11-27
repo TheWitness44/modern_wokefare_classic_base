@@ -1,0 +1,15 @@
+{
+  "title": "Modern Wokefare Base",
+  "type": "weapon",
+  "tags": [
+    "fun",
+    "realism"
+  ],
+  "ignore": [
+    "docs/*",
+    "*.md",
+    ".git/*",
+    ".gitignore",
+    "*.bak"
+  ]
+}

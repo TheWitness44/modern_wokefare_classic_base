@@ -1,0 +1,7 @@
+"VertexLitGeneric"
+{
+    "$basetexture" "models/mwc/famas/weapon_tape_col_a"
+    "$bumpmap" "models/mwc/famas/weapon_tape_nrml"
+    "$alphatest" "1"
+    "$nocull" "1"
+}

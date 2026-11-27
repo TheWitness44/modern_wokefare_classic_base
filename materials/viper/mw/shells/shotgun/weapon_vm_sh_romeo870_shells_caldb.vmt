@@ -1,0 +1,28 @@
+"VertexlitGeneric"
+{
+
+//Textures
+	"$basetexture"			 	"viper\MW\shells\shotgun/weapon_vm_sh_charlie725_shell_c"
+	"$bumpmap" 				"viper\MW\shells\shotgun/weapon_vm_sh_charlie725_shell_n"
+	"$phongexponenttexture" 			"viper\MW\shells\shotgun/weapon_vm_sh_charlie725_shell_g"
+	"$color2"					"[ 1 1 1 ]"
+
+	"$phong"					"1"
+	"$phongfresnelranges"			 "[1 5 22.5]"
+	"$phongalbedotint"				"1"
+	"$phongboost"				"2"
+	//"$phongexponent"				"12"
+
+	"$envmap" 				"env_cubemap"
+	"$basemapalphaenvmapmask"		"1"
+	"$envmapfresnel"				"0.1"
+
+	"Proxies"
+	{
+		"MwEnvMapTint"
+		{
+			"min" "0"
+			"max" "0.1"
+		}
+	}
+}
