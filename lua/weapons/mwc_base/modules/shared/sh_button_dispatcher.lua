@@ -204,27 +204,31 @@ hook.Add("PlayerButtonUp", "MWC_PlayerButtonUp", function(p, button)
 end)
 
 mwc_input.AddDelegate(
-    "mwb",  
+    "mwc",
     function(ply, bind)
         local w = ply:GetActiveWeapon()
 
-        if (IsValid(w) && w.HandleBind != nil) then
+        if IsValid(w) and weapons.IsBasedOn(w:GetClass(), "mwc_base") and w.HandleBind ~= nil then
             w:HandleBind(bind)
-        end 
-    end, 
+        end
+    end,
     function(ply, bind)
         local w = ply:GetActiveWeapon()
 
-        if (IsValid(w) && w.CanPressBind != nil) then
+        if IsValid(w) and weapons.IsBasedOn(w:GetClass(), "mwc_base") and w.CanPressBind ~= nil then
             return w:CanPressBind(bind)
         end
     end
-) 
+)
 
 function SWEP:CanPressBind(bind)
     return buttonFunctions[bind].CanPress(self)
 end
 
 function SWEP:HandleBind(bind)
+    local tick = engine.TickCount()
+    if self.m_LastBindTick == tick and self.m_LastBindName == bind then return end
+    self.m_LastBindTick = tick
+    self.m_LastBindName = bind
     buttonFunctions[bind].OnPress(self)
 end

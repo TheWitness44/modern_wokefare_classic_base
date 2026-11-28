@@ -25,7 +25,7 @@ local FRAMES = {
     desert_eagle_sprint_in_l = 10, desert_eagle_sprint_in_r = 10, desert_eagle_sprint_loop = 30,
     desert_eagle_sprint_loop_l = 30, desert_eagle_sprint_loop_r = 30, desert_eagle_sprint_out = 10,
     desert_eagle_sprint_out_l = 10, desert_eagle_sprint_out_r = 10, desert_eagle_tac_ads_fire = 15,
-    desert_eagle_tac_fire = 15, desert_eagle_tac_idle = 300, desert_eagle_tac_melee_1 = 16,
+    desert_eagle_tac_fire = 15, desert_eagle_tac_idle = 300, desert_eagle_tac_melee_1 = 22,
     desert_eagle_tac_pullout = 29, desert_eagle_tac_putaway = 33, desert_eagle_tac_reload = 58,
     desert_eagle_tac_reload_empty = 62, desert_eagle_tac_sprint_in = 10, desert_eagle_tac_sprint_loop = 30,
     desert_eagle_tac_sprint_out = 10
@@ -168,7 +168,7 @@ SWEP.GhostsAnimationSets.iw4_tactical = finish({
     Fire_Ads = clip("desert_eagle_tac_ads_fire", nil, {{0, flash}, {0, eject}}),
     Reload = reload("desert_eagle_tac_reload", 1.96, 1.429, {{0, snd("mwc_iw4s.weap_de50_clift_plr")}, {10, snd("mwc_iw4s.weap_de50_clipout_plr")}, {39, snd("mwc_iw4s.weap_de50_clipin_plr")}}),
     Reload_Empty = reload("desert_eagle_tac_reload_empty", 2.099, 1.429, {{0, snd("mwc_iw4s.weap_de50_clift_plr")}, {10, snd("mwc_iw4s.weap_de50_clipout_plr")}, {39, snd("mwc_iw4s.weap_de50_clipin_plr")}, {47, snd("mwc_iw4s.weap_de50_chamber_plr")}}),
-    Melee_Own = clip("desert_eagle_tac_melee_1", 0.529)
+    Melee_Own = clip("desert_eagle_tac_melee_1")
 })
 
 SWEP.GhostsAnimationSets.iw4_akimbo = finish({

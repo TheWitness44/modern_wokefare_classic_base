@@ -26,7 +26,7 @@ local FRAMES = {
     akimbo_usp_sprint_out_l = 10, akimbo_usp_sprint_out_r = 10, usp_fire = 7, usp_fire_ads = 7, usp_idle = 0,
     usp_lastfire = 7, usp_pullout1 = 28, usp_putaway = 30, usp_reload = 39, usp_reload_empty = 46,
     usp_sprint_in = 10, usp_sprint_loop = 30, usp_sprint_out = 10, uspmgs_ads_fire = 7, uspmgs_fire = 7,
-    uspmgs_idle = 300, uspmgs_lastfire = 7, uspmgs_melee = 16, uspmgs_pullout = 28, uspmgs_putaway = 30,
+    uspmgs_idle = 300, uspmgs_lastfire = 7, uspmgs_melee = 22, uspmgs_pullout = 28, uspmgs_putaway = 30,
     uspmgs_reload = 44, uspmgs_reload_empty = 46, uspmgs_sprint_in = 10, uspmgs_sprint_loop = 30,
     uspmgs_sprint_out = 10
 }
@@ -172,7 +172,7 @@ SWEP.GhostsAnimationSets.iw4_tactical = finish({
     Fire_Last_Ads = clip("uspmgs_lastfire", nil, {{0, flash}, {0, eject}}),
     Reload = reload("uspmgs_reload", 1.625, 1.2, {{0, snd("mwc_iw4s.weap_usp45_lift_plr")}, {7, snd("mwc_iw4s.weap_usp45_clipout_plr")}, {25, snd("mwc_iw4s.weap_usp45_clipin_plr")}}),
     Reload_Empty = reload("uspmgs_reload_empty", 1.917, 1.2, {{0, snd("mwc_iw4s.weap_usp45_lift_plr")}, {6, snd("mwc_iw4s.weap_usp45_clipout_plr")}, {25, snd("mwc_iw4s.weap_usp45_clipin_plr")}, {37, snd("mwc_iw4s.weap_m9_chamber_plr")}}),
-    Melee_Own = clip("uspmgs_melee", 0.529)
+    Melee_Own = clip("uspmgs_melee")
 })
 
 SWEP.GhostsAnimationSets.iw4_akimbo = finish({

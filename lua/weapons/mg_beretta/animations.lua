@@ -16,7 +16,7 @@ local FRAMES = {
     reload = 49, reload_empty2 = 58, sprint_in = 10, sprint_loop = 20, sprint_out = 10,
     akimbo_r_idle = 0, akimbo_r_fire = 5, akimbo_r_pullout = 25, akimbo_r_putaway = 25, akimbo_r_reload = 69,
     akimbo_r_reload_empty = 88, akimbo_r_sprint_in = 10, akimbo_r_sprint_loop = 30, akimbo_r_sprint_out = 10,
-    tactical_idle = 300, tactical_fire = 7, tactical_fire_ads = 7, tactical_melee = 15, tactical_pullout = 28,
+    tactical_idle = 300, tactical_fire = 7, tactical_fire_ads = 7, tactical_melee = 21, tactical_pullout = 28,
     tactical_putaway = 30, tactical_reload = 44, tactical_reload_empty = 46, tactical_sprint_in = 10,
     tactical_sprint_loop = 30, tactical_sprint_out = 10
 }
@@ -159,7 +159,7 @@ SWEP.Animations = {
     Tactical_Sprint_Loop = clip("tactical_sprint_loop", TACTICAL.sprint_loop),
     Tactical_Sprint_Out = clip("tactical_sprint_out", TIMERS.sprint_out),
     -- meleeAnim and meleeChargeAnim both, played by mwc_quick_knife's own-melee path (shared.lua's TacticalStats)
-    Tactical_Melee = clip("tactical_melee", TACTICAL.melee),
+    Tactical_Melee = clip("tactical_melee"),
     Tactical_Ads_In = hold(ADS_IN, "Tactical_Idle"),
     Tactical_Ads_Out = hold(ADS_OUT, "Tactical_Idle"),
     Tactical_Hold = hold(1, "Tactical_Idle")

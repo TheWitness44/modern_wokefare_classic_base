@@ -24,7 +24,7 @@ local FRAMES = {
     coltanaconda_sprint_in_r = 10, coltanaconda_sprint_loop = 30, coltanaconda_sprint_loop_l = 30,
     coltanaconda_sprint_loop_r = 30, coltanaconda_sprint_out = 10, coltanaconda_sprint_out_l = 10,
     coltanaconda_sprint_out_r = 10, coltanaconda_tac_ads_fire = 12, coltanaconda_tac_fire = 12,
-    coltanaconda_tac_idle = 300, coltanaconda_tac_melee = 16, coltanaconda_tac_pullout = 29,
+    coltanaconda_tac_idle = 300, coltanaconda_tac_melee = 22, coltanaconda_tac_pullout = 29,
     coltanaconda_tac_putaway = 33, coltanaconda_tac_reload = 92, coltanaconda_tac_sprint_in = 10,
     coltanaconda_tac_sprint_loop = 30, coltanaconda_tac_sprint_out = 10
 }
@@ -163,7 +163,7 @@ SWEP.GhostsAnimationSets.iw4_tactical = finish({
     Fire = clip("coltanaconda_tac_fire", nil, {{0, flash}, {0, eject}}),
     Fire_Ads = clip("coltanaconda_tac_ads_fire", nil, {{0, flash}, {0, eject}}),
     Reload = reload("coltanaconda_tac_reload", 3, 1.429, {{0, snd("mwc_iw4s.weap_coltanaconda_lift_plr")}, {20, snd("mwc_iw4s.weap_coltanaconda_clipout_plr")}, {50, snd("mwc_iw4s.weap_coltanaconda_clipin_plr")}, {67, snd("mwc_iw4s.weap_coltanaconda_chamber_plr")}}),
-    Melee_Own = clip("coltanaconda_tac_melee", 0.529)
+    Melee_Own = clip("coltanaconda_tac_melee")
 })
 
 SWEP.GhostsAnimationSets.iw4_akimbo = finish({

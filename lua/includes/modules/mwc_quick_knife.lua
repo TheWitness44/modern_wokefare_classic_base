@@ -139,6 +139,8 @@ local MW2 = {
     Region = 0.5,
     -- a quarter of the screen beyond the gun's own place: wherever the anims hold it, the gun isn't in view
     GoneDrop = Vector(-200, 0, -200),
+    -- smooth ease back up to idle after the knife finishes so the gun doesn't snap back in one frame
+    DropBlend = 0.14,
     Anims = {
         slice = {Frames = 23},
         stab = {Frames = 35, Sounds = {{0, "mwc_iw4.melee.knife_stab"}}}
@@ -329,8 +331,8 @@ end
 -- the knife on screen (or its gun coming back up) for this weapon now
 function IsActive(weapon)
     if weapon.GetQuickKnifeState == nil or weapon:GetQuickKnifeState() % 4 == MODE_NONE then return false end
-    local style, data = styleOf(weapon)
-    return CurTime() < weapon:GetQuickKnifeEnd() + (style == STYLE_GHOSTS and data.DropBlend or 0)
+    local _, data = styleOf(weapon)
+    return CurTime() < weapon:GetQuickKnifeEnd() + (data.DropBlend or 0)
 end
 
 -- a lunge drives the player's velocity (the SetupMove hook below), so movement add-ons leave it alone meanwhile
@@ -1170,13 +1172,24 @@ local function playNotetracks(knife, weapon, anim, name, t)
     knife.SoundTime = t
 end
 
--- how far the gun is out: Ghosts eases it down and back up; MW2 switches anims with no blend, so it's gone at once
--- and back at the end
+-- how far the gun is out: Ghosts eases down/up; MW2 drops at once then eases back up over MW2.DropBlend
 local function dropWeight(weapon, now, style)
-    local start, finish = weapon:GetQuickKnifeStart(), weapon:GetQuickKnifeEnd()
-    if style == STYLE_MW2 then return (now >= start and now < finish) and 1 or 0 end
+    local tbl = weapon:GetTable()
+    local getStart, getEnd = rawget(tbl, "GetQuickKnifeStart"), rawget(tbl, "GetQuickKnifeEnd")
+    local start, finish = getStart and getStart(weapon) or 0, getEnd and getEnd(weapon) or 0
+    local blend = STYLES[style].DropBlend or 0
     local w
-    if now < start + GHOSTS.DropBlend then
+    if style == STYLE_MW2 then
+        if now < start then
+            w = 0
+        elseif now < finish then
+            w = 1
+        elseif blend > 0 then
+            w = 1 - (now - finish) / blend
+        else
+            w = 0
+        end
+    elseif now < start + GHOSTS.DropBlend then
         w = (now - start) / GHOSTS.DropBlend
     elseif now < finish then
         w = 1
@@ -1255,7 +1268,7 @@ function UpdateViewModel(weapon, vm, pos, ang)
     knife.Active = true
     if w > 0 then
         local dropPos, dropAng
-        if style == STYLE_MW2 then
+        if style == STYLE_MW2 and now < weapon:GetQuickKnifeEnd() then
             dropPos, dropAng = LocalToWorld(MW2.GoneDrop, angle_zero, pos, ang)
         else
             dropPos, dropAng = LocalToWorld(GHOSTS.DropPos * w, GHOSTS.DropAng * w, pos, ang)
