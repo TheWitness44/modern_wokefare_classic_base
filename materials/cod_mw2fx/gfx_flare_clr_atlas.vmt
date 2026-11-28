@@ -1,0 +1,8 @@
+"UnlitGeneric"
+{
+	"$basetexture" "cod_mw2fx/flare_clr_rgbo_atlas"
+	"$vertexcolor" "1"
+	"$vertexalpha" "1"
+	"$additive" "1"
+	"$nocull" "1"
+}

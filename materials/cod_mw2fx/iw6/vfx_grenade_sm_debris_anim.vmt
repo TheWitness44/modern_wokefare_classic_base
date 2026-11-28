@@ -1,0 +1,8 @@
+"UnlitGeneric"
+{
+	"$basetexture" "cod_mw2fx/iw6/vfx_grenade_sm_debris_anim"
+	"$vertexcolor" "1"
+	"$vertexalpha" "1"
+	"$translucent" "1"
+	"$nocull" "1"
+}

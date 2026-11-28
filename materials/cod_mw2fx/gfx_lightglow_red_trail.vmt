@@ -1,0 +1,8 @@
+"UnlitGeneric"
+{
+	"$basetexture" "cod_mw2fx/lightglow_red_trail_premul"
+	"$vertexcolor" "1"
+	"$vertexalpha" "1"
+	"$additive" "1"
+	"$nocull" "1"
+}

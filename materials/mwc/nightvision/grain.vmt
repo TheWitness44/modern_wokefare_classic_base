@@ -1,0 +1,9 @@
+// Night vision scintillation (build_nightvision.py): drawn additive over the scope lens by mwc_nightvision
+"UnlitGeneric"
+{
+    "$basetexture" "mwc/nightvision/grain"
+    "$additive" "1"
+    "$vertexcolor" "1"
+    "$vertexalpha" "1"
+    "$ignorez" "1"
+}

@@ -1,0 +1,8 @@
+"UnlitGeneric"
+{
+	"$basetexture" "cod_mw2fx/fire_roar_pm_atlas"
+	"$vertexcolor" "1"
+	"$vertexalpha" "1"
+	"$additive" "1"
+	"$nocull" "1"
+}
