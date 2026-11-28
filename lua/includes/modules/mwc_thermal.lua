@@ -35,9 +35,9 @@ local CFG = {
     -- machines and engines take WarmSeconds to reach full heat and CoolSeconds to cool back down
     WarmSeconds = 10,
     CoolSeconds = 60,
-    -- bodies fade from full heat to CorpseMinHeat over CorpseCoolSeconds
-    CorpseCoolSeconds = 60,
-    CorpseMinHeat = 0.35,
+    -- recently killed bodies fade from full heat down to 0 (cold/unhighlighted) over CorpseCoolSeconds
+    CorpseCoolSeconds = 12,
+    CorpseMinHeat = 0,
     MinHeat = 0.02,
     FireGlowScale = 2.5
 }
@@ -61,8 +61,10 @@ local DEPTH_PASS_RT = "_rt_resolvedfullframedepth"
 local sources = {}
 -- entity -> current heat of a machine or vehicle
 local warmth = {}
--- entity -> CurTime it became a body
+-- entity -> CurTime it died (or false once cooled / known cold corpse)
 local corpseBorn = {}
+-- recent positions of living organic entities (used to distinguish freshly killed server ragdolls from cold props)
+local recentLiving = {}
 local nextScan, lastScan = 0, 0
 
 -- Post-processing passes
@@ -150,15 +152,64 @@ end
 
 -- Heat sources
 
+local function isWarmLivingSource(ent)
+    if not IsValid(ent) then return false end
+    if ent:IsPlayer() then return not mwc_perks.Has(ent, "specialty_coldblooded") end
+    if ent:IsNPC() then return not MACHINE_NPCS[ent:GetClass()] end
+    return ent:IsNextBot()
+end
+
+local function nearRecentLiving(pos, now)
+    for k, rec in pairs(recentLiving) do
+        if (now - rec.time) > 2.5 then
+            recentLiving[k] = nil
+        elseif rec.pos:DistToSqr(pos) <= 128 * 128 then
+            return true
+        end
+    end
+    return false
+end
+
+-- Fires the instant an NPC or player spawns a clientside death ragdoll
+hook.Add("CreateClientsideRagdoll", "MWCThermal_ClientCorpses", function(ent, ragdoll)
+    if not IsValid(ragdoll) then return end
+    if isWarmLivingSource(ent) then
+        corpseBorn[ragdoll] = CurTime()
+    else
+        corpseBorn[ragdoll] = false
+    end
+end)
+
 hook.Add("OnEntityCreated", "MWCThermal_Corpses", function(ent)
     timer.Simple(0, function()
-        if IsValid(ent) and (RAGDOLL_CLASSES[ent:GetClass()] or ent:IsRagdoll()) then corpseBorn[ent] = CurTime() end
+        if not IsValid(ent) or corpseBorn[ent] ~= nil then return end
+        local cls = ent:GetClass()
+        if not (RAGDOLL_CLASSES[cls] or ent:IsRagdoll()) then return end
+        if cls == "class C_HL2MPRagdoll" then
+            local owner = ent.GetRagdollOwner and ent:GetRagdollOwner()
+            if IsValid(owner) and owner:IsPlayer() and mwc_perks.Has(owner, "specialty_coldblooded") then
+                corpseBorn[ent] = false
+            else
+                corpseBorn[ent] = CurTime()
+            end
+            return
+        end
+        -- Server-side prop_ragdoll or other ragdoll: only warm if it replaced a recently living body nearby
+        if nearRecentLiving(ent:WorldSpaceCenter(), CurTime()) then
+            corpseBorn[ent] = CurTime()
+        else
+            corpseBorn[ent] = false
+        end
     end)
 end)
 
 hook.Add("EntityRemoved", "MWCThermal_Forget", function(ent)
+    if isWarmLivingSource(ent) then
+        recentLiving["dead_" .. tostring(ent:EntIndex())] = {pos = ent:WorldSpaceCenter(), time = CurTime()}
+    end
     corpseBorn[ent] = nil
     warmth[ent] = nil
+    recentLiving[ent] = nil
 end)
 
 local function machineHeat(ent)
@@ -180,10 +231,16 @@ local function classify(ent)
     if ent:IsPlayer() then return ent:Alive() and not mwc_perks.Has(ent, "specialty_coldblooded") and KIND_BODY or nil end
     if ent:IsNPC() then
         if MACHINE_NPCS[class] then return KIND_MACHINE end
-        return ent:Health() > 0 and KIND_BODY or KIND_CORPSE
+        if ent:Health() > 0 then return KIND_BODY end
+        return corpseBorn[ent] ~= false and KIND_CORPSE or nil
     end
-    if ent:IsNextBot() then return ent.GetDead and ent:GetDead() and KIND_CORPSE or KIND_BODY end
-    if corpseBorn[ent] then return KIND_CORPSE end
+    if ent:IsNextBot() then
+        if ent.GetDead and ent:GetDead() then
+            return corpseBorn[ent] ~= false and KIND_CORPSE or nil
+        end
+        return KIND_BODY
+    end
+    if isnumber(corpseBorn[ent]) then return KIND_CORPSE end
     if class == "mwc_sentry_turret" or ent.IsGlideVehicle or ent.IsSimfphyscar or ent:IsVehicle() then
         return KIND_MACHINE
     end
@@ -194,21 +251,45 @@ local function scan()
     local now = CurTime()
     local dt = math.min(now - lastScan, 1)
     lastScan = now
+    for ent, rec in pairs(recentLiving) do
+        if (not isstring(ent) and not IsValid(ent)) or (now - rec.time) > 2.5 then
+            recentLiving[ent] = nil
+        end
+    end
     table.Empty(sources)
     for _, ent in ents.Iterator() do
         if not IsValid(ent) or ent:IsDormant() then continue end
         local kind = classify(ent)
         if not kind then continue end
-        if kind == KIND_MACHINE then
+        if kind == KIND_BODY and isWarmLivingSource(ent) then
+            recentLiving[ent] = {pos = ent:WorldSpaceCenter(), time = now}
+        elseif kind == KIND_MACHINE then
             local goal = machineHeat(ent)
             local heat = warmth[ent] or goal
             local rate = goal > heat and 1 / CFG.WarmSeconds or 1 / CFG.CoolSeconds
             warmth[ent] = math.Approach(heat, goal, dt * rate)
-        elseif kind == KIND_CORPSE and not corpseBorn[ent] then
-            -- an NPC or NextBot that just died
-            corpseBorn[ent] = now
+        elseif kind == KIND_CORPSE then
+            local skip = false
+            if corpseBorn[ent] == nil then
+                -- an NPC or NextBot that just died while we were tracking it
+                if recentLiving[ent] then
+                    corpseBorn[ent] = now
+                else
+                    corpseBorn[ent] = false
+                    skip = true
+                end
+            end
+            if not skip and isnumber(corpseBorn[ent]) and (now - corpseBorn[ent]) >= CFG.CorpseCoolSeconds and not ent:IsOnFire() then
+                corpseBorn[ent] = false
+                skip = true
+            end
+            if not skip then
+                sources[#sources + 1] = {ent = ent, kind = kind}
+            end
         end
-        sources[#sources + 1] = {ent = ent, kind = kind}
+        if kind ~= KIND_CORPSE then
+            sources[#sources + 1] = {ent = ent, kind = kind}
+        end
     end
 end
 
@@ -218,8 +299,13 @@ local function heatOf(src)
     if src.kind == KIND_BODY then return CFG.BodyHeat end
     if src.kind == KIND_MACHINE then return warmth[ent] or 0 end
     if src.kind == KIND_CORPSE then
-        local age = CurTime() - (corpseBorn[ent] or CurTime())
-        return Lerp(math.Clamp(age / CFG.CorpseCoolSeconds, 0, 1), CFG.BodyHeat, CFG.CorpseMinHeat)
+        local born = corpseBorn[ent]
+        if not isnumber(born) then return 0 end
+        local t = math.Clamp((CurTime() - born) / CFG.CorpseCoolSeconds, 0, 1)
+        if t >= 1 then return 0 end
+        -- Smooth cooling curve so body heat visibly drains away to 0
+        local frac = (1 - t) ^ 1.5
+        return Lerp(1 - frac, CFG.BodyHeat, CFG.CorpseMinHeat)
     end
     return 0
 end
