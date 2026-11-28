@@ -213,8 +213,8 @@ function ENT:DispatchAnimationEvents(weapon, weaponSequence, rate, startTime)
     end
 end
 
---fork: startTime, seconds into the clip to start at (0 or nil: from the start)
-function ENT:PlayAnimation(weaponSequenceIndex, bNoTick, startTime) --"Holster", "Draw", ...
+--fork: startTime, seconds into the clip to start at (0 or nil: from the start); bSilent skips sound/anim events
+function ENT:PlayAnimation(weaponSequenceIndex, bNoTick, startTime, bSilent) --"Holster", "Draw", ...
     local weapon = self:GetOwner()
     self.m_LastSequenceIndex = weaponSequenceIndex
 
@@ -231,7 +231,11 @@ function ENT:PlayAnimation(weaponSequenceIndex, bNoTick, startTime) --"Holster",
     local rate = weaponSequence.Fps / 30 * mwc_perks.AnimRate(weapon, weaponSequenceIndex)
 
     if (!bNoTick) then
-        self:DispatchAnimationEvents(weapon, weaponSequence, rate, startTime)
+        if bSilent then
+            self.m_EventBatch = (self.m_EventBatch or 0) + 1
+        else
+            self:DispatchAnimationEvents(weapon, weaponSequence, rate, startTime)
+        end
     end
 
     local animId = self:GetAnimID(weaponSequenceIndex)

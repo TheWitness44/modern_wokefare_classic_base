@@ -939,7 +939,7 @@ function SWEP:GetTranslatedAnimIndex(seqIndex)
 end
 
 --fork: startTime, seconds into the clip to start at (mg_viewmodel PlayAnimation)
-function SWEP:PlayViewModelAnimation(seqIndex, startTime)
+function SWEP:PlayViewModelAnimation(seqIndex, startTime, bSilent)
     if (self:GetTranslatedAnimIndex(seqIndex) == seqIndex) then
         self:RemoveFlag("UsingUnderbarrel")
     end
@@ -948,11 +948,11 @@ function SWEP:PlayViewModelAnimation(seqIndex, startTime)
         return 
     end
 	
-    self:GetViewModel():PlayAnimation(self:GetTranslatedAnimIndex(seqIndex), nil, startTime)
+    self:GetViewModel():PlayAnimation(self:GetTranslatedAnimIndex(seqIndex), nil, startTime, bSilent)
 end
  
-function SWEP:PlayUnderbarrelAnimation(seqIndex)
-    self:PlayViewModelAnimation(seqIndex)
+function SWEP:PlayUnderbarrelAnimation(seqIndex, bSilent)
+    self:PlayViewModelAnimation(seqIndex, nil, bSilent)
     self:AddFlag("UsingUnderbarrel")
 end
 

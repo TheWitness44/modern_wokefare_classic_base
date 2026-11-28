@@ -894,6 +894,16 @@ function Start(weapon)
     end
 end
 
+-- the raise clip MW2 plays silently when a quick melee (or tactical knife melee) finishes
+local function postMeleeDrawAnim(weapon)
+    local getAnim = rawget(weapon:GetTable(), "GetAnimation")
+    if not getAnim then return nil end
+    if getAnim(weapon, "Draw_Quick") ~= nil then return "Draw_Quick" end
+    if weapon:Clip1() <= 0 and getAnim(weapon, "Draw_Empty") ~= nil then return "Draw_Empty" end
+    if getAnim(weapon, "Draw") ~= nil then return "Draw" end
+    return nil
+end
+
 -- the task's Think: true once the knife is done
 function Think(weapon)
     local mode, _, result, style, _, own = readState(weapon)
@@ -902,22 +912,12 @@ function Think(weapon)
     end
     if CurTime() >= weapon:GetQuickKnifeEnd() then
         if style == STYLE_MW2 and (not own or weapon.Tactical) then
-            local getAnim = rawget(weapon:GetTable(), "GetAnimation")
-            local drawAnim
-            if getAnim then
-                if getAnim(weapon, "Draw_Quick") ~= nil then
-                    drawAnim = "Draw_Quick"
-                elseif weapon:Clip1() <= 0 and getAnim(weapon, "Draw_Empty") ~= nil then
-                    drawAnim = "Draw_Empty"
-                elseif getAnim(weapon, "Draw") ~= nil then
-                    drawAnim = "Draw"
-                end
-            end
+            local drawAnim = postMeleeDrawAnim(weapon)
             if drawAnim then
                 if weapon:HasFlag("UsingUnderbarrel") then
-                    weapon:PlayUnderbarrelAnimation(drawAnim)
+                    weapon:PlayUnderbarrelAnimation(drawAnim, true)
                 else
-                    weapon:PlayViewModelAnimation(drawAnim)
+                    weapon:PlayViewModelAnimation(drawAnim, nil, true)
                 end
             end
         end
@@ -1230,8 +1230,32 @@ end
 -- SWEP:CalcView, between the viewmodel's CalcViewModelView and SetRenderOrigin: poses the knife rig where the gun's
 -- viewmodel is, then drops the gun (pos/ang are changed in place)
 function UpdateViewModel(weapon, vm, pos, ang)
-    if not IsActive(weapon) or isOwn(weapon) then
-        if vm.m_QuickKnife then vm.m_QuickKnife.Active = false end
+    if isOwn(weapon) then
+        if vm.m_QuickKnife then
+            vm.m_QuickKnife.Active = false
+            vm.m_QuickKnife.PendingDrawStart = nil
+        end
+        return
+    end
+    if not IsActive(weapon) then
+        local knife = vm.m_QuickKnife
+        if knife then
+            knife.Active = false
+            if knife.PendingDrawStart ~= nil then
+                local now = CurTime()
+                local tbl = weapon:GetTable()
+                local getStart = rawget(tbl, "GetQuickKnifeStart")
+                local start = getStart and getStart(weapon) or 0
+                if start == knife.PendingDrawStart and now < (knife.PendingDrawEnd or 0) + 0.15
+                    and vm.m_LastSequenceIndex == knife.ParkedSeq then
+                    local dropPos, dropAng = LocalToWorld(MW2.GoneDrop, angle_zero, pos, ang)
+                    pos:Set(dropPos)
+                    ang:Set(dropAng)
+                    return
+                end
+                knife.PendingDrawStart = nil
+            end
+        end
         return
     end
 
@@ -1290,8 +1314,18 @@ function UpdateViewModel(weapon, vm, pos, ang)
     if w > 0 then
         local dropPos, dropAng
         if style == STYLE_MW2 and now < weapon:GetQuickKnifeEnd() then
+            if postMeleeDrawAnim(weapon) ~= nil then
+                local tbl = weapon:GetTable()
+                local getStart, getEnd = rawget(tbl, "GetQuickKnifeStart"), rawget(tbl, "GetQuickKnifeEnd")
+                knife.PendingDrawStart = getStart and getStart(weapon) or 0
+                knife.PendingDrawEnd = getEnd and getEnd(weapon) or 0
+                knife.ParkedSeq = vm.m_LastSequenceIndex
+            else
+                knife.PendingDrawStart = nil
+            end
             dropPos, dropAng = LocalToWorld(MW2.GoneDrop, angle_zero, pos, ang)
         else
+            knife.PendingDrawStart = nil
             dropPos, dropAng = LocalToWorld(GHOSTS.DropPos * w, GHOSTS.DropAng * w, pos, ang)
         end
         pos:Set(dropPos)
