@@ -183,7 +183,7 @@ SWEP.ViewModelOffsets = {
 -- own raises end) and the CQ-T, through which mwc_ghosts_attachments seats the shared optics, where MW2 seats
 -- its ACOG
 SWEP.UniversalSightMounts = {
-    att_iw4_reddot = {AimPos = Vector(0.00295, -2.9802, -0.48774)},
+    att_iw4_reddot = {AimPos = Vector(0.00295, -1.7802, -0.48774)},
     att_iw4_thermal = {AimPos = Vector(0.00295, -3.74461, -0.56127)},
     att_iw4_acog = {AimPos = Vector(0, -0.35408, -0.67456)},
     att_iw4_eotech = {AimPos = Vector(0, -2.31174, -0.92728)},
