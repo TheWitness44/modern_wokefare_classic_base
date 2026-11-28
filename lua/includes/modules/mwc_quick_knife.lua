@@ -139,8 +139,6 @@ local MW2 = {
     Region = 0.5,
     -- a quarter of the screen beyond the gun's own place: wherever the anims hold it, the gun isn't in view
     GoneDrop = Vector(-200, 0, -200),
-    -- smooth ease back up to idle after the knife finishes so the gun doesn't snap back in one frame
-    DropBlend = 0.14,
     Anims = {
         slice = {Frames = 23},
         stab = {Frames = 35, Sounds = {{0, "mwc_iw4.melee.knife_stab"}}}
@@ -898,11 +896,34 @@ end
 
 -- the task's Think: true once the knife is done
 function Think(weapon)
-    local mode, _, result = readState(weapon)
+    local mode, _, result, style, _, own = readState(weapon)
     if mode ~= MODE_NONE and result == RESULT_PENDING and CurTime() >= weapon:GetQuickKnifeContact() then
         resolve(weapon)
     end
-    return CurTime() >= weapon:GetQuickKnifeEnd()
+    if CurTime() >= weapon:GetQuickKnifeEnd() then
+        if not own and style == STYLE_MW2 then
+            local getAnim = rawget(weapon:GetTable(), "GetAnimation")
+            local drawAnim
+            if getAnim then
+                if getAnim(weapon, "Draw_Quick") ~= nil then
+                    drawAnim = "Draw_Quick"
+                elseif weapon:Clip1() <= 0 and getAnim(weapon, "Draw_Empty") ~= nil then
+                    drawAnim = "Draw_Empty"
+                elseif getAnim(weapon, "Draw") ~= nil then
+                    drawAnim = "Draw"
+                end
+            end
+            if drawAnim then
+                if weapon:HasFlag("UsingUnderbarrel") then
+                    weapon:PlayUnderbarrelAnimation(drawAnim)
+                else
+                    weapon:PlayViewModelAnimation(drawAnim)
+                end
+            end
+        end
+        return true
+    end
+    return false
 end
 
 -- holstered or otherwise cut off: no knife left on screen, no lunge
