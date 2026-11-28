@@ -110,15 +110,18 @@ function ATTACHMENT:DrawFlashlight(weapon, model, inViewOverride)
         return
     end
     
-    if (!weapon:HasFlag("FlashlightOn") || weapon:GetOwner():FlashlightIsOn() || weapon:HasFlag("Holstering")) then
+    if (not weapon:HasFlag("FlashlightOn") or weapon:GetOwner():FlashlightIsOn() or weapon:HasFlag("Holstering")) then
         self:RemoveFlashlightStuffFromModel(model)
         return
     end
     
     local att = mwc_utils.GetFastAttachment(model, self.Flashlight.Attachment)
-    local isView = (inViewOverride != nil) && inViewOverride || (model == self.m_Model)
+    local isView = model == self.m_Model
+    if inViewOverride ~= nil then
+        isView = inViewOverride
+    end
 
-    if (!IsValid(model.mw_flashlightParticle)) then
+    if (not IsValid(model.mw_flashlightParticle)) then
         model.mw_flashlightParticle = CreateParticleSystem(model, "flashlight_mw19", PATTACH_POINT_FOLLOW, mwc_utils.LookupAttachmentCached(model, self.Flashlight.Attachment))
         model.mw_flashlightParticle:StartEmission()
         model.mw_flashlightParticle:SetShouldDraw(false)
@@ -148,7 +151,7 @@ function ATTACHMENT:Render(weapon, model, flags)
     flags = flags or STUDIO_RENDER
     BaseClass.Render(self, weapon, flags)
 
-    local isDepthPass = ( bit.band( flags, STUDIO_SSAODEPTHTEXTURE ) != 0 || bit.band( flags, STUDIO_SHADOWDEPTHTEXTURE ) != 0 )
+    local isDepthPass = ( bit.band( flags, STUDIO_SSAODEPTHTEXTURE ) ~= 0 or bit.band( flags, STUDIO_SHADOWDEPTHTEXTURE ) ~= 0 )
     if isDepthPass then return end
     
     self:DoLaserRender(weapon, model)
@@ -159,7 +162,7 @@ function ATTACHMENT:Render(weapon, model, flags)
     end
 
     if (model == self.m_TpModel) then
-        if (!bDrewViewModel) then
+        if (not bDrewViewModel) then
             self:RemoveFlashlightStuffFromModel(self.m_Model)
         end
         bDrewViewModel = false
