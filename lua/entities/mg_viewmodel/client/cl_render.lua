@@ -217,8 +217,18 @@ function ENT:Draw(flags)
         --fork: they go with the gun while an MW2 offhand item replaces it (mwc_offhand)
         local attCount = (bOffhand or bScope2D) and 0 or #atts
 
-        --non-optic passes (laser beam/dot, flashlight glow) share their models' lens mask;
-        --optics stencil their own lens, so they draw after the mask ends
+        mwc_scopes.EndWeaponMask(bMasked)
+
+        -- Draw optics (RenderOverride) before laser/flashlight shaders so custom screenspace_general
+        -- laser passes cannot leak blend/depth state into opaque scope models and properly depth-test against them.
+        for slot = attCount, 1, -1 do
+            local att = atts[slot]
+
+            if (att.RenderOverride && (IsValid(att.m_Model) || att.RenderWithoutModel)) then
+                att:Render(w, att.m_Model, flags)
+            end
+        end
+
         for slot = attCount, 1, -1 do
             local att = atts[slot]
 
@@ -227,21 +237,10 @@ function ENT:Draw(flags)
             end
         end
 
-        mwc_scopes.EndWeaponMask(bMasked)
-
-        -- Restore opaque render state after non-optic passes (laser shaders/blend overrides) before drawing optics.
         render.OverrideBlend(false)
         render.OverrideDepthEnable(false, false)
         render.SetBlend(1)
         render.SetColorModulation(1, 1, 1)
-
-        for slot = attCount, 1, -1 do
-            local att = atts[slot]
-
-            if (att.RenderOverride && (IsValid(att.m_Model) || att.RenderWithoutModel)) then
-                att:Render(w, att.m_Model, flags)
-            end
-        end
 
         --fork: SWEP:DrawViewModelOverlay(vm), the weapon's own pass in the viewmodel projection after the gun and its
         --attachments (mg_rpr_evo: IW7's scope UI through the flip-up screen)

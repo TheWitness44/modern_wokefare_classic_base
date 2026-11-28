@@ -275,6 +275,7 @@ local function drawLight(light, start, dir, hitDistance, hitBody, flare, toView)
 end
 
 local RESET_MAT = Material("vgui/white")
+local ZERO_VEC = Vector(0, 0, 0)
 
 local function resetRenderState()
     render.OverrideBlend(false)
@@ -284,6 +285,15 @@ local function resetRenderState()
     render.SetBlend(1)
     render.SetColorModulation(1, 1, 1)
     render.SetMaterial(RESET_MAT)
+    -- Flush a zero-area opaque primitive so D3D9 commits the restored blend/depth state immediately.
+    mesh.Begin(MATERIAL_TRIANGLES, 1)
+    mesh_Position(ZERO_VEC)
+    mesh_AdvanceVertex()
+    mesh_Position(ZERO_VEC)
+    mesh_AdvanceVertex()
+    mesh_Position(ZERO_VEC)
+    mesh_AdvanceVertex()
+    mesh.End()
 end
 
 -- A laser (kind: "iw4" or "iw7"; map: which of its laser maps, IW7's "ally" or "enemy") from an emitter (pos, the
