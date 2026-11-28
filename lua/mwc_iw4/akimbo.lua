@@ -612,6 +612,13 @@ local function resolveLeftMatrix(host, boneName, isViewModel)
     return mLeftGun * (inv * mRightPart)
 end
 
+local function cleanupPartCopy(copy)
+    if not IsValid(copy) then return end
+    if IsValid(copy.mw_flashlightProjTexture) then copy.mw_flashlightProjTexture:Remove() end
+    if IsValid(copy.mw_flashlightParticle) then copy.mw_flashlightParticle:StopEmissionAndDestroyImmediately() end
+    copy:Remove()
+end
+
 -- A copy of one of the right gun's attachment models at the same place on the left gun: on the bone's lgun_ twin on
 -- the viewmodel, on the left world gun's own bone in third person. key: which copy (per slot and view).
 local function drawPartCopy(self, key, source, host, boneName, flags, isViewModel)
@@ -621,22 +628,22 @@ local function drawPartCopy(self, key, source, host, boneName, flags, isViewMode
         self.m_AkimboLeftParts = copies
         self:CallOnRemove("mwc_akimbo_parts", function()
             for _, copy in pairs(copies) do
-                if IsValid(copy) then copy:Remove() end
+                cleanupPartCopy(copy)
             end
         end)
     end
     local copy = copies[key]
     if not IsValid(source) or not boneName then
-        if IsValid(copy) then copy:Remove() end
+        cleanupPartCopy(copy)
         copies[key] = nil
-        return
+        return nil
     end
     local matrix = resolveLeftMatrix(host, boneName, isViewModel)
-    if not matrix then return end
+    if not matrix then return nil end
     if not IsValid(copy) or copy:GetModel() ~= source:GetModel() then
-        if IsValid(copy) then copy:Remove() end
+        cleanupPartCopy(copy)
         copy = ClientsideModel(source:GetModel(), RENDERGROUP_VIEWMODEL)
-        if not IsValid(copy) then return end
+        if not IsValid(copy) then return nil end
         copy:SetNoDraw(true)
         -- mg_base's attachment models' render mode: with the default one a copy failed the depth test against the gun
         -- it sits on (the EMC's, USER 2026-10-12)
@@ -655,6 +662,7 @@ local function drawPartCopy(self, key, source, host, boneName, flags, isViewMode
     copy:InvalidateBoneCache()
     copy:SetupBones()
     copy:DrawModel(flags)
+    return copy
 end
 
 -- the viewmodel's overlay pass (mg_viewmodel cl_render): the left gun's attachments
@@ -663,7 +671,11 @@ function SWEP:DrawAkimboViewModelParts(vm)
     for slot, attachment in pairs(self:GetAllAttachmentsInUse()) do
         local src = akimbo and attachment.m_Model or nil
         local bone = akimbo and partBone(self, attachment, src)
-        drawPartCopy(self, "v" .. slot, src, vm, bone, nil, true)
+        local copy = drawPartCopy(self, "v" .. slot, src, vm, bone, nil, true)
+        if akimbo and IsValid(copy) then
+            if attachment.DoLaserRender then attachment:DoLaserRender(self, copy, true) end
+            if attachment.DrawFlashlight then attachment:DrawFlashlight(self, copy, true) end
+        end
     end
 end
 
@@ -694,8 +706,12 @@ function SWEP:DrawAkimboWorldModel(flags)
     gun:InvalidateBoneCache()
     gun:SetupBones()
     gun:DrawModel(flags)
+    local isDepth = flags and (bit.band(flags, STUDIO_SSAODEPTHTEXTURE) ~= 0 or bit.band(flags, STUDIO_SHADOWDEPTHTEXTURE) ~= 0)
     for slot, attachment in pairs(self:GetAllAttachmentsInUse()) do
-        drawPartCopy(self, "w" .. slot, attachment.m_TpModel, gun, partBone(self, attachment, attachment.m_TpModel), flags, false)
+        local copy = drawPartCopy(self, "w" .. slot, attachment.m_TpModel, gun, partBone(self, attachment, attachment.m_TpModel), flags, false)
+        if not isDepth and IsValid(copy) and attachment.DoLaserRender then
+            attachment:DoLaserRender(self, copy, false)
+        end
     end
 end
 

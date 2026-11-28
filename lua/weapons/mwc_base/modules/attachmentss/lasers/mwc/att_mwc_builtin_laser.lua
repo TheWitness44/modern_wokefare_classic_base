@@ -60,26 +60,54 @@ local function emitterPose(att, model, inView)
     return pos, muz.Ang:Forward()
 end
 
+local function leftEmitterPose(att, weapon, vm, inView)
+    if inView then
+        if not IsValid(vm) then return end
+        local bone = vm:LookupBone("lgun_tag_flash")
+        if not bone then return end
+        local m = vm:GetBoneMatrix(bone)
+        if not m then return end
+        local ang = m:GetAngles()
+        local pos = LocalToWorld(att.BuiltinLaserOffset, ZERO_ANG, m:GetTranslation(), ang)
+        return pos, ang:Forward()
+    end
+    local leftWm = weapon.GetLeftWorldModel and weapon:GetLeftWorldModel()
+    if not IsValid(leftWm) then return end
+    return emitterPose(att, leftWm, false)
+end
+
 function ATTACHMENT:Render(weapon, _, flags)
     if isDepthPass(flags) or blackedOut() or not weapon:HasFlag("LaserOn") then return end
     local vm = weapon:GetViewModel()
     if not IsValid(vm) then return end
-    local pos, dir = emitterPose(self, vm, true)
-    if not pos then return end
     mwc_lasers.BeginView()
-    mwc_iw_lasers.Draw("iw4", weapon, pos, dir, true)
+    local pos, dir = emitterPose(self, vm, true)
+    if pos then
+        mwc_iw_lasers.Draw("iw4", weapon, pos, dir, true)
+    end
+    if weapon.IsAkimbo and weapon:IsAkimbo() then
+        local lpos, ldir = leftEmitterPose(self, weapon, vm, true)
+        if lpos then
+            mwc_iw_lasers.Draw("iw4", weapon, lpos, ldir, true)
+        end
+    end
 end
 
 function ATTACHMENT:WorldRender(weapon, flags)
     if isDepthPass(flags) or blackedOut() or not weapon:HasFlag("LaserOn") or not IsValid(weapon:GetOwner()) then return end
     local pos, dir = emitterPose(self, weapon, false)
-    if not pos then return end
-    mwc_iw_lasers.Draw("iw4", weapon, pos, dir, false)
+    if pos then
+        mwc_iw_lasers.Draw("iw4", weapon, pos, dir, false)
+    end
+    if weapon.IsAkimbo and weapon:IsAkimbo() then
+        local lpos, ldir = leftEmitterPose(self, weapon, nil, false)
+        if lpos then
+            mwc_iw_lasers.Draw("iw4", weapon, lpos, ldir, false)
+        end
+    end
 end
 
-local function drawIRLaser(att, weapon, model, fromView)
-    if not IsValid(model) then return end
-    local pos, dir = emitterPose(att, model, fromView)
+local function drawIRBeam(att, weapon, pos, dir, fromView)
     if not pos then return end
     local laser = att.Laser
     local tr, start = mwc_lasers.Trace(weapon, pos, dir, laser.Range, TRACE_BACK, fromView)
@@ -87,6 +115,16 @@ local function drawIRLaser(att, weapon, model, fromView)
     render.DrawBeam(start, tr.HitPos, laser.BeamWidth, 0, 1, IR_LASER)
     if tr.Hit and not tr.HitSky then
         mwc_lasers.DrawDot(laser.DotMaterial, tr.HitPos + tr.HitNormal * 0.1, tr.HitNormal, laser.DotSize, IR_LASER, 0, false)
+    end
+end
+
+local function drawIRLaser(att, weapon, model, fromView)
+    if not IsValid(model) then return end
+    local pos, dir = emitterPose(att, model, fromView)
+    drawIRBeam(att, weapon, pos, dir, fromView)
+    if weapon.IsAkimbo and weapon:IsAkimbo() then
+        local lpos, ldir = leftEmitterPose(att, weapon, fromView and model or nil, fromView)
+        drawIRBeam(att, weapon, lpos, ldir, fromView)
     end
 end
 

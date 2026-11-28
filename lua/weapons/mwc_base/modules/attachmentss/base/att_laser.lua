@@ -61,7 +61,7 @@ local function drawBaseLaser(weapon, laser, origin, forward, inView)
     mwc_lasers.DrawDot(laser.DotMaterial, pos, normal, laser.DotSize, color, math.random(179, 180), inView)
 end
 
-function ATTACHMENT:DoLaserRender(weapon, laserModel)
+function ATTACHMENT:DoLaserRender(weapon, laserModel, inViewOverride)
     if (self.Laser == nil) then
         return
     end
@@ -82,7 +82,7 @@ function ATTACHMENT:DoLaserRender(weapon, laserModel)
     laserModel:InvalidateBoneCache()
     laserModel:SetupBones()
     local att = mwc_utils.GetFastAttachment(laserModel, self.Laser.Attachment)
-    local inView = laserModel == self.m_Model
+    local inView = (inViewOverride != nil) && inViewOverride || (laserModel == self.m_Model)
 
     if (inView) then
         mwc_lasers.BeginView()
@@ -97,7 +97,7 @@ function ATTACHMENT:DoLaserRender(weapon, laserModel)
     end
 end
 
-function ATTACHMENT:DrawFlashlight(weapon, model)
+function ATTACHMENT:DrawFlashlight(weapon, model, inViewOverride)
     if self.Flashlight == nil or self.Flashlight.FlashlightMaterial == nil then
         return
     end
@@ -113,12 +113,13 @@ function ATTACHMENT:DrawFlashlight(weapon, model)
     end
     
     local att = mwc_utils.GetFastAttachment(model, self.Flashlight.Attachment)
+    local isView = (inViewOverride != nil) && inViewOverride || (model == self.m_Model)
 
     if (!IsValid(model.mw_flashlightParticle)) then
         model.mw_flashlightParticle = CreateParticleSystem(model, "flashlight_mw19", PATTACH_POINT_FOLLOW, mwc_utils.LookupAttachmentCached(model, self.Flashlight.Attachment))
         model.mw_flashlightParticle:StartEmission()
         model.mw_flashlightParticle:SetShouldDraw(false)
-        model.mw_flashlightParticle:SetIsViewModelEffect(model == self.m_Model)
+        model.mw_flashlightParticle:SetIsViewModelEffect(isView)
     end
 
     local particle = model.mw_flashlightParticle
