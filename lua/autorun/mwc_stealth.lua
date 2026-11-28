@@ -1,4 +1,5 @@
 AddCSLuaFile()
+if not MWC_BASE then return end
 
 MWC_Stealth = MWC_Stealth or {}
 

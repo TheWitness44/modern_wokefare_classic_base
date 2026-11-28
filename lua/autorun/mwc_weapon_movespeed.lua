@@ -1,4 +1,5 @@
 AddCSLuaFile()
+if not MWC_BASE then return end
 require("mwc_perks")
 
 -- SWEP.MoveSpeedMultiplier scales all movement through the predicted Move hook. mg_base declares it as 1, so

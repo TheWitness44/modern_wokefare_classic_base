@@ -1,3 +1,4 @@
+MWC_BASE = true
 CreateConVar("mgbase_precacheatts", "0", FCVAR_ARCHIVE + FCVAR_REPLICATED, "Attachments limit.", 0, 1)
 require("mw_utils")
 

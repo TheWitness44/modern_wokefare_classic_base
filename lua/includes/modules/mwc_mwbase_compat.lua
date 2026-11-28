@@ -219,6 +219,10 @@ local MAX_CHAIN = 32
 
 local function stockAttachment(class)
     if mw_utils.IsAttachmentBasedOn(class, "att_perk") then return false end
+    local att = MW_ATTS[class]
+    if att and isstring(att.Model) and att.Model ~= "" and file.Exists(att.Model, "GAME") then
+        return false
+    end
     local current = class
     for _ = 1, MAX_CHAIN do
         if current == nil then return false end

@@ -1,4 +1,5 @@
 AddCSLuaFile()
+if not MWC_BASE then return end
 
 local cvNpcMode = CreateConVar("mgbase_sv_npc_weapons", "0", {FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY},
     "NPC weapon spawn mode: 0 = Vanilla Weapons, 1 = Randomized Weapons, 2 = Specific Weapon", 0, 2)
