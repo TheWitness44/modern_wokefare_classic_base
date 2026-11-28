@@ -111,6 +111,34 @@ SWEP.UniversalSightMounts = {
         Bodygroups = {},
         AimPos = Vector(0.0105, 2.4036, 0.5205),
         WorldPosition = Vector(0, -2.7435, -2.24582)
+    },
+
+    -- Other MW2 sniper scopes seated relative to the M200's tag_acog_2 rail position
+    att_iw4_barrett_scope = {
+        Bone = "tag_cheytac_scope",
+        Position = Vector(0, -3.92783, -2.85681),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(0.03951, 1.91446, 0.39576),
+        WorldPosition = Vector(0, -5.01188, -3.13893)
+    },
+
+    att_iw4_m21ebr_scope = {
+        Bone = "tag_cheytac_scope",
+        Position = Vector(0, -2.55033, -0.43721),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(0.0112, -0.32892, 0.53452),
+        WorldPosition = Vector(0, -3.79968, -1.00968)
+    },
+
+    att_iw4_wa2000_scope = {
+        Bone = "tag_cheytac_scope",
+        Position = Vector(0, 0.63447, -0.02031),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(0.0112, 0.55901, -0.02282),
+        WorldPosition = Vector(0, -0.99705, -0.64281)
     }
 }
 

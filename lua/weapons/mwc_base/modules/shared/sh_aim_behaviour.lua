@@ -90,7 +90,8 @@ local ADS_MOTION_SIGHTS = {
     att_ghosts_eotech = "eotech",
     att_ghosts_acog = "acog",
     att_ghosts_thermal_hybrid = "thermal", att_iw4_thermal = "thermal",
-    att_ghosts_variable_zoom = "scope", att_iw5_mk14_scope = "scope", att_iw4_m200_scope = "scope"
+    att_ghosts_variable_zoom = "scope", att_iw5_mk14_scope = "scope", att_iw4_m200_scope = "scope",
+    att_iw4_barrett_scope = "scope", att_iw4_m21ebr_scope = "scope", att_iw4_wa2000_scope = "scope"
 }
 
 function SWEP:GetAdsMotion()

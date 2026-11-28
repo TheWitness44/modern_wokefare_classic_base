@@ -181,7 +181,52 @@ SWEP.ViewModelOffsets = {
 SWEP.UniversalSightMounts = {
     att_iw4_scope = {AimPos = Vector(0.00423, 1.50538, 0.02043), AimAngles = Angle(0, 0, 0)},
     att_iw4_thermal = {AimPos = Vector(0.00423, 0.61917, 0.15518)},
-    att_iw4_acog = {AimPos = Vector(0.00629, 4.21205, 0.00966)}
+    att_iw4_acog = {AimPos = Vector(0.00629, 4.21205, 0.00966)},
+    att_ghosts_cqt = {
+        Bone = "tag_acog_2",
+        Position = Vector(-0.207574, 0, 0.6103),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(0.00427, 2.47812, -0.46728),
+        WorldPosition = Vector(-0.207574, 0, 0.6103)
+    },
+    att_iw4_reddot = {
+        Bone = "tag_acog_2",
+        Position = Vector(0, 0, 0.0832),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(0.00427, -0.99458, 0.12522),
+        ReticleLocal = Vector(1.3433, 0, 1.1589)
+    },
+    att_iw5_reddot = {
+        Bone = "tag_acog_2",
+        Position = Vector(0, -0.1886, 0.1255),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(0.00417, -0.60118, 0.08292),
+        ReticleLocal = Vector(0.9499, -0.0001, 1.2012)
+    },
+    att_iw4_m200_scope = {
+        Bone = "tag_acog_2",
+        Position = Vector(0, 1.35013, 1.84191),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(0.00427, 3.44859, -0.3521)
+    },
+    att_iw4_barrett_scope = {
+        Bone = "tag_acog_2",
+        Position = Vector(0, -2.5777, -1.0149),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(0.03258, 3.74875, -0.11834)
+    },
+    att_iw4_wa2000_scope = {
+        Bone = "tag_acog_2",
+        Position = Vector(0, 1.9846, 1.8216),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(0.00427, 2.3933, -0.53691)
+    }
 }
 
 -- its own scope (att_iw4_scope): the models cut from MW2's (tag_m14ebr_scope), the lens plug's render target,
@@ -238,6 +283,8 @@ SWEP.DisableTacStance = true
 -- the shared attachments; each fit stays explicit per gun
 require("mwc_ghosts_attachments")
 mwc_ghosts_attachments.ConfigureWeapon(SWEP, "iw4", "sniper", {
+    Optics = true,
+    OpticRail = {Height = 0.2693, Forward = 0},
     Families = {barrelrange = true, flashsuppress = true, fmj = true, silencer = true, xmags = true},
     -- MW2's tag_silencer; MW2's own silencer bonemerges onto it
     Mounts = {muzzle = {Bone = "tag_silencer", Position = Vector(), Angles = Angle()},
