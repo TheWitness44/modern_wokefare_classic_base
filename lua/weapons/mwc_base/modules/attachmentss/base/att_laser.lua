@@ -82,7 +82,10 @@ function ATTACHMENT:DoLaserRender(weapon, laserModel, inViewOverride)
     laserModel:InvalidateBoneCache()
     laserModel:SetupBones()
     local att = mwc_utils.GetFastAttachment(laserModel, self.Laser.Attachment)
-    local inView = (inViewOverride != nil) && inViewOverride || (laserModel == self.m_Model)
+    local inView = laserModel == self.m_Model
+    if inViewOverride ~= nil then
+        inView = inViewOverride
+    end
 
     if (inView) then
         mwc_lasers.BeginView()
