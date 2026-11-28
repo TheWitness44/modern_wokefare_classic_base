@@ -901,7 +901,7 @@ function Think(weapon)
         resolve(weapon)
     end
     if CurTime() >= weapon:GetQuickKnifeEnd() then
-        if not own and style == STYLE_MW2 then
+        if style == STYLE_MW2 and (not own or weapon.Tactical) then
             local getAnim = rawget(weapon:GetTable(), "GetAnimation")
             local drawAnim
             if getAnim then
