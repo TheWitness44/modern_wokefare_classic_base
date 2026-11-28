@@ -171,13 +171,14 @@ function ENT:CreateCHands()
         end
         
         local p = LocalPlayer()
-
-        if (VManip != nil) then
-            p:GetHands():SetParent(self:GetParent())
-            p:GetHands():DrawModel(flags) --for thermals
-            --its a useless call outside of thermals but i dont care
-
-            return
+        local gcal = rawget(_G, "GCAL")
+        if gcal ~= nil and istable(gcal.ActiveTracks) and next(gcal.ActiveTracks) ~= nil then
+            local hands = p:GetHands()
+            if IsValid(hands) then
+                hands:SetParent(self:GetParent())
+                hands:DrawModel(flags)
+                return
+            end
         end
         
         --fork: the chosen hero's arms, or the player's own hands (mwc_hero_hands)
@@ -229,15 +230,55 @@ net.Receive("mwc_viewmodelanim", function(len)
     }
 end) 
 
-hook.Add("VManipPrePlayAnim", "MWC_VManipStopActions", function()
-    local ply = LocalPlayer()
-    local w = ply:GetActiveWeapon()
-	
-	if w.Base != "mwc_base" then return true end
-    local currentTask = w.Tasks[w:GetCurrentTask()]
-    local inOkayTask = !currentTask or (GetConVar("mgbase_sv_sprintvmanip"):GetBool() and currentTask.Flag == "Sprinting")
+local function IsMWCWeapon(w)
+    return IsValid(w) and (w.Base == "mwc_base" or weapons.IsBasedOn(w:GetClass(), "mwc_base"))
+end
 
-    if (IsValid(w) && weapons.IsBasedOn(w:GetClass(), "mwc_base")) then
-        return inOkayTask && w:GetViewModel().m_CHands:CanDraw()
-    end
-end)
+local function CanPlayGCALOnMWC(weapon)
+    if not IsMWCWeapon(weapon) then return true end
+    local currentTask = weapon.Tasks and weapon.Tasks[weapon:GetCurrentTask()]
+    local cvSprint = GetConVar("mgbase_sv_sprintgcal")
+    local allowSprint = cvSprint ~= nil and cvSprint:GetBool()
+    local inOkayTask = (not currentTask) or (allowSprint and currentTask.Flag == "Sprinting")
+    local vm = weapon.GetViewModel and weapon:GetViewModel()
+    local canDrawHands = IsValid(vm) and IsValid(vm.m_CHands) and vm.m_CHands:CanDraw()
+    return inOkayTask and canDrawHands
+end
+
+local gcalStrategyRegistered = false
+local function RegisterMWCGCALStrategy()
+    if gcalStrategyRegistered then return end
+    local gcal = rawget(_G, "GCAL")
+    if gcal == nil or not isfunction(gcal.RegisterWeaponBaseStrategy) then return end
+    gcalStrategyRegistered = true
+
+    gcal:RegisterWeaponBaseStrategy("mwc_base", {
+        detect = function(_, weapon)
+            return IsMWCWeapon(weapon)
+        end,
+        resolveViewModel = function(_, weapon, vm)
+            local mwcVM = weapon.GetViewModel and weapon:GetViewModel()
+            return IsValid(mwcVM) and mwcVM or vm
+        end,
+        resolveLegsViewModel = function(_, weapon, vm)
+            local mwcVM = weapon.GetViewModel and weapon:GetViewModel()
+            return IsValid(mwcVM) and mwcVM or vm
+        end,
+        resolveArmTarget = function(_, weapon, vm, handsEnt, targetBones)
+            local mwcVM = weapon.GetViewModel and weapon:GetViewModel()
+            local targetVM = IsValid(mwcVM) and mwcVM or vm
+            local targetHands = (IsValid(mwcVM) and IsValid(mwcVM.m_CHands)) and mwcVM.m_CHands or handsEnt
+            return gcal:FindArmTarget(targetVM, targetHands, targetBones)
+        end,
+        prePlayAnim = function(_, weapon)
+            if not CanPlayGCALOnMWC(weapon) then return false end
+        end,
+        preActCheck = function(_, weapon)
+            if IsMWCWeapon(weapon) then return true end
+        end,
+    })
+end
+
+RegisterMWCGCALStrategy()
+hook.Add("InitPostEntity", "MWC_RegisterGCALStrategy", RegisterMWCGCALStrategy)
+hook.Add("PostGamemodeLoaded", "MWC_RegisterGCALStrategy", RegisterMWCGCALStrategy)

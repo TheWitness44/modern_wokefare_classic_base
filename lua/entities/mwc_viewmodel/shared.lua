@@ -76,24 +76,28 @@ function ENT:Initialize()
                 end
             end
 
-            if VManip ~= nil then
-                hook.GetTable()["PostDrawViewModel"]["VManip"](vm, vm:GetOwner():GetOwner(), vm:GetOwner())
+            local gcal = rawget(_G, "GCAL")
+            if gcal ~= nil then
+                local pdvm = hook.GetTable()["PostDrawViewModel"]
+                local renderFn = pdvm and (pdvm["GCAL_RenderVM"] or pdvm["VManip"])
+                if isfunction(renderFn) then
+                    local wep = vm:GetOwner()
+                    renderFn(vm, IsValid(wep) and wep:GetOwner() or LocalPlayer(), wep)
+                end
             end
         end)
-        
-        if (VManip != nil) then
-            hook.Add("VManipPostPlayAnim", self, function(self, name)
-                self:VManipPostPlayAnim(name)
-            end)
 
-            hook.Add("VManipHoldQuit", self, function(self)
-                self:VManipHoldQuit()
-            end)
+        hook.Add("GCALTrackStarted", self, function(self, trackID, name)
+            self:GCALTrackStarted(trackID, name)
+        end)
 
-            hook.Add("VManipRemove", self, function(self)
-                self:VManipRemove()
-            end)
-        end
+        hook.Add("GCALHoldQuit", self, function(self, trackID, name)
+            self:GCALHoldQuit(trackID, name)
+        end)
+
+        hook.Add("GCALTrackStopped", self, function(self, trackID, name)
+            self:GCALTrackStopped(trackID, name)
+        end)
 
         --fork: finishes a customization build the weapon put off because this entity didn't exist on the client yet,
         --including when the weapon initializes after it

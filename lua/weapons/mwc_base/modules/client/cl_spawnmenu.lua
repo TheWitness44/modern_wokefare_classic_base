@@ -456,7 +456,7 @@ hook.Add("PopulateToolMenu", "MWC_MenuSettings", function()
 		panel:CheckBox(MWCLTL.Get("SpawnMenu_SC_Text12"), "mgbase_sv_sprintreloads")
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_SC_Help12"))
 
-		panel:CheckBox(MWCLTL.Get("SpawnMenu_SC_Text13"), "mgbase_sv_sprintvmanip")
+		panel:CheckBox(MWCLTL.Get("SpawnMenu_SC_Text13"), "mgbase_sv_sprintgcal")
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_SC_Help13"))
 		
 		panel:TextEntry(MWCLTL.Get("SpawnMenu_SC_Text10"), "mgbase_sv_customization_limit")

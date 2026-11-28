@@ -382,12 +382,23 @@ end
 
 local defaultSprintAngle = Angle(0, 0, 0)
 local defaultSprintPos = Vector(0, 0, 0)
-local defaultVManipAngle = Angle(0, 2, -10)
-local defaultVManipPos = Vector(1.5, 3, -1.5)
+local defaultGCALAngle = Angle(0, 2, -10)
+local defaultGCALPos = Vector(1.5, 3, -1.5)
 local defaultCrouchAngle = Angle(0, 0, -5)
 local defaultCrouchPos = Vector(-1, -0.5, -1)
 local defaultBipodAngle = Angle()
 local defaultBipodPos = Vector(-1.5, 0, -1.5)
+
+local function IsGCALArmActive()
+    local gcal = rawget(_G, "GCAL")
+    if gcal == nil or not istable(gcal.ActiveTracks) then return false end
+    for trackID in pairs(gcal.ActiveTracks) do
+        if trackID ~= "legs" and gcal:IsTrackActive(trackID) then
+            return true
+        end
+    end
+    return false
+end
 
 local offsetsPos = Vector()
 local offsetsAng = Angle()
@@ -397,8 +408,6 @@ local alternateAimPos = Vector()
 local alternateAimAng = Angle()
 local aimPos = Vector()
 local aimAng = Angle()
-local vManipAng = Angle()
-local vManipPos = Vector()
 local bipodAng = Angle()
 local bipodPos = Vector()
 local crouchAng = Angle()
@@ -542,15 +551,15 @@ local function offsets(vm, pos, ang)
         end
     end
 
-    -- Vmanip offset
-    if VManip ~= nil and not aiming and VManip:IsActive() then
-        local vmO = vmOffsets.VManip
-        if vmO then
-            offsetsAng:Add(vmO.Angles or defaultVManipAngle)
-            offsetsPos:Add(vmO.Pos or defaultVManipPos)
+    -- GCAL arm offset
+    if not aiming and IsGCALArmActive() then
+        local gcalO = vmOffsets.GCAL or vmOffsets.VManip
+        if gcalO then
+            offsetsAng:Add(gcalO.Angles or defaultGCALAngle)
+            offsetsPos:Add(gcalO.Pos or defaultGCALPos)
         else
-            offsetsAng:Add(defaultVManipAngle)
-            offsetsPos:Add(defaultVManipPos)
+            offsetsAng:Add(defaultGCALAngle)
+            offsetsPos:Add(defaultGCALPos)
         end
     end
 

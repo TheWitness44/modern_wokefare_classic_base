@@ -287,7 +287,7 @@ CreateConVar("mgbase_sv_breathing", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Sco
 CreateConVar("mgbase_sv_firstdraws", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Enables first draws.", 0, 1)
 CreateConVar("mgbase_sv_tacstance", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Enables Tactical Stance.", 0, 1)
 CreateConVar("mgbase_sv_sprintreloads", "0", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Enables sprint reloads.", 0, 1)
-CreateConVar("mgbase_sv_sprintvmanip", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Enables VManip while sprinting.", 0, 1)
+CreateConVar("mgbase_sv_sprintgcal", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Enables GCAL actions while sprinting.", 0, 1)
 CreateConVar("mgbase_debug_range", "0", FCVAR_REPLICATED, "Show range at hit location.", 0, 1)
 CreateConVar("mgbase_debug_projectiles", "0", FCVAR_REPLICATED, "Show projectiles info.", 0, 1)
 CreateConVar("mgbase_debug_mag", "0", FCVAR_REPLICATED, "Forces mag to 1.", 0, 1)

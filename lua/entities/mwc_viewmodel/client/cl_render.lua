@@ -161,7 +161,7 @@ function ENT:Draw(flags)
     end
 
     self.bRendering = true
-    self:SetupBones() --makes velements and vmanip work
+    self:SetupBones() --makes velements and gcal work
     self.bRendering = false
 
     if (!isCustomizing()) then

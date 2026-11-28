@@ -387,14 +387,17 @@ function ENT:ReconcileServerAnims()
     self.m_Tick = tick
 end
 
-function ENT:VManipPostPlayAnim(name)
+function ENT:GCALTrackStarted(trackID, name)
+    if trackID == "legs" then return end
     playIdleAnimation(self, "Jog_Out")
 end
 
-function ENT:VManipHoldQuit()
+function ENT:GCALHoldQuit(trackID, name)
+    if trackID == "legs" then return end
     playIdleAnimation(self, "Land")
 end
 
-function ENT:VManipRemove()
+function ENT:GCALTrackStopped(trackID, name)
+    if trackID == "legs" then return end
     playIdleAnimation(self, "Jog_Out")
 end
