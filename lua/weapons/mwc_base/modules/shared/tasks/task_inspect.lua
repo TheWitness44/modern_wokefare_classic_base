@@ -6,7 +6,7 @@ task.Flag = "Inspecting"
 task.Priority = 1
 
 function task:CanBeSet(weapon)
-    return true
+    return weapon:CanInspect()
 end
 
 function task:OnSet(weapon)
