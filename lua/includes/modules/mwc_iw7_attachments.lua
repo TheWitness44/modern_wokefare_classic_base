@@ -88,7 +88,7 @@ end
 
 -- The aimed gun FOV that Zoom.ViewModelFovMultiplier scales (mg_viewmodel's)
 local function aimedViewModelFov(weapon)
-    return weapon.AimViewModelFOV or weapon.HipViewModelFOV or weapons.GetStored("mg_base").ViewModelFOV
+    return weapon.AimViewModelFOV or weapon.HipViewModelFOV or weapons.GetStored("mwc_base").ViewModelFOV
 end
 
 -- An optic's stats (the attachment's IW7OpticKind: "reflex", "elo", "phase", "scout" or "thermal"): the record's ADS
@@ -258,7 +258,7 @@ end
 local function beginWindow(window)
     render.SetStencilWriteMask(0xFF)
     render.SetStencilTestMask(0xFF)
-    render.SetStencilReferenceValue(MWBASE_STENCIL_REFVALUE + WINDOW_REF)
+    render.SetStencilReferenceValue(MWC_STENCIL_REFVALUE + WINDOW_REF)
     render.SetStencilCompareFunction(STENCIL_ALWAYS)
     render.SetStencilPassOperation(STENCIL_REPLACE)
     render.SetStencilFailOperation(STENCIL_KEEP)
@@ -297,7 +297,7 @@ local function luiFov(sight, weapon)
 end
 
 local function validAttachment(model, name)
-    local att = mw_utils.GetFastAttachment(model, name)
+    local att = mwc_utils.GetFastAttachment(model, name)
     if att and att.Pos ~= vector_origin then return att end
 end
 
@@ -416,7 +416,7 @@ function MakeOptic(attachment, kind)
     attachment.Bodygroups = {}
     attachment.AttachmentBodygroups = {}
 
-    local BaseClass = GetAttachmentBaseClass(attachment.Base)
+    local BaseClass = MWC_GetAttachmentBaseClass(attachment.Base)
     function attachment:Stats(weapon)
         BaseClass.Stats(self, weapon)
         ApplyOpticStats(self, weapon)

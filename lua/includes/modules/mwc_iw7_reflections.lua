@@ -344,7 +344,7 @@ local function suppressed(weapon)
         for _ = 1, MAX_BASE_DEPTH do
             if not istable(cls) then break end
             if SUPPRESSORS[cls.ClassName] then return true end
-            cls = cls.Base and MW_ATTS and MW_ATTS[cls.Base]
+            cls = cls.Base and MWC_ATTS and MWC_ATTS[cls.Base]
         end
     end
     return false
@@ -421,7 +421,7 @@ hook.Add("Think", "MWC_IW7_Reflections", function()
     local weapon = ply:GetActiveWeapon()
     if weapon ~= warmState.lastWeapon then
         warmState.lastWeapon = weapon
-        if IsValid(weapon) and weapon.Base == "mg_base" then
+        if IsValid(weapon) and weapon.Base == "mwc_base" then
             enqueueClass(classFor(weapon, false))
             enqueueWeaponSounds(weapon)
         end

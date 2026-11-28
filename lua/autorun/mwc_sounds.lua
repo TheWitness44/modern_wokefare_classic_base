@@ -111,7 +111,7 @@ hook.Add("EntityEmitSound", "MWC_CenterOwnWeaponFoley", function(data)
     if not IsValid(ply) then return end
 
     local w = ply:GetActiveWeapon()
-    if not IsValid(w) or w.Base ~= "mg_base" then return end
+    if not IsValid(w) or w.Base ~= "mwc_base" then return end
 
     local ent = data.Entity
     if ent ~= w and ent ~= w:GetViewModel() then return end

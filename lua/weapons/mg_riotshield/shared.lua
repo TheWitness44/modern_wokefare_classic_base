@@ -14,7 +14,7 @@ include("mwc_iw4/gun.lua")
 AddCSLuaFile("mwc_iw4/riotshield.lua")
 include("mwc_iw4/riotshield.lua")
 
-SWEP.Base = "mg_base"
+SWEP.Base = "mwc_base"
 
 SWEP.PrintName = "Riot Shield"
 SWEP.Category = "Classic CoD"
@@ -89,7 +89,7 @@ SWEP.IW4RiotShield = {
 }
 
 SWEP.Projectile = {
-    Class = "mg_bullet",
+    Class = "mwc_bullet",
     Speed = 30000,
     Gravity = 8,
     Penetrate = true

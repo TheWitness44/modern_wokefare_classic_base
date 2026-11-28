@@ -14,7 +14,7 @@ include("mwc_iw4/gun.lua")
 AddCSLuaFile("mwc_iw4/akimbo.lua")
 include("mwc_iw4/akimbo.lua")
 
-SWEP.Base = "mg_base"
+SWEP.Base = "mwc_base"
 
 SWEP.PrintName = "Desert Eagle"
 SWEP.Category = "Classic CoD"
@@ -63,7 +63,7 @@ SWEP.AdsMoveSpeedMultiplier = 2
 SWEP.SprintDurationScale = 1
 
 SWEP.Projectile = {
-    Class = "mg_bullet",
+    Class = "mwc_bullet",
     Speed = 30000,
     Gravity = 8,
     Penetrate = true
@@ -216,7 +216,7 @@ SWEP.SlideLock = {
     }
 }
 
-SWEP.Shell = "mwb_shelleject_45"
+SWEP.Shell = "mwc_shelleject_45"
 -- spent shells: deserteagle_mp's view/worldShellEjectEffect (MW2's effects, mwc_ghostsfx; SWEP.Shell is
 -- the fallback without them)
 SWEP.ShellEject = {View = "iw4:shellejects/pistol_view", World = "iw4:shellejects/pistol"}

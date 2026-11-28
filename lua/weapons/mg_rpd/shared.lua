@@ -12,7 +12,7 @@ include("customization.lua")
 AddCSLuaFile("mwc_iw4/gun.lua")
 include("mwc_iw4/gun.lua")
 
-SWEP.Base = "mg_base"
+SWEP.Base = "mwc_base"
 
 SWEP.PrintName = "RPD"
 SWEP.Category = "Classic CoD"
@@ -62,7 +62,7 @@ SWEP.AdsMoveSpeedMultiplier = 1
 SWEP.SprintDurationScale = 1
 
 SWEP.Projectile = {
-    Class = "mg_bullet",
+    Class = "mwc_bullet",
     Speed = 30000,
     Gravity = 8,
     Penetrate = true
@@ -212,7 +212,7 @@ SWEP.AmmoBelt = {
     Refill = {rpd_attachment_reload = 123 / 291, rpd_grip_attachment_reload = 123 / 291}
 }
 
-SWEP.Shell = "mwb_shelleject_762"
+SWEP.Shell = "mwc_shelleject_762"
 -- spent shells: rpd_mp's view/worldShellEjectEffect (MW2's effects, mwc_ghostsfx; SWEP.Shell is
 -- the fallback without them)
 SWEP.ShellEject = {View = "iw4:shellejects/saw_view", World = "iw4:shellejects/saw"}

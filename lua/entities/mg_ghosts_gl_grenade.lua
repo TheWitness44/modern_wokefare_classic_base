@@ -11,8 +11,8 @@ AddCSLuaFile()
 -- Mechanics' alias player; without those there's no trail or explosion effect, MW Base's explosion sound and its bounce
 -- for a dud. Every CoD launcher's grenade (the M79's and M203's, the M320's) is this one; those pick their own game's
 -- sounds.
-DEFINE_BASECLASS("mg_40mm")
-ENT.Base = "mg_40mm"
+DEFINE_BASECLASS("mwc_40mm")
+ENT.Base = "mwc_40mm"
 ENT.Spawnable = false
 ENT.Model = Model("models/weapons/mwc/m320_grenade.mdl")
 ENT.ExplosionRadius = 300

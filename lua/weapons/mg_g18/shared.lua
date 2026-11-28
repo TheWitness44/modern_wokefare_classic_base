@@ -14,7 +14,7 @@ include("mwc_iw4/gun.lua")
 AddCSLuaFile("mwc_iw4/akimbo.lua")
 include("mwc_iw4/akimbo.lua")
 
-SWEP.Base = "mg_base"
+SWEP.Base = "mwc_base"
 
 SWEP.PrintName = "G17 Auto"
 SWEP.Category = "Classic CoD"
@@ -67,7 +67,7 @@ SWEP.AdsMoveSpeedMultiplier = 2
 SWEP.SprintDurationScale = 1
 
 SWEP.Projectile = {
-    Class = "mg_bullet",
+    Class = "mwc_bullet",
     Speed = 30000,
     Gravity = 8,
     Penetrate = true
@@ -240,7 +240,7 @@ SWEP.SlideLock = {
 -- drift it 0.72 degrees left and back each loop in MW2's own data (mw2_overrides.CAMERA_STILL)
 SWEP.IW4CameraStill = {glock_sprint_loop = true, glock_akimbo_sprint_loop_r = true}
 
-SWEP.Shell = "mwb_shelleject_9mm"
+SWEP.Shell = "mwc_shelleject_9mm"
 -- spent shells: glock_mp's view/worldShellEjectEffect (MW2's effects, mwc_ghostsfx; SWEP.Shell is
 -- the fallback without them)
 SWEP.ShellEject = {View = "iw4:shellejects/pistol_view", World = "iw4:shellejects/pistol"}

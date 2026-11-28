@@ -402,7 +402,7 @@ function SWEP:GetLeftHandTask()
 end
 
 local function BaseClass()
-    return weapons.GetStored("mg_base")
+    return weapons.GetStored("mwc_base")
 end
 
 -- the dual pistols' player animations for akimbo (the IW4 Player Mechanics read IsAkimbo for their own)
@@ -508,7 +508,7 @@ end
 
 -- The left gun's attachments and the bones they sit on (build_vm: each "<name>_le" on its lgun_ bone, unrotated). The
 -- engine's GetAttachment still reads them where the right hand's clip parks the left gun, so the flashes, tracers and
--- shells read these bones instead (mw_utils.MovedAttachmentBone).
+-- shells read these bones instead (mwc_utils.MovedAttachmentBone).
 local LEFT_ATTACHMENT_BONES = {muzzle_le = "lgun_tag_flash", eject_le = "lgun_tag_brass", weapon_le = "lgun_j_gun"}
 
 -- The left side from the left layer, as locals on the viewmodel's own bones (each one's reference: its left parent,

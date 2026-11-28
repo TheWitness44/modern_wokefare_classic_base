@@ -14,7 +14,7 @@ include("mwc_iw4/gun.lua")
 AddCSLuaFile("mwc_iw4/akimbo.lua")
 include("mwc_iw4/akimbo.lua")
 
-SWEP.Base = "mg_base"
+SWEP.Base = "mwc_base"
 
 SWEP.PrintName = "MP5K"
 SWEP.Category = "Classic CoD"
@@ -67,7 +67,7 @@ SWEP.AdsMoveSpeedMultiplier = 2
 SWEP.SprintDurationScale = 1
 
 SWEP.Projectile = {
-    Class = "mg_bullet",
+    Class = "mwc_bullet",
     Speed = 30000,
     Gravity = 8,
     Penetrate = true
@@ -222,7 +222,7 @@ SWEP.UniversalSightMounts = {
 -- {Base = shown with none, [attachment] = shown with it}; mwc_iw4/gun.lua sets the bodygroups
 SWEP.IW4Parts = {}
 
-SWEP.Shell = "mwb_shelleject_9mm"
+SWEP.Shell = "mwc_shelleject_9mm"
 -- spent shells: mp5k_mp's view/worldShellEjectEffect (MW2's effects, mwc_ghostsfx; SWEP.Shell is
 -- the fallback without them)
 SWEP.ShellEject = {View = "iw4:shellejects/pistol_view", World = "iw4:shellejects/pistol"}

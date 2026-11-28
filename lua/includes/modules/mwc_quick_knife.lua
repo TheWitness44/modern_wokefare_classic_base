@@ -1303,8 +1303,8 @@ local function drawHands(knife, vm, flags)
 
     -- MW rig gloves (mgbase_rig / mgbase_gloves), the way mg_viewmodel layers them: rig on the arms, gloves on the rig
     if IsValid(vm.m_Gloves) and vm.m_Gloves:CanDraw() then
-        local rig = MW_RIGS[GetConVar("mgbase_rig"):GetString()]
-        local gloves = MW_GLOVES[GetConVar("mgbase_gloves"):GetString()]
+        local rig = MWC_RIGS[GetConVar("mgbase_rig"):GetString()]
+        local gloves = MWC_GLOVES[GetConVar("mgbase_gloves"):GetString()]
         if not IsValid(knife.Rig) then knife.Rig = bonemerged(rig.Model, model) end
         if not IsValid(knife.Gloves) then knife.Gloves = bonemerged(gloves.Model, knife.Rig) end
         if knife.Rig:GetModel() ~= rig.Model then knife.Rig:SetModel(rig.Model) end

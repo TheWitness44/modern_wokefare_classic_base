@@ -12,7 +12,7 @@ include("customization.lua")
 AddCSLuaFile("mwc_iw4/gun.lua")
 include("mwc_iw4/gun.lua")
 
-SWEP.Base = "mg_base"
+SWEP.Base = "mwc_base"
 
 SWEP.PrintName = "Striker"
 SWEP.Category = "Classic CoD"
@@ -61,7 +61,7 @@ SWEP.AdsMoveSpeedMultiplier = 1
 SWEP.SprintDurationScale = 1
 
 SWEP.Projectile = {
-    Class = "mg_bullet",
+    Class = "mwc_bullet",
     Speed = 30000,
     Gravity = 8,
     Penetrate = true
@@ -200,7 +200,7 @@ SWEP.IW4Parts = {
     sight_on = {Base = true, reflex = false}
 }
 
-SWEP.Shell = "mwb_shelleject_12g"
+SWEP.Shell = "mwc_shelleject_12g"
 -- spent shells: striker_mp's view/worldShellEjectEffect (MW2's effects, mwc_ghostsfx; SWEP.Shell is
 -- the fallback without them)
 SWEP.ShellEject = {View = "iw4:shellejects/shotgun_view", World = "iw4:shellejects/shotgun"}

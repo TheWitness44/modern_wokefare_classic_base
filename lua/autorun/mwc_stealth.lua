@@ -1,5 +1,4 @@
 AddCSLuaFile()
-if not MWC_BASE then return end
 
 MWC_Stealth = MWC_Stealth or {}
 
@@ -69,7 +68,7 @@ hook.Add("EntityEmitSound", "MWC_StealthSoundLevel", function(data)
     elseif ent:IsPlayer() or ent:IsNPC() then
         weapon = ent:GetActiveWeapon()
     end
-    if not IsValid(weapon) or not weapons.IsBasedOn(weapon:GetClass(), "mg_base") then return end
+    if not IsValid(weapon) or not weapons.IsBasedOn(weapon:GetClass(), "mwc_base") then return end
 
     local silenced, _, _, sndLvl = MWC_Stealth.GetWeaponSilence(weapon)
     if not silenced then return end

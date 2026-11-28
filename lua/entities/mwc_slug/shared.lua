@@ -1,0 +1,1 @@
+ENT.Base = "mwc_bullet"

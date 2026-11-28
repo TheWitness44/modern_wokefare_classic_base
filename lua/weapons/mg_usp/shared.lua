@@ -14,7 +14,7 @@ include("mwc_iw4/gun.lua")
 AddCSLuaFile("mwc_iw4/akimbo.lua")
 include("mwc_iw4/akimbo.lua")
 
-SWEP.Base = "mg_base"
+SWEP.Base = "mwc_base"
 
 SWEP.PrintName = "USP .45"
 SWEP.Category = "Classic CoD"
@@ -67,7 +67,7 @@ SWEP.AdsMoveSpeedMultiplier = 2
 SWEP.SprintDurationScale = 1
 
 SWEP.Projectile = {
-    Class = "mg_bullet",
+    Class = "mwc_bullet",
     Speed = 30000,
     Gravity = 8,
     Penetrate = true
@@ -212,7 +212,7 @@ SWEP.IW4HeldBones = {
     j_bolt = {akimbo_usp_empty_idle_l = Vector(-1.8918, -0.0002, -0.0002), akimbo_usp_empty_idle_r = Vector(-1.8918, -0.0001, -0.0002), akimbo_usp_empty_pullout_l = Vector(-1.8917, -0.0001, -0.0002), akimbo_usp_empty_pullout_r = Vector(-1.8918, -0.0001, -0.0001), akimbo_usp_empty_putaway_l = Vector(-1.8918, -0.0001, -0.0001), akimbo_usp_empty_putaway_r = Vector(-1.8917, -0.0001, -0.0002), akimbo_usp_fire_l = Vector(0.0003, -0.0001, -0.0002), akimbo_usp_fire_r = Vector(0.0002, -0.0001, -0.0002), akimbo_usp_lastshot_l = Vector(-1.8918, -0.0002, -0.0002), akimbo_usp_lastshot_r = Vector(-1.8918, -0.0001, -0.0002), akimbo_usp_reload_empty_l = Vector(0.0002, -0.0001, -0.0002), akimbo_usp_reload_empty_r = Vector(0.0002, -0.0001, -0.0002), usp_fire = Vector(0.0002, -0.0001, -0.0002), usp_fire_ads = Vector(0.0001, -0.0001, -0.0002), usp_lastfire = Vector(-1.8919, 0, -0.0001), usp_reload_empty = Vector(0.0002, -0.0001, -0.0002), uspmgs_ads_fire = Vector(0.0002, -0.0001, -0.0001), uspmgs_fire = Vector(0.0002, -0.0001, -0.0001), uspmgs_lastfire = Vector(0.0002, -0.0001, -0.0001), uspmgs_reload_empty = Vector(0.0002, -0.0001, -0.0001)}
 }
 
-SWEP.Shell = "mwb_shelleject_45"
+SWEP.Shell = "mwc_shelleject_45"
 -- spent shells: usp_mp's view/worldShellEjectEffect (MW2's effects, mwc_ghostsfx; SWEP.Shell is
 -- the fallback without them)
 SWEP.ShellEject = {View = "iw4:shellejects/pistol_view", World = "iw4:shellejects/pistol"}

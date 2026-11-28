@@ -49,7 +49,7 @@ end
 -- an attachment is offered only while its class is loaded: the content packs (Ghosts, Infinite Warfare, MW3)
 -- bring their own, and the rows below name them all
 local function loaded(name)
-    return MW_ATTS == nil or MW_ATTS[name] ~= nil
+    return MWC_ATTS == nil or MWC_ATTS[name] ~= nil
 end
 
 local function append(list, name)
@@ -439,7 +439,7 @@ function MakeShared(attachment, family, mount)
     attachment.AttachmentBodygroups = {}
     if mount == "optic" then attachment.AimPos = Vector() end
 
-    local BaseClass = GetAttachmentBaseClass(attachment.Base)
+    local BaseClass = MWC_GetAttachmentBaseClass(attachment.Base)
     function attachment:Init(weapon)
         initMount(self, weapon)
         BaseClass.Init(self, weapon)

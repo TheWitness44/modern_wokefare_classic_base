@@ -3,7 +3,7 @@ include("animations.lua")
 include("customization.lua")
 require("mwc_iw7_melee")
 
-SWEP.Base = "mg_base"
+SWEP.Base = "mwc_base"
 SWEP.PrintName = "Classic Thrown Melee Template"
 SWEP.Category = "Classic CoD"
 SWEP.SubCategory = "Melee"
@@ -136,7 +136,7 @@ SWEP.ClassicSprintLoop = true
 SWEP.DisableTacStance = true
 
 local function BaseClass()
-    return weapons.GetStored("mg_base")
+    return weapons.GetStored("mwc_base")
 end
 
 local HOLDTYPE_FISTS = {

@@ -12,7 +12,7 @@ include("customization.lua")
 AddCSLuaFile("mwc_iw4/gun.lua")
 include("mwc_iw4/gun.lua")
 
-SWEP.Base = "mg_base"
+SWEP.Base = "mwc_base"
 
 SWEP.PrintName = "FAMAS F1"
 SWEP.Category = "Classic CoD"
@@ -67,7 +67,7 @@ SWEP.Secondary.DefaultClip = 0
 SWEP.Secondary.Automatic = false
 
 SWEP.Projectile = {
-    Class = "mg_bullet",
+    Class = "mwc_bullet",
     Speed = 30000,
     Gravity = 8,
     Penetrate = true
@@ -252,7 +252,7 @@ SWEP.IW4Parts = {
     rail = {Base = false, acog = true, alt_irons = true, eotech = true, reflex = true, thermal = true}
 }
 
-SWEP.Shell = "mwb_shelleject_556"
+SWEP.Shell = "mwc_shelleject_556"
 -- spent shells: famas_mp's view/worldShellEjectEffect (MW2's effects, mwc_ghostsfx; SWEP.Shell is
 -- the fallback without them)
 SWEP.ShellEject = {View = "iw4:shellejects/rifle_view", World = "iw4:shellejects/rifle"}

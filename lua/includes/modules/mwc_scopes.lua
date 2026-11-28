@@ -4,7 +4,7 @@
 -- on, those scopes zoom only through the lens, as in Ghosts. This module also owns the sight kick: the screen offset
 -- recoil gives a sight, which the bullets follow. The aimed idle sway is mwc_breath's.
 AddCSLuaFile()
-require("mw_utils")
+require("mwc_utils")
 module("mwc_scopes", package.seeall)
 
 local MIN_MAGNIFICATION = 3
@@ -695,7 +695,7 @@ function DrawCollimatedDot(sight, weapon, origin, frame)
 
     render.SetStencilWriteMask(0xFF)
     render.SetStencilTestMask(0xFF)
-    render.SetStencilReferenceValue(MWBASE_STENCIL_REFVALUE + 1)
+    render.SetStencilReferenceValue(MWC_STENCIL_REFVALUE + 1)
     render.SetStencilCompareFunction(STENCIL_ALWAYS)
     render.SetStencilPassOperation(STENCIL_REPLACE)
     render.SetStencilFailOperation(STENCIL_KEEP)
@@ -751,7 +751,7 @@ function DrawAttachmentDot(sight, weapon)
         model:InvalidateBoneCache()
         model:SetupBones()
     end
-    local att = IsValid(model) and mw_utils.GetFastAttachment(model, sight.Reticle.Attachment)
+    local att = IsValid(model) and mwc_utils.GetFastAttachment(model, sight.Reticle.Attachment)
     if not att or att.Pos == vector_origin then
         DrawCollimatedDot(sight, weapon)
         return
@@ -767,7 +767,7 @@ end
 -- which the lens plug rides
 function GetReticleAttachment(sight)
     local ret = sight.Reticle
-    if ret.AnchorPos == nil then return mw_utils.GetFastAttachment(sight.m_Model, ret.Attachment) end
+    if ret.AnchorPos == nil then return mwc_utils.GetFastAttachment(sight.m_Model, ret.Attachment) end
 
     local matrix = sight.m_Model:GetBoneMatrix(0)
     if not matrix then return end
@@ -805,7 +805,7 @@ function BeginWeaponMask(w)
     render.SetStencilTestMask(0xFF)
     render.ClearStencil()
     render.SetStencilEnable(true)
-    render.SetStencilReferenceValue(MWBASE_STENCIL_REFVALUE + WEAPON_MASK_REF)
+    render.SetStencilReferenceValue(MWC_STENCIL_REFVALUE + WEAPON_MASK_REF)
     render.SetStencilPassOperation(STENCIL_KEEP)
     render.SetStencilZFailOperation(STENCIL_KEEP)
     render.SetStencilCompareFunction(STENCIL_NEVER)

@@ -1,7 +1,7 @@
 -- Universal Stat / Perk / Cosmetic Attachment Template (MWC Base)
--- Place in: lua/weapons/mg_base/modules/attachmentss/<your_pack>/att_<your_name>.lua
+-- Place in: lua/weapons/mwc_base/modules/attachmentss/<your_pack>/att_<your_name>.lua
 --
--- MW Base auto-loads every .lua file inside lua/weapons/mg_base/modules/attachmentss/
+-- MW Base auto-loads every .lua file inside lua/weapons/mwc_base/modules/attachmentss/
 -- across all mounted addons. The attachment's ClassName is its filename without ".lua".
 
 ATTACHMENT.Base = "att_perk" -- or "att_camo", "att_magazine", "att_muzzle", "att_base", etc.
@@ -17,7 +17,7 @@ ATTACHMENT.CosmeticChange = false
 -- ATTACHMENT.ExcludedAttachments = { "att_perk_fmj" }
 -- ATTACHMENT.ExcludedByCategories = { "Fire Control" }
 
-local BaseClass = GetAttachmentBaseClass(ATTACHMENT.Base)
+local BaseClass = MWC_GetAttachmentBaseClass(ATTACHMENT.Base)
 
 -- Runs during weapon stat rebuild (both client preview and server gameplay).
 -- Always multiply or offset existing stats rather than hardcoding absolute values

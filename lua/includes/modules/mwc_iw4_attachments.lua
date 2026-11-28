@@ -45,7 +45,7 @@ end
 
 -- the viewmodel FOV a gun's aimed Zoom.ViewModelFovMultiplier acts on (mg_viewmodel's)
 local function aimedViewModelFov(weapon)
-    return weapon.AimViewModelFOV or weapon.HipViewModelFOV or weapons.GetStored("mg_base").ViewModelFOV
+    return weapon.AimViewModelFOV or weapon.HipViewModelFOV or weapons.GetStored("mwc_base").ViewModelFOV
 end
 
 function Apply(attachment, weapon)
@@ -107,7 +107,7 @@ function MakeShared(attachment, ref, family, mount)
         Apply(self, weapon)
     end
     if not attachment.IW4WorldModels then return end
-    local BaseClass = GetAttachmentBaseClass(attachment.Base)
+    local BaseClass = MWC_GetAttachmentBaseClass(attachment.Base)
     function attachment:PostInitModels(weapon)
         BaseClass.PostInitModels(self, weapon)
         local model = worldModel(self, weapon)
@@ -124,7 +124,7 @@ function MakeOptic(attachment, ref)
     attachment.IW4Attachment = ref
     attachment.Bodygroups = {}
     attachment.AttachmentBodygroups = {}
-    local BaseClass = GetAttachmentBaseClass(attachment.Base)
+    local BaseClass = MWC_GetAttachmentBaseClass(attachment.Base)
     function attachment:PostInitModels(weapon)
         BaseClass.PostInitModels(self, weapon)
         if CLIENT and self.VElement == nil and IsValid(self.m_TpModel) and self.WorldModel ~= nil then

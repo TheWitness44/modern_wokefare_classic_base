@@ -14,7 +14,7 @@ include("mwc_iw4/gun.lua")
 AddCSLuaFile("mwc_iw4/akimbo.lua")
 include("mwc_iw4/akimbo.lua")
 
-SWEP.Base = "mg_base"
+SWEP.Base = "mwc_base"
 
 SWEP.PrintName = "P90"
 SWEP.Category = "Classic CoD"
@@ -67,7 +67,7 @@ SWEP.AdsMoveSpeedMultiplier = 2
 SWEP.SprintDurationScale = 1
 
 SWEP.Projectile = {
-    Class = "mg_bullet",
+    Class = "mwc_bullet",
     Speed = 30000,
     Gravity = 8,
     Penetrate = true
@@ -225,7 +225,7 @@ SWEP.IW4Parts = {
     iron_sight = {Base = true, acog = false, eotech = false, reflex = false, thermal = false}
 }
 
-SWEP.Shell = "mwb_shelleject_57"
+SWEP.Shell = "mwc_shelleject_57"
 -- spent shells: p90_mp's view/worldShellEjectEffect (MW2's effects, mwc_ghostsfx; SWEP.Shell is
 -- the fallback without them)
 SWEP.ShellEject = {View = "iw4:shellejects/pistol_view", World = "iw4:shellejects/pistol"}

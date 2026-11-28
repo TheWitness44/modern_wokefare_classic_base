@@ -21,7 +21,7 @@ local SIGHT_RETICLE_OFFSET = Vector(0.75, 0, 1.05)
 
 -- Filter which weapons should receive your attachment.
 local function isEligibleWeapon(swep, className)
-    if swep.Base ~= "mg_base" then return false end
+    if swep.Base ~= "mwc_base" then return false end
     if not swep.Customization then return false end
     if swep.IsMelee then return false end
 
@@ -70,7 +70,7 @@ end
 -- Hook runs as each SWEP registers. Prefixing with "A_" ensures this runs before
 -- MW19_PreRegisterSWEP validates attachment names.
 hook.Add("PreRegisterSWEP", "A_MWC_Universal_" .. ATT_CLASS, function(swep, className)
-    if not MW_ATTS or not MW_ATTS[ATT_CLASS] then return end
+    if not MWC_ATTS or not MWC_ATTS[ATT_CLASS] then return end
     if not isEligibleWeapon(swep, className) then return end
 
     if IS_UNIVERSAL_SIGHT then
@@ -80,7 +80,7 @@ hook.Add("PreRegisterSWEP", "A_MWC_Universal_" .. ATT_CLASS, function(swep, clas
     local slot = findSlotByDefault(swep.Customization, SLOT_DEFAULT)
     if not slot then
         if not CREATE_SLOT_IF_MISSING then return end
-        if not MW_ATTS[SLOT_DEFAULT] then return end
+        if not MWC_ATTS[SLOT_DEFAULT] then return end
         slot = { SLOT_DEFAULT }
         table.insert(swep.Customization, slot)
     end

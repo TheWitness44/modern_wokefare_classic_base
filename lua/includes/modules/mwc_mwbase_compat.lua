@@ -218,8 +218,8 @@ end
 local MAX_CHAIN = 32
 
 local function stockAttachment(class)
-    if mw_utils.IsAttachmentBasedOn(class, "att_perk") then return false end
-    local att = MW_ATTS[class]
+    if mwc_utils.IsAttachmentBasedOn(class, "att_perk") then return false end
+    local att = MWC_ATTS[class]
     if att and isstring(att.Model) and att.Model ~= "" and file.Exists(att.Model, "GAME") then
         return false
     end
@@ -227,7 +227,7 @@ local function stockAttachment(class)
     for _ = 1, MAX_CHAIN do
         if current == nil then return false end
         if STOCK_ATTACHMENTS[current] then return true end
-        current = MW_ATTS[current] and MW_ATTS[current].Base
+        current = MWC_ATTS[current] and MWC_ATTS[current].Base
     end
     return false
 end
@@ -235,7 +235,7 @@ end
 -- out of the gun's customization slots, in place (mw_loader then drops a slot left empty); the classes hidden
 local function hideStockAttachments(customization)
     local hidden = {}
-    if not istable(customization) or not istable(MW_ATTS) then return hidden end
+    if not istable(customization) or not istable(MWC_ATTS) then return hidden end
     for _, atts in pairs(customization) do
         if istable(atts) then
             for i = #atts, 1, -1 do
@@ -256,7 +256,7 @@ local function opticMagnification(class)
     local optic, power = false, nil
     local current = class
     for _ = 1, MAX_CHAIN do
-        local att = current and MW_ATTS[current]
+        local att = current and MWC_ATTS[current]
         if not att then break end
         if isnumber(att.Magnification) then return nil end
         optic = optic or istable(att.Optic)
@@ -269,12 +269,12 @@ end
 -- the gun's optics without a Magnification, given one; the classes and powers
 local function convertOptics(customization)
     local converted = {}
-    if not istable(customization) or not istable(MW_ATTS) then return converted end
+    if not istable(customization) or not istable(MWC_ATTS) then return converted end
     for _, atts in pairs(customization) do
         for _, attClass in ipairs(istable(atts) and atts or {}) do
             local power = isstring(attClass) and opticMagnification(attClass)
             if power then
-                MW_ATTS[attClass].Magnification = power
+                MWC_ATTS[attClass].Magnification = power
                 table.insert(converted, attClass .. " " .. power .. "x")
             end
         end

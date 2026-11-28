@@ -1,5 +1,4 @@
 AddCSLuaFile()
-if not MWC_BASE then return end
 
 local cvNpcMode = CreateConVar("mgbase_sv_npc_weapons", "0", {FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY},
     "NPC weapon spawn mode: 0 = Vanilla Weapons, 1 = Randomized Weapons, 2 = Specific Weapon", 0, 2)
@@ -18,8 +17,8 @@ local cachedList
 
 local function isEligibleNPCWeapon(w)
     if not w or not w.ClassName or not w.Spawnable then return false end
-    if w.ClassName == "mg_base" then return false end
-    if not weapons.IsBasedOn(w.ClassName, "mg_base") then return false end
+    if w.ClassName == "mwc_base" then return false end
+    if not weapons.IsBasedOn(w.ClassName, "mwc_base") then return false end
     if w.IsMelee or w.HoldType == "Shield" or w.HoldType == "AmmoBox" then return false end
     if w.IW7Melee then return false end
     if w.IW4Lockon and w.IW4Lockon.Required then return false end
@@ -133,7 +132,7 @@ hook.Add("OnEntityCreated", "MWC_NPCWeaponSpawn", function(ent)
 end)
 
 local function removeDroppedMWCWeapon(wep, npc)
-    if not IsValid(wep) or not weapons.IsBasedOn(wep:GetClass(), "mg_base") then return end
+    if not IsValid(wep) or not weapons.IsBasedOn(wep:GetClass(), "mwc_base") then return end
     local owner = wep:GetOwner()
     if not IsValid(owner) or owner == npc then
         wep:Remove()

@@ -12,7 +12,7 @@ include("customization.lua")
 AddCSLuaFile("mwc_iw4/gun.lua")
 include("mwc_iw4/gun.lua")
 
-SWEP.Base = "mg_base"
+SWEP.Base = "mwc_base"
 
 SWEP.PrintName = "M1014"
 SWEP.Category = "Classic CoD"
@@ -61,7 +61,7 @@ SWEP.AdsMoveSpeedMultiplier = 1
 SWEP.SprintDurationScale = 1
 
 SWEP.Projectile = {
-    Class = "mg_bullet",
+    Class = "mwc_bullet",
     Speed = 30000,
     Gravity = 8,
     Penetrate = true
@@ -205,7 +205,7 @@ SWEP.IW4HeldBones = {
     j_bolt = {benellim4_fire = Vector(0.0001, 0, 0), benellim4_fire_ads = Vector(0.0001, 0, 0), benellim4_fire_last = Vector(-2.0384, 0, 0), benellim4_foregrip_fire = Vector(0.0001, 0, -0.0001), benellim4_foregrip_fire_ads = Vector(0.0001, 0, -0.0001), benellim4_pullout = Vector(0.0001, 0, -0.0001), benellim4_pullout_quick = Vector(0.0001, 0, -0.0001)}
 }
 
-SWEP.Shell = "mwb_shelleject_12g"
+SWEP.Shell = "mwc_shelleject_12g"
 -- spent shells: m1014_mp's view/worldShellEjectEffect (MW2's effects, mwc_ghostsfx; SWEP.Shell is
 -- the fallback without them)
 SWEP.ShellEject = {View = "iw4:shellejects/shotgun_view", World = "iw4:shellejects/shotgun"}

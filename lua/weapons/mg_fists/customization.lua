@@ -3,5 +3,5 @@ AddCSLuaFile()
 SWEP.Customization = {
 }
 
-require("mw_utils")
-mw_utils.LoadInjectors(SWEP)
+require("mwc_utils")
+mwc_utils.LoadInjectors(SWEP)

@@ -23,7 +23,7 @@ AddCSLuaFile()
 local cachedBaseClass
 local function BaseClass()
     if not cachedBaseClass then
-        cachedBaseClass = weapons.GetStored("mg_base")
+        cachedBaseClass = weapons.GetStored("mwc_base")
     end
     return cachedBaseClass
 end

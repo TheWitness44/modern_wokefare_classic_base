@@ -15,7 +15,7 @@ AddCSLuaFile("mwc_iw4/launcher.lua")
 include("mwc_iw4/launcher.lua")
 require("mwc_iw7_melee")
 
-SWEP.Base = "mg_base"
+SWEP.Base = "mwc_base"
 
 SWEP.PrintName = "AT4 HEAT"
 SWEP.Category = "Classic CoD"
@@ -311,7 +311,7 @@ mwc_ghosts_attachments.ConfigureWeapon(SWEP, "iw4", "launcher", {
 })
 
 local function BaseClass()
-    return weapons.GetStored("mg_base")
+    return weapons.GetStored("mwc_base")
 end
 
 local HOLDTYPE_FISTS = {

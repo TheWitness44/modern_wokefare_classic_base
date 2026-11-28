@@ -7,5 +7,5 @@ SWEP.Customization = {
     {"att_accessory"}
 }
 
-require("mw_utils")
-mw_utils.LoadInjectors(SWEP)
+require("mwc_utils")
+mwc_utils.LoadInjectors(SWEP)

@@ -12,7 +12,7 @@ Files included:
 
 How to use:
 1. Copy your attachment file into:
-   lua/weapons/mg_base/modules/attachmentss/<your_pack>/att_<your_name>.lua
+   lua/weapons/mwc_base/modules/attachmentss/<your_pack>/att_<your_name>.lua
    (MW Base automatically loads every .lua file under attachmentss/ from any addon.)
 
 2. Pick the right ATTACHMENT.Base for your slot type:
@@ -41,7 +41,7 @@ How to use:
      existing UniversalSightMounts rail fit for custom sights.
    - Specific weapon classes only:
      Copy inj_specific_weapons_template.lua into:
-     lua/weapons/mg_base/modules/injectors/inj_<your_name>.lua
+     lua/weapons/mwc_base/modules/injectors/inj_<your_name>.lua
 
 Notes:
 - Cosmetic attachments: set ATTACHMENT.CosmeticChange = true so the attachment

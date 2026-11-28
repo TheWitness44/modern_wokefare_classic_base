@@ -1,5 +1,5 @@
 -- Universal 1x Sight / Red Dot Attachment Template (MWC Base)
--- Place in: lua/weapons/mg_base/modules/attachmentss/<your_pack>/att_<your_name>.lua
+-- Place in: lua/weapons/mwc_base/modules/attachmentss/<your_pack>/att_<your_name>.lua
 --
 -- Works automatically with SWEP.UniversalSightMounts (see mwc_sight_mounts.lua):
 -- When a gun defines SWEP.UniversalSightMounts["att_<your_name>"], MW Base applies
@@ -36,7 +36,7 @@ ATTACHMENT.Reticle = {
 ATTACHMENT.Bodygroups = {}
 ATTACHMENT.AttachmentBodygroups = {}
 
-local BaseClass = GetAttachmentBaseClass(ATTACHMENT.Base)
+local BaseClass = MWC_GetAttachmentBaseClass(ATTACHMENT.Base)
 
 function ATTACHMENT:Stats(weapon)
     BaseClass.Stats(self, weapon)

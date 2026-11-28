@@ -12,7 +12,7 @@ include("animations.lua")
 include("ads_motion.lua")
 include("customization.lua")
 
-SWEP.Base = "mg_base"
+SWEP.Base = "mwc_base"
 
 SWEP.PrintName = "M200 Intervention"
 SWEP.Category = "Classic CoD"
@@ -115,7 +115,7 @@ SWEP.UniversalSightMounts = {
 }
 
 SWEP.Projectile = {
-    Class = "mg_bullet",
+    Class = "mwc_bullet",
     Speed = 30000,
     Gravity = 8,
     Penetrate = true
@@ -240,7 +240,7 @@ SWEP.ViewModelOffsets = {
     }
 }
 
-SWEP.Shell = "mwb_shelleject_338"
+SWEP.Shell = "mwc_shelleject_338"
 -- spent shells: cheytac_mp's view/worldShellEjectEffect (MW2's effects, mwc_ghostsfx; SWEP.Shell is
 -- the fallback without them)
 SWEP.ShellEject = {View = "iw4:shellejects/rifle_view", World = "iw4:shellejects/rifle"}
@@ -278,7 +278,7 @@ SWEP.ClassicSprintLoop = true
 SWEP.DisableTacStance = true
 
 local function BaseClass()
-    return weapons.GetStored("mg_base")
+    return weapons.GetStored("mwc_base")
 end
 
 -- Aimed, MW2 plays the shot and the bolt from its ADS clips. An empty gun raises with the plain pullout on

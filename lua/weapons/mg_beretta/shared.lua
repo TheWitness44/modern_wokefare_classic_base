@@ -13,7 +13,7 @@ include("ads_motion.lua")
 include("customization.lua")
 include("akimbo.lua")
 
-SWEP.Base = "mg_base"
+SWEP.Base = "mwc_base"
 
 SWEP.PrintName = "M9"
 SWEP.Category = "Classic CoD"
@@ -60,7 +60,7 @@ SWEP.CanDisableAimReload = false
 SWEP.ReloadRechambers = false
 
 SWEP.Projectile = {
-    Class = "mg_bullet",
+    Class = "mwc_bullet",
     Speed = 30000,
     Gravity = 8,
     Penetrate = true
@@ -200,7 +200,7 @@ SWEP.ViewModelOffsets = {
     }
 }
 
-SWEP.Shell = "mwb_shelleject_9mm"
+SWEP.Shell = "mwc_shelleject_9mm"
 -- spent shells: beretta_mp's view/worldShellEjectEffect (MW2's effects, mwc_ghostsfx; SWEP.Shell is
 -- the fallback without them)
 SWEP.ShellEject = {View = "iw4:shellejects/pistol_view", World = "iw4:shellejects/pistol"}
@@ -259,7 +259,7 @@ SWEP.ClassicSprintLoop = true
 SWEP.DisableTacStance = true
 
 local function BaseClass()
-    return weapons.GetStored("mg_base")
+    return weapons.GetStored("mwc_base")
 end
 
 -- MW2's choices mg_base doesn't make itself (it translates more than once, so each answer translates to itself):

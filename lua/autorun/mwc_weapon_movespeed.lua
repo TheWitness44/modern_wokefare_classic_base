@@ -1,5 +1,4 @@
 AddCSLuaFile()
-if not MWC_BASE then return end
 require("mwc_perks")
 
 -- SWEP.MoveSpeedMultiplier scales all movement through the predicted Move hook. mg_base declares it as 1, so
@@ -37,7 +36,7 @@ end)
 
 -- No sprinting at ADS, as in CoD. SprintIn won't start while aiming, but Source runs on IN_SPEED by itself, so the key
 -- comes out of the command in both predicted realms. A sprint key held through ADS stays out until it's released, so
--- letting go of ADS doesn't break straight into a sprint. Hold breath has its own bind (mw_input "holdbreath").
+-- letting go of ADS doesn't break straight into a sprint. Hold breath has its own bind (mwc_input "holdbreath").
 hook.Add("StartCommand", "MWC_NoSprintWhileAiming", function(ply, cmd)
     if not cmd:KeyDown(IN_SPEED) then
         ply.m_bMWCSprintBlocked = nil

@@ -12,7 +12,7 @@ include("customization.lua")
 AddCSLuaFile("mwc_iw4/gun.lua")
 include("mwc_iw4/gun.lua")
 
-SWEP.Base = "mg_base"
+SWEP.Base = "mwc_base"
 
 SWEP.PrintName = "MK14 EBR (Sniper)"
 SWEP.Category = "Classic CoD"
@@ -61,7 +61,7 @@ SWEP.AdsMoveSpeedMultiplier = 1
 SWEP.SprintDurationScale = 1
 
 SWEP.Projectile = {
-    Class = "mg_bullet",
+    Class = "mwc_bullet",
     Speed = 30000,
     Gravity = 8,
     Penetrate = true
@@ -197,7 +197,7 @@ SWEP.IW4Scope = {
     Icon = Material("mwc/icons/mw2_m21ebr/weapon")
 }
 
-SWEP.Shell = "mwb_shelleject_308"
+SWEP.Shell = "mwc_shelleject_308"
 -- spent shells: m21_mp's view/worldShellEjectEffect (MW2's effects, mwc_ghostsfx; SWEP.Shell is
 -- the fallback without them)
 SWEP.ShellEject = {View = "iw4:shellejects/rifle_view", World = "iw4:shellejects/rifle"}

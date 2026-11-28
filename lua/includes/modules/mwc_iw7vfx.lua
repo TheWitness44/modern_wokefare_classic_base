@@ -35,7 +35,7 @@
 -- through PlayImpact (mwc_bullet_fx's energy family).
 AddCSLuaFile()
 require("mwc_infmap")
-require("mw_utils")
+require("mwc_utils")
 module("mwc_iw7vfx", package.seeall)
 
 local NET_FLASH = "mwc_iw7vfx_flash"
@@ -346,11 +346,11 @@ local function attachmentUpdate(fr)
 end
 
 -- a point on a bone a BuildBonePositions callback moves (the akimbo EMC's left gun): the bone's own matrix and the
--- point's offset, where GetAttachment would give the clip's pose (mw_utils.MovedAttachmentBone)
+-- point's offset, where GetAttachment would give the clip's pose (mwc_utils.MovedAttachmentBone)
 local function boneUpdate(fr)
     local ent = fr.ent
     if not IsValid(ent) then fr.ok = false return end
-    local pos, ang = mw_utils.MovedAttachmentPoint(ent, fr.bone, fr.offset)
+    local pos, ang = mwc_utils.MovedAttachmentPoint(ent, fr.bone, fr.offset)
     if not pos then fr.ok = false return end
     setFrame(fr, pos, ang)
 end
@@ -732,7 +732,7 @@ function Play(name, ent, attachment, isView, scale, source)
     loadDefs()
     if not defs.s[name] then return end
     local fr
-    local bone, offset = mw_utils.MovedAttachmentBone(ent, attachment)
+    local bone, offset = mwc_utils.MovedAttachmentBone(ent, attachment)
     if bone then
         fr = {ent = ent, bone = bone, offset = offset, update = boneUpdate}
     else

@@ -11,7 +11,7 @@ include("animations.lua")
 include("ads_motion.lua")
 include("customization.lua")
 
-SWEP.Base = "mg_base"
+SWEP.Base = "mwc_base"
 
 SWEP.PrintName = "Masada"
 SWEP.Category = "Classic CoD"
@@ -62,7 +62,7 @@ SWEP.Secondary.DefaultClip = 0
 SWEP.Secondary.Automatic = false
 
 SWEP.Projectile = {
-    Class = "mg_bullet",
+    Class = "mwc_bullet",
     Speed = 30000,
     Gravity = 8,
     Penetrate = true
@@ -233,7 +233,7 @@ SWEP.UniversalSightMounts = {
     }
 }
 
-SWEP.Shell = "mwb_shelleject_556"
+SWEP.Shell = "mwc_shelleject_556"
 -- spent shells: masada_mp's view/worldShellEjectEffect (MW2's effects, mwc_ghostsfx; SWEP.Shell is
 -- the fallback without them)
 SWEP.ShellEject = {View = "iw4:shellejects/rifle_view", World = "iw4:shellejects/rifle"}
@@ -275,7 +275,7 @@ SWEP.ClassicSprintLoop = true
 SWEP.DisableTacStance = true
 
 local function BaseClass()
-    return weapons.GetStored("mg_base")
+    return weapons.GetStored("mwc_base")
 end
 
 -- MW2's choices mg_base doesn't make itself (it translates more than once, so each answer translates to itself):

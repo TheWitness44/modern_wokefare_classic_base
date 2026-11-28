@@ -3,7 +3,7 @@ include("animations.lua")
 include("customization.lua")
 require("mwc_iw7_melee")
 
-SWEP.Base = "mg_base"
+SWEP.Base = "mwc_base"
 SWEP.PrintName = "Fists"
 SWEP.Category = "Classic CoD"
 SWEP.SubCategory = "Melee"

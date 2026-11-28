@@ -622,8 +622,8 @@ if CLIENT then
             return
         end
         if IsValid(vm.m_Gloves) and vm.m_Gloves:CanDraw() then
-            local rigDef = MW_RIGS[GetConVar("mgbase_rig"):GetString()]
-            local gloves = MW_GLOVES[GetConVar("mgbase_gloves"):GetString()]
+            local rigDef = MWC_RIGS[GetConVar("mgbase_rig"):GetString()]
+            local gloves = MWC_GLOVES[GetConVar("mgbase_gloves"):GetString()]
             local arms = IsValid(rig.Rig) and rig.Rig or bonemerged(rigDef.Model, model)
             local hands = IsValid(rig.Gloves) and rig.Gloves or bonemerged(gloves.Model, arms)
             rig.Rig, rig.Gloves = arms, hands

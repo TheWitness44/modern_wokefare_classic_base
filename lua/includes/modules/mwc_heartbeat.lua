@@ -10,7 +10,7 @@
 -- (specialty_heartbreaker) keeps a player off it, friend or foe (0x49A170). Only the server knows an
 -- NPC's disposition, so it sends each sensor's holder the NPCs around them that do (D_LI); nextbots count as enemies.
 AddCSLuaFile()
-require("mw_utils")
+require("mwc_utils")
 require("mwc_perks")
 module("mwc_heartbeat", package.seeall)
 
@@ -190,7 +190,7 @@ local function drawQuad(frame, x0, y0, x1, y1, alpha)
     mesh.End()
 end
 
--- A screen corner as it is this frame. Not mw_utils.GetFastAttachment: that caches the corner's offset from the root
+-- A screen corner as it is this frame. Not mwc_utils.GetFastAttachment: that caches the corner's offset from the root
 -- once, and the screen swings on the sensor's swivel joints.
 local function corner(model, name)
     model.m_HeartbeatCorners = model.m_HeartbeatCorners or {}

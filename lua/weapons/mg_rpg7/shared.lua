@@ -14,7 +14,7 @@ include("mwc_iw4/gun.lua")
 AddCSLuaFile("mwc_iw4/launcher.lua")
 include("mwc_iw4/launcher.lua")
 
-SWEP.Base = "mg_base"
+SWEP.Base = "mwc_base"
 
 SWEP.PrintName = "RPG-7"
 SWEP.Category = "Classic CoD"

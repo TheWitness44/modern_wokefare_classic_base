@@ -28,7 +28,7 @@
 -- person). Shell models are drawn through one shared clientside model per path.
 AddCSLuaFile()
 require("mwc_infmap")
-require("mw_utils")
+require("mwc_utils")
 module("mwc_ghostsfx", package.seeall)
 
 local NET_FLASH = "mwc_ghostsfx_flash"
@@ -60,7 +60,7 @@ local function isSuppressor(att)
     for _ = 1, 8 do
         if not istable(cls) then return false end
         if cls.ClassName == "att_suppressor" then return true end
-        cls = cls.Base and MW_ATTS and MW_ATTS[cls.Base]
+        cls = cls.Base and MWC_ATTS and MWC_ATTS[cls.Base]
     end
     return false
 end
@@ -363,11 +363,11 @@ local function attachmentUpdate(fr)
 end
 
 -- a point on a bone a BuildBonePositions callback moves (an akimbo left gun's muzzle): the bone's own matrix, where
--- GetAttachment would give the clip's pose (mw_utils.MovedAttachmentBone)
+-- GetAttachment would give the clip's pose (mwc_utils.MovedAttachmentBone)
 local function boneUpdate(fr)
     local ent = fr.ent
     if not IsValid(ent) then fr.ok = false return end
-    local pos, ang = mw_utils.MovedAttachmentPoint(ent, fr.bone, fr.offset)
+    local pos, ang = mwc_utils.MovedAttachmentPoint(ent, fr.bone, fr.offset)
     if not pos then fr.ok = false return end
     setFrame(fr, pos, ang)
 end
@@ -662,7 +662,7 @@ function Play(name, ent, attachment, isView, scale, source)
     local def = defs.fx[name]
     if not def then return end
     local fr
-    local bone, offset = mw_utils.MovedAttachmentBone(ent, attachment)
+    local bone, offset = mwc_utils.MovedAttachmentBone(ent, attachment)
     if bone then
         fr = {ent = ent, bone = bone, offset = offset, update = boneUpdate}
     else

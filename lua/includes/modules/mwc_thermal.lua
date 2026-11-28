@@ -305,7 +305,7 @@ local IW7 = {
     -- r_hudOutlineThermalNoiseScaleBG, in the ramp's units
     NoiseBackground = 0.091,
     NoiseSize = 256,
-    -- att_optic's lens window value (on MWBASE_STENCIL_REFVALUE), and the bit bodies add to it for their noise
+    -- att_optic's lens window value (on MWC_STENCIL_REFVALUE), and the bit bodies add to it for their noise
     LensRef = 2,
     BodyBit = 0x80
 }
@@ -396,7 +396,7 @@ end
 
 -- The bodies through their ramps, each marking the stencil's body bit, then the noise on them
 local function iw7Bodies(view, w, h)
-    local lensRef = MWBASE_STENCIL_REFVALUE + IW7.LensRef
+    local lensRef = MWC_STENCIL_REFVALUE + IW7.LensRef
     render.SetStencilReferenceValue(bit.bor(lensRef, IW7.BodyBit))
     render.SetStencilTestMask(bit.band(bit.bnot(IW7.BodyBit), 0xFF))
     render.SetStencilWriteMask(IW7.BodyBit)
