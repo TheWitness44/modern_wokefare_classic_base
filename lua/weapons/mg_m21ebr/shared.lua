@@ -184,48 +184,48 @@ SWEP.UniversalSightMounts = {
     att_iw4_acog = {AimPos = Vector(0.00629, 4.21205, 0.00966)},
     att_ghosts_cqt = {
         Bone = "tag_acog_2",
-        Position = Vector(-0.207574, 0, 0.6103),
+        Position = Vector(-0.207574, 1.75, 0.471),
         Angles = Angle(0, 0, 0),
         Bodygroups = {},
-        AimPos = Vector(0.00427, 2.47812, -0.46728),
-        WorldPosition = Vector(-0.207574, 0, 0.6103)
+        AimPos = Vector(0.00427, 0.72812, -0.32798),
+        WorldPosition = Vector(-0.207574, 1.75, 0.471)
     },
     att_iw4_reddot = {
         Bone = "tag_acog_2",
-        Position = Vector(0, 0, 0.0832),
+        Position = Vector(0, 1.75, -0.0561),
         Angles = Angle(0, 0, 0),
         Bodygroups = {},
-        AimPos = Vector(0.00427, -0.99458, 0.12522),
-        ReticleLocal = Vector(1.3433, 0, 1.1589)
+        AimPos = Vector(0.00427, -2.74458, 0.26452),
+        ReticleLocal = Vector(3.0933, 0, 1.0196)
     },
     att_iw5_reddot = {
         Bone = "tag_acog_2",
-        Position = Vector(0, -0.1886, 0.1255),
+        Position = Vector(0, 1.5614, -0.0138),
         Angles = Angle(0, 0, 0),
         Bodygroups = {},
-        AimPos = Vector(0.00417, -0.60118, 0.08292),
-        ReticleLocal = Vector(0.9499, -0.0001, 1.2012)
+        AimPos = Vector(0.00417, -2.35118, 0.22222),
+        ReticleLocal = Vector(2.6999, -0.0001, 1.0619)
     },
     att_iw4_m200_scope = {
         Bone = "tag_acog_2",
-        Position = Vector(0, 1.35013, 1.84191),
+        Position = Vector(0, 3.10013, 1.70261),
         Angles = Angle(0, 0, 0),
         Bodygroups = {},
-        AimPos = Vector(0.00427, 3.44859, -0.3521)
+        AimPos = Vector(0.00427, 1.69859, -0.2128)
     },
     att_iw4_barrett_scope = {
         Bone = "tag_acog_2",
-        Position = Vector(0, -2.5777, -1.0149),
+        Position = Vector(0, -0.8277, -1.1542),
         Angles = Angle(0, 0, 0),
         Bodygroups = {},
-        AimPos = Vector(0.03258, 3.74875, -0.11834)
+        AimPos = Vector(0.03258, 1.99875, 0.02096)
     },
     att_iw4_wa2000_scope = {
         Bone = "tag_acog_2",
-        Position = Vector(0, 1.9846, 1.8216),
+        Position = Vector(0, 3.7346, 1.6823),
         Angles = Angle(0, 0, 0),
         Bodygroups = {},
-        AimPos = Vector(0.00427, 2.3933, -0.53691)
+        AimPos = Vector(0.00427, 0.6433, -0.39761)
     }
 }
 
@@ -284,7 +284,7 @@ SWEP.DisableTacStance = true
 require("mwc_ghosts_attachments")
 mwc_ghosts_attachments.ConfigureWeapon(SWEP, "iw4", "sniper", {
     Optics = true,
-    OpticRail = {Height = 0.2693, Forward = 0},
+    OpticRail = {Height = 0.13, Forward = 0},
     Families = {barrelrange = true, flashsuppress = true, fmj = true, silencer = true, xmags = true},
     -- MW2's tag_silencer; MW2's own silencer bonemerges onto it
     Mounts = {muzzle = {Bone = "tag_silencer", Position = Vector(), Angles = Angle()},

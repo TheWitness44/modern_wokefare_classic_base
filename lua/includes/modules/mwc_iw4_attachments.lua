@@ -24,6 +24,13 @@ local CLASSES = {ar = "weapon_assault", smg = "weapon_smg", lmg = "weapon_lmg", 
 -- MW2's cg_fov, which its ADS FOVs are relative to (as Ghosts')
 local DEFAULT_FOV = 65
 local ANIMATION_FPS = 30
+-- Explicit ADS FOVs for MW2 optics whose weapon-file deltas don't set adsZoomFov (so equipping them on
+-- high-zoom weapons like snipers overrides the rifle's default scope zoom instead of inheriting it).
+local DEFAULT_OPTIC_FOV = {
+    eotech = 45,
+    reflex = 50,
+    acog = 30
+}
 
 -- What MW2 changes on a gun with an attachment ("silencer", "fmj", "xmags", "rof", "grip", "acog", "eotech").
 function Changes(weapon, attachment)
@@ -74,12 +81,18 @@ function Apply(attachment, weapon)
         end
     end
 
-    if change.adsZoomFov then
-        weapon.Zoom.GhostsADSFOV = change.adsZoomFov
-        weapon.Zoom.FovMultiplier = change.adsZoomFov / DEFAULT_FOV
-        -- MW2 draws the gun with the scene's FOV (one refdef FOV, CG_GetViewFov; only the near plane differs), so the
-        -- optic's zoom frames the gun too: the ACOG's tube fills the view at 30 as it does in MW2
-        weapon.Zoom.ViewModelFovMultiplier = change.adsZoomFov / aimedViewModelFov(weapon)
+    local adsZoomFov = change.adsZoomFov or DEFAULT_OPTIC_FOV[attachment.IW4Attachment]
+    if adsZoomFov then
+        weapon.Zoom.GhostsADSFOV = adsZoomFov
+        weapon.Zoom.FovMultiplier = adsZoomFov / DEFAULT_FOV
+        if attachment.IW4Attachment == "acog" then
+            -- MW2 draws the gun with the scene's FOV (one refdef FOV, CG_GetViewFov; only the near plane differs), so the
+            -- optic's zoom frames the gun too: the ACOG's tube fills the view at 30 as it does in MW2
+            weapon.Zoom.ViewModelFovMultiplier = adsZoomFov / aimedViewModelFov(weapon)
+        else
+            weapon.Zoom.ViewModelFovMultiplier = weapon.Zoom.ViewModelFovMultiplier * 0.85
+        end
+        weapon.Zoom.CanHoldBreath = false
     end
     for name, ratio in pairs({Ads_In = change.adsTransInTime, Ads_Out = change.adsTransOutTime}) do
         local animation = weapon.Animations[name]
