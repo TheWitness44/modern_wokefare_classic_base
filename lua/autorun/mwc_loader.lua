@@ -50,9 +50,6 @@ local IW_TRACERS = {
     ["Shotguns"] = "iw4/shotgun"
 }
 
---fork (USER 2026-10-20): Workshop MW Base guns converted for the fork as they register (mwc_mwbase_compat)
-require("mwc_mwbase_compat")
-
 local mwbInstalled = file.Exists("weapons/mg_base/shared.lua", "LUA")
 
 local function isMWCSwep(swep)
@@ -87,13 +84,7 @@ else
 end
 
 hook.Add("PreRegisterSWEP", "MWC_PreRegisterSWEP", function(swep, class)
-    -- When stock MWB is NOT installed, let standalone MWBase weapons run on mwc_base via compat.
-    if not mwbInstalled and swep.Base == "mg_base" then
-        swep.Base = "mwc_base"
-        mwc_mwbase_compat.Convert(swep, class)
-    elseif isMWCSwep(swep) then
-        mwc_mwbase_compat.Convert(swep, class)
-    else
+    if not isMWCSwep(swep) then
         return
     end
 
