@@ -141,8 +141,9 @@ end
 
 hook.Add("OnNPCKilled", "MWC_NPCWeaponDrops", function(npc)
     if cvNpcDrops:GetBool() or not IsValid(npc) then return end
-    local active = npc:GetActiveWeapon()
+    local active = npc.GetActiveWeapon and npc:GetActiveWeapon() or nil
     local tracked = npc.m_MWCNPCWeapon
+    if not IsValid(active) and not IsValid(tracked) then return end
     removeDroppedMWCWeapon(active, npc)
     if tracked ~= active then
         removeDroppedMWCWeapon(tracked, npc)

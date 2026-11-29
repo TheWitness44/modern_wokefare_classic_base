@@ -133,7 +133,7 @@ end
 -- Spread
 
 -- projectile classes that are plain bullets, and so become hitscan rounds
-local HITSCAN_PROJECTILES = {mg_bullet = true}
+local HITSCAN_PROJECTILES = {mg_bullet = true, mwc_bullet = true, mg_slug = true, mwc_slug = true}
 -- mg_base cone to degrees, and IW6's widest spread
 local CONE_DEGREES, MAX_SPREAD = 5, 80
 -- shot and pellet indices travel in 9 bits
