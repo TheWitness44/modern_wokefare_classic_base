@@ -266,4 +266,4 @@ if SERVER then return end
 -- MW2's weapon_usp_45 (Create-a-Class art) and hud_usp_45 (the kill feed)
 SWEP.WepSelectIcon = surface.GetTextureID("mwc/icons/mw2_usp/weapon")
 SWEP.IW4Icon = {Material("mwc/icons/mw2_usp/weapon"), 127, 16, 285, 150}
-killicon.Add("mg_usp", "mwc/icons/mw2_usp/kill", Color(255, 80, 0, 255))
+killicon.Add("mg_mw2_usp", "mwc/icons/mw2_usp/kill", Color(255, 80, 0, 255))

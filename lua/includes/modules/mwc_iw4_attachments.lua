@@ -11,12 +11,12 @@ local data = include("mwc_iw4/attachment_data.lua")
 
 -- the pack's MW2 guns and their MW2 weapon files (the generated ones: CoDTools/mwc_mw2_batch_20261009 mw2_guns.py)
 local WEAPONS = {mg_acr = "masada", mg_m200 = "cheytac", mg_beretta = "beretta",
-    mg_aa12 = "aa12", mg_ak47 = "ak47", mg_aug_hbar = "aug", mg_barrett = "barrett", mg_deagle = "deserteagle",
+    mg_aa12 = "aa12", mg_ak47 = "ak47", mg_aug_hbar = "aug", mg_barrett = "barrett", mg_mw2_deagle = "deserteagle",
     mg_deagle_gold = "deserteaglegold", mg_f2000 = "fn2000", mg_fal = "fal", mg_famas = "famas", mg_g18 = "glock",
     mg_l86 = "sa80", mg_m1014 = "m1014", mg_m16a4 = "m16", mg_m21ebr = "m21", mg_m240 = "m240", mg_m4a1 = "m4",
     mg_m93r = "beretta393", mg_magnum = "coltanaconda", mg_mg4 = "mg4", mg_model1887 = "model1887", mg_mp5k = "mp5k",
     mg_p90 = "p90", mg_pp2000 = "pp2000", mg_ranger = "ranger", mg_rpd = "rpd", mg_scarh = "scar", mg_spas12 = "spas12",
-    mg_striker = "striker", mg_tar21 = "tavor", mg_tmp = "tmp", mg_ump45 = "ump45", mg_usp = "usp", mg_uzi = "uzi",
+    mg_striker = "striker", mg_tar21 = "tavor", mg_tmp = "tmp", mg_ump45 = "ump45", mg_mw2_usp = "usp", mg_uzi = "uzi",
     mg_vector = "kriss", mg_wa2000 = "wa2000"}
 -- the shared library's weapon classes in MW2's
 local CLASSES = {ar = "weapon_assault", smg = "weapon_smg", lmg = "weapon_lmg", sniper = "weapon_sniper",

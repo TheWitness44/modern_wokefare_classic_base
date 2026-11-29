@@ -267,4 +267,4 @@ if SERVER then return end
 -- MW2's weapon_desert_eagle (Create-a-Class art) and hud_desert_eagle (the kill feed)
 SWEP.WepSelectIcon = surface.GetTextureID("mwc/icons/mw2_deagle/weapon")
 SWEP.IW4Icon = {Material("mwc/icons/mw2_deagle/weapon"), 93, 14, 285, 151}
-killicon.Add("mg_deagle", "mwc/icons/mw2_deagle/kill", Color(255, 80, 0, 255))
+killicon.Add("mg_mw2_deagle", "mwc/icons/mw2_deagle/kill", Color(255, 80, 0, 255))

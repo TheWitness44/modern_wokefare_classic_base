@@ -69,12 +69,12 @@ local MAT_SURFACES = {
 local CLASSES = {
     -- MW2
     mg_aa12 = "small", mg_acr = "medium", mg_ak47 = "medium", mg_aug_hbar = "large", mg_barrett = "large",
-    mg_beretta = "small", mg_deagle = "medium", mg_deagle_gold = "medium", mg_f2000 = "medium", mg_fal = "medium",
+    mg_beretta = "small", mg_mw2_deagle = "medium", mg_deagle_gold = "medium", mg_f2000 = "medium", mg_fal = "medium",
     mg_famas = "medium", mg_g18 = "small", mg_l86 = "large", mg_m1014 = "small", mg_m16a4 = "medium",
     mg_m200 = "large", mg_m21ebr = "large", mg_m240 = "large", mg_m4a1 = "medium", mg_m93r = "small",
     mg_magnum = "medium", mg_mg4 = "large", mg_model1887 = "small", mg_mp5k = "small", mg_p90 = "small",
     mg_pp2000 = "small", mg_ranger = "small", mg_rpd = "large", mg_scarh = "medium", mg_spas12 = "small",
-    mg_striker = "small", mg_tar21 = "medium", mg_tmp = "small", mg_ump45 = "large", mg_usp = "small",
+    mg_striker = "small", mg_tar21 = "medium", mg_tmp = "small", mg_ump45 = "large", mg_mw2_usp = "small",
     mg_uzi = "small", mg_vector = "small", mg_wa2000 = "large",
     -- Ghosts
     mg_honeybadger = "medium", mg_ia2 = "large", mg_l115 = "large", mg_ripper = "small",
