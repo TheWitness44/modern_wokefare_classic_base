@@ -134,11 +134,11 @@ SWEP.UniversalSightMounts = {
 
     att_iw4_wa2000_scope = {
         Bone = "tag_cheytac_scope",
-        Position = Vector(0, -1.36553, -0.02031),
+        Position = Vector(0, 0.10847, -0.02031),
         Angles = Angle(0, 0, 0),
         Bodygroups = {},
-        AimPos = Vector(0.0112, 2.55901, -0.02282),
-        WorldPosition = Vector(0, -2.99705, -0.64281)
+        AimPos = Vector(0.0112, 1.08501, -0.02282),
+        WorldPosition = Vector(0, -1.52305, -0.64281)
     }
 }
 
