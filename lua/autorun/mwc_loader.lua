@@ -62,15 +62,16 @@ end
 if mwbInstalled then
     -- Stock MWB is co-installed: prevent its MW19_PreRegisterSWEP from stripping MWC attachments
     -- out of mwc_base SWEPs (stock MWB checks MW_ATTS on every SWEP with Customization).
+    local wrappedMWBFn
     local function wrapMWBHook()
         local tbl = hook.GetTable().PreRegisterSWEP
         local orig = tbl and tbl.MW19_PreRegisterSWEP
-        if isfunction(orig) and not tbl._MWCWrappedMWB then
-            tbl._MWCWrappedMWB = true
-            hook.Add("PreRegisterSWEP", "MW19_PreRegisterSWEP", function(swep, class)
+        if isfunction(orig) and orig ~= wrappedMWBFn then
+            wrappedMWBFn = function(swep, class)
                 if isMWCSwep(swep) then return end
                 return orig(swep, class)
-            end)
+            end
+            hook.Add("PreRegisterSWEP", "MW19_PreRegisterSWEP", wrappedMWBFn)
         end
     end
     wrapMWBHook()
