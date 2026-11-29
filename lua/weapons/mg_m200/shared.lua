@@ -125,20 +125,20 @@ SWEP.UniversalSightMounts = {
 
     att_iw4_m21ebr_scope = {
         Bone = "tag_cheytac_scope",
-        Position = Vector(0, -2.55033, -0.43721),
+        Position = Vector(0, -4.05033, -0.43721),
         Angles = Angle(0, 0, 0),
         Bodygroups = {},
-        AimPos = Vector(0.0112, -0.32892, 0.53452),
-        WorldPosition = Vector(0, -3.79968, -1.00968)
+        AimPos = Vector(0.0112, 1.17108, 0.53452),
+        WorldPosition = Vector(0, -5.29968, -1.00968)
     },
 
     att_iw4_wa2000_scope = {
         Bone = "tag_cheytac_scope",
-        Position = Vector(0, 0.63447, -0.02031),
+        Position = Vector(0, -1.36553, -0.02031),
         Angles = Angle(0, 0, 0),
         Bodygroups = {},
-        AimPos = Vector(0.0112, 0.55901, -0.02282),
-        WorldPosition = Vector(0, -0.99705, -0.64281)
+        AimPos = Vector(0.0112, 2.55901, -0.02282),
+        WorldPosition = Vector(0, -2.99705, -0.64281)
     }
 }
 

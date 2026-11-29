@@ -208,24 +208,24 @@ SWEP.UniversalSightMounts = {
     },
     att_iw4_m200_scope = {
         Bone = "tag_acog_2",
-        Position = Vector(0, 1.35013, 1.69861),
+        Position = Vector(0, 2.85013, 1.69861),
         Angles = Angle(0, 0, 0),
         Bodygroups = {},
-        AimPos = Vector(0.00333, 2.66985, 0.33016)
+        AimPos = Vector(0.00333, 1.16985, 0.33016)
     },
     att_iw4_barrett_scope = {
         Bone = "tag_acog_2",
-        Position = Vector(0, -2.5777, -1.1582),
+        Position = Vector(0, 0.4223, -0.9582),
         Angles = Angle(0, 0, 0),
         Bodygroups = {},
-        AimPos = Vector(0.03164, 2.97001, 0.56392)
+        AimPos = Vector(0.03164, -0.02999, 0.36392)
     },
     att_iw4_m21ebr_scope = {
         Bone = "tag_acog_2",
-        Position = Vector(0, -1.2002, 1.2614),
+        Position = Vector(0, -1.2002, 1.4114),
         Angles = Angle(0, 0, 0),
         Bodygroups = {},
-        AimPos = Vector(0.00333, 0.72663, 0.70268)
+        AimPos = Vector(0.00333, 0.72663, 0.55268)
     }
 }
 
