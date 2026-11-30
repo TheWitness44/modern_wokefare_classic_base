@@ -75,9 +75,25 @@ local NON_GUN_WEAPONS = {
     gmod_camera = true
 }
 
-local function isGunUsingNPC(npc)
+local EXCLUDED_NPCS = {
+    npc_gman = true,
+    npc_breen = true,
+    npc_eli = true,
+    npc_kleiner = true,
+    npc_mossman = true,
+    npc_magnusson = true,
+    npc_dog = true,
+    npc_vortigaunt = true,
+    npc_stalker = true
+}
+
+local function isWeaponCapableNPC(npc)
     if not IsValid(npc) or not npc:IsNPC() then return false end
-    local wep = npc:GetActiveWeapon()
+    if EXCLUDED_NPCS[npc:GetClass()] then return false end
+    if npc.CapabilitiesGet and bit.band(npc:CapabilitiesGet(), CAP_USE_WEAPONS) ~= 0 then
+        return true
+    end
+    local wep = npc.GetActiveWeapon and npc:GetActiveWeapon() or nil
     if not IsValid(wep) then return false end
     local cls = wep:GetClass()
     if NON_GUN_WEAPONS[cls] then return false end
@@ -108,27 +124,44 @@ local function pickWeaponClass(mode)
     return eligible[math.random(1, #eligible)].class
 end
 
-hook.Add("OnEntityCreated", "MWC_NPCWeaponSpawn", function(ent)
+local function equipMWCWeapon(npc)
+    if not IsValid(npc) then return end
+    local curMode = cvNpcMode:GetInt()
+    if curMode <= 0 or not isWeaponCapableNPC(npc) then return end
+
+    local curWep = npc.GetActiveWeapon and npc:GetActiveWeapon() or nil
+    local isAlreadyMWC = IsValid(curWep) and weapons.IsBasedOn(curWep:GetClass(), "mwc_base")
+
+    if curMode == 1 and isAlreadyMWC then return end
+
+    local targetClass = pickWeaponClass(curMode)
+    if not targetClass then return end
+
+    if IsValid(curWep) and curWep:GetClass() == targetClass then return end
+
+    if IsValid(curWep) then
+        curWep:Remove()
+    end
+
+    local given = npc:Give(targetClass)
+    if IsValid(given) and given.SetupNPCWeapon then
+        given:SetupNPCWeapon()
+    end
+end
+
+local function scheduleNPCEquip(ent)
     if not IsValid(ent) or not ent:IsNPC() then return end
     if cvNpcMode:GetInt() <= 0 then return end
 
-    -- Defer one tick so the map/sandbox finishes giving the NPC its default weapon.
-    timer.Simple(0, function()
-        if not IsValid(ent) then return end
-        local curMode = cvNpcMode:GetInt()
-        if curMode <= 0 or not isGunUsingNPC(ent) then return end
+    -- Run on the next tick for HL2/Sandbox NPCs, plus a short follow-up for custom/VJ NPCs
+    -- that assign their starting weapon after Initialize.
+    timer.Simple(0, function() equipMWCWeapon(ent) end)
+    timer.Simple(0.15, function() equipMWCWeapon(ent) end)
+end
 
-        local targetClass = pickWeaponClass(curMode)
-        if not targetClass then return end
-
-        local curWep = ent:GetActiveWeapon()
-        if IsValid(curWep) and curWep:GetClass() == targetClass then return end
-
-        local given = ent:Give(targetClass)
-        if IsValid(given) and given.SetupNPCWeapon then
-            given:SetupNPCWeapon()
-        end
-    end)
+hook.Add("OnEntityCreated", "MWC_NPCWeaponSpawn", scheduleNPCEquip)
+hook.Add("PlayerSpawnedNPC", "MWC_NPCWeaponSpawnSandbox", function(_, npc)
+    scheduleNPCEquip(npc)
 end)
 
 local function removeDroppedMWCWeapon(wep, npc)
