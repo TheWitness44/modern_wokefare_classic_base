@@ -3,7 +3,7 @@
     "$basetexture" "models/mwc/beretta/weapon_beretta_c"
     "$bumpmap" "models/mwc/beretta/weapon_beretta_n"
     "$phong" "1"
-    "$phongboost" "0.45"
+    "$phongboost" "3"
     "$phongexponent" "24"
     "$phongfresnelranges" "[0.2 0.5 1]"
     "$envmap" "env_cubemap"

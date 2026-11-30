@@ -3,10 +3,11 @@
     "$basetexture" "models/mwc/tar21/weapon_tavor_col"
     "$bumpmap" "models/mwc/tar21/weapon_tavor_nml"
     "$phong" "1"
-    "$phongboost" "0.45"
+    "$phongboost" "2"
     "$phongexponent" "24"
     "$phongfresnelranges" "[0.2 0.5 1]"
     "$envmap" "env_cubemap"
-    "$envmaptint" "[0.01 0.01 0.01]"
+    "$normalmapalphaenvmapmask" "1"
+    "$envmaptint" "[0.03 0.03 0.03]"
     "$nocull" "1"
 }
