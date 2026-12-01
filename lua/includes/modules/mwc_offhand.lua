@@ -40,7 +40,7 @@
 -- Drop(ply, pos, vel, fuseLeft, owner), PickUp(ply, ent), Detonate(ply). Every state change runs the MWC_OffhandState
 -- hook (ply, weapon, def, state) in the gun's predicted Think.
 AddCSLuaFile()
-require("mwc_hero_hands")
+require("mwc_hand_rigs")
 module("mwc_offhand", package.seeall)
 
 STATE_NONE, STATE_INIT, STATE_PREPARE, STATE_HOLD, STATE_FIRE, STATE_DETONATE, STATE_END = 0, 16, 17, 18, 19, 20, 21
@@ -614,8 +614,8 @@ if CLIENT then
                 end
             end
             local hands = rig.Hands
-            -- the player's hands, or the hero's arms they chose as their rig (mwc_hero_hands)
-            mwc_hero_hands.Dress(hands, source)
+            -- the player's hands, or the selectable c_arms rig they chose (mwc_hand_rigs)
+            mwc_hand_rigs.Dress(hands, source)
             hands:SetRenderOrigin(LocalToWorld(-hands:OBBCenter(), angle_zero, model:GetRenderOrigin(),
                 model:GetRenderAngles()))
             hands:DrawModel(flags)

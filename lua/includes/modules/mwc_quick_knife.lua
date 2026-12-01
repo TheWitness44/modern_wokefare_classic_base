@@ -62,7 +62,7 @@ AddCSLuaFile()
 require("mwc_hitreg")
 require("mwc_perks")
 -- the heroes' hands as Rig choices (also sends the module to clients)
-require("mwc_hero_hands")
+require("mwc_hand_rigs")
 require("mwc_iw7_melee")
 module("mwc_quick_knife", package.seeall)
 
@@ -1362,8 +1362,8 @@ local function drawHands(knife, vm, flags)
             end
         end
         local hands = knife.Hands
-        -- the player's hands, or the hero's arms they chose as their rig
-        mwc_hero_hands.Dress(hands, source)
+        -- the player's hands, or the selectable c_arms rig they chose
+        mwc_hand_rigs.Dress(hands, source)
         hands:SetRenderOrigin(LocalToWorld(-hands:OBBCenter(), angle_zero, model:GetRenderOrigin(), model:GetRenderAngles()))
         hands:DrawModel(flags)
         return

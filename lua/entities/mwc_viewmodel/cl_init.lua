@@ -4,8 +4,8 @@ include("client/cl_render.lua")
 include("client/cl_events.lua")
 include("shared.lua")
 require("mwc_utils")
---fork: the heroes' hands as Rig choices (mwc_hero_hands), drawn the C_Hands' way
-require("mwc_hero_hands")
+--fork: selectable ValveBiped c_arms rigs (mwc_hand_rigs), drawn the C_Hands' way
+require("mwc_hand_rigs")
 
 ENT.m_Particles = {}
 ENT.m_Shells = {}
@@ -154,7 +154,7 @@ function ENT:CreateCHands()
 
         local rig = getCV("mgbase_rig"):GetString()
 
-        if (rig ~= "chands" and mwc_hero_hands.Get(rig) == nil and not gmod.GetGamemode().ForcePlayerHands) then
+        if (rig ~= "chands" and mwc_hand_rigs.Get(rig) == nil and not gmod.GetGamemode().ForcePlayerHands) then
             return false
         end
         
@@ -181,8 +181,8 @@ function ENT:CreateCHands()
             end
         end
         
-        --fork: the chosen hero's arms, or the player's own hands (mwc_hero_hands)
-        mwc_hero_hands.Dress(self, p:GetHands())
+        --fork: the chosen selectable c_arms rig, or the player's own hands (mwc_hand_rigs)
+        mwc_hand_rigs.Dress(self, p:GetHands())
 
         self:DrawModel(flags)
     end

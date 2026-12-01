@@ -1,6 +1,7 @@
 AddCSLuaFile()
 require("mwc_input")
 require("mwc_server_settings")
+require("mwc_hand_rigs")
 
 if (SERVER) then
 	return
@@ -13,17 +14,17 @@ end)
 local function getRig()
 	local currentRig = GetConVar("mgbase_rig"):GetString()
 
-	--fork: or a hero's hands (mwc_hero_hands), drawn the C_Hands' way
-	if (MWC_RIGS[currentRig] ~= nil or mwc_hero_hands.Get(currentRig) ~= nil) then
+	--fork: or a selectable ValveBiped c_arms rig (mwc_hand_rigs)
+	if (MWC_RIGS[currentRig] ~= nil or mwc_hand_rigs.Get(currentRig) ~= nil) then
 		return currentRig
 	end
 
 	return "chands"
 end
 
---fork: C_Hands and the heroes' hands have no rig skins or gloves
+--fork: C_Hands and standalone c_arms rigs don't use separate MWB gloves
 local function usesHands()
-	return getRig() == "chands" or mwc_hero_hands.Get(getRig()) ~= nil
+	return getRig() == "chands" or mwc_hand_rigs.Get(getRig()) ~= nil
 end
 
 local function getGloves()
@@ -109,14 +110,21 @@ local function addRigSkinControls(panel)
 		panel.rigSkinLabel:Remove()
 	end
 
-	if (usesHands()) then
+	local rigId = getRig()
+	if (rigId == "chands") then
+		return
+	end
+
+	local handRig = mwc_hand_rigs.Get(rigId)
+	local skins = handRig and handRig.Skins or (MWC_RIGS[rigId] and MWC_RIGS[rigId].Skins)
+	if (not istable(skins) or table.IsEmpty(skins)) then
 		return
 	end
 
 	panel.rigSkinBox, panel.rigSkinLabel = panel:ComboBox("Rig Skin", "mgbase_rig_skin")
 
 	--populate the combobox
-	for i, skin in pairs(MWC_RIGS[getRig()].Skins) do
+	for i, skin in pairs(skins) do
 		panel.rigSkinBox:AddChoice(skin, i - 1, GetConVar("mgbase_rig_skin"):GetInt() == i - 1)
 	end
 end
@@ -128,13 +136,13 @@ local function addRigControls(panel)
 	end
 
 	if (IsValid(panel.rigModelLabel)) then
-		panel.rigMrigModelLabelodelBox:Remove()
+		panel.rigModelLabel:Remove()
 	end
 
 	panel.rigModelBox, panel.rigModelLabel = panel:ComboBox("Rig", "mgbase_rig")
 	panel.rigModelBox:AddChoice("C_Hands", "chands", getRig() == "chands")
-	--fork: Zombies in Spaceland's heroes' arms, on the C_Hands' bones (mwc_hero_hands)
-	for _, hands in ipairs(mwc_hero_hands.List()) do
+	--fork: selectable ValveBiped c_arms rigs (mwc_hand_rigs)
+	for _, hands in ipairs(mwc_hand_rigs.List()) do
 		panel.rigModelBox:AddChoice(hands.Name, hands.Id, getRig() == hands.Id)
 	end
 	
