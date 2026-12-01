@@ -1,6 +1,6 @@
 "UnlitGeneric"
 {
-    "$basetexture" "mwc/icons/mw2_deagle_gold/weapon"
+    "$basetexture" "mwc/icons/mw2_deagle/weapon"
     "$translucent" "1"
     "$vertexcolor" "1"
     "$vertexalpha" "1"

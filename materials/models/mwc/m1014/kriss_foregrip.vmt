@@ -1,7 +1,7 @@
 "VertexLitGeneric"
 {
     "$basetexture" "models/mwc/m1014/weapon_kriss_col"
-    "$bumpmap" "models/mwc/m1014/$identitynormalmap"
+    "$bumpmap" "models/mwc/iw4_shared/$identitynormalmap"
     "$phong" "1"
     "$phongboost" "0.45"
     "$phongexponent" "24"

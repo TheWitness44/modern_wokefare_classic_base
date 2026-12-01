@@ -1,6 +1,6 @@
 "UnlitGeneric"
 {
-    "$basetexture" "models/mwc/m93r/weapon_trinium_site_c"
+    "$basetexture" "models/mwc/iw4_shared/weapon_trinium_site_c"
     "$additive" "1"
     "$nocull" "1"
 }

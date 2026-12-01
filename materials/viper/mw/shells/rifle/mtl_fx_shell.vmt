@@ -2,8 +2,8 @@
 {
 
 //Textures
-	"$basetexture" "viper/MW/shells/rifle/shell_c"
-	"$bumpmap" "viper/MW/shells/rifle/shell_n"
+	"$basetexture" "viper/mw/shells/pistol/shell_c"
+	"$bumpmap" "viper/mw/shells/pistol/shell_n"
 	"$phongexponenttexture"   "viper/MW/shells/rifle/shell_mrao"
 	"$color2"		"[ .5 .5 .5 ]"
 

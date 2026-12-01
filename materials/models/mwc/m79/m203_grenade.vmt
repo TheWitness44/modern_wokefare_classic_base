@@ -1,7 +1,7 @@
 "VertexLitGeneric"
 {
-    "$basetexture" "models/mwc/m79/weapon_m203_grenade_col"
-    "$bumpmap" "models/mwc/m79/$identitynormalmap"
+    "$basetexture" "models/mwc/m320_projectile/weapon_m203_grenade_col"
+    "$bumpmap" "models/mwc/iw4_shared/$identitynormalmap"
     "$phong" "1"
     "$phongboost" "0.45"
     "$phongexponent" "24"

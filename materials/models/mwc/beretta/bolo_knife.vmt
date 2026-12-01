@@ -1,7 +1,7 @@
 "VertexLitGeneric"
 {
-    "$basetexture" "models/mwc/beretta/weapon_bolo_knife_col"
-    "$bumpmap" "models/mwc/beretta/weapon_bolo_knife_nrml"
+    "$basetexture" "models/mwc/quick_knife_iw4/weapon_bolo_knife_col"
+    "$bumpmap" "models/mwc/quick_knife_iw4/weapon_bolo_knife_nrml"
     "$phong" "1"
     "$phongboost" "0.45"
     "$phongexponent" "24"

@@ -1,7 +1,7 @@
 "VertexLitGeneric"
 {
-    "$basetexture" "models/mwc/m240/weapon_scar_h_foregrip_col_detail_black_paint"
-    "$bumpmap" "models/mwc/m240/weapon_scar_h_foregrip_nrml"
+    "$basetexture" "models/mwc/iw4_grip/weapon_scar_h_foregrip_col"
+    "$bumpmap" "models/mwc/iw4_grip/weapon_scar_h_foregrip_nrml"
     "$phong" "1"
     "$phongboost" "0.45"
     "$phongexponent" "24"

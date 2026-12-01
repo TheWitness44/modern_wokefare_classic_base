@@ -2,7 +2,7 @@
 // render target into this material's $basetexture at runtime; the eyepiece glass is only the placeholder.
 "UnlitGeneric"
 {
-    "$basetexture" "models/mwc/m200_scope/weapon_acog_lens2_col"
+    "$basetexture" "models/mwc/iw4_acog/weapon_acog_lens2_col"
     "$model" "1"
     "$translucent" "1"
     "$nocull" "1"

@@ -1,7 +1,7 @@
 "VertexLitGeneric"
 {
-    "$basetexture" "models/mwc/l86/weapon_mg_handle_col"
-    "$bumpmap" "models/mwc/l86/$identitynormalmap"
+    "$basetexture" "models/mwc/iw4_shared/weapon_mg_handle_col"
+    "$bumpmap" "models/mwc/iw4_shared/$identitynormalmap"
     "$phong" "1"
     "$phongboost" "0.45"
     "$phongexponent" "24"

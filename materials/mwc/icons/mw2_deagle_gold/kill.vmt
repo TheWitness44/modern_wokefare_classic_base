@@ -1,6 +1,6 @@
 "UnlitGeneric"
 {
-    "$basetexture" "mwc/icons/mw2_deagle_gold/kill"
+    "$basetexture" "mwc/icons/mw2_deagle/kill"
     "$translucent" "1"
     "$vertexcolor" "1"
     "$vertexalpha" "1"

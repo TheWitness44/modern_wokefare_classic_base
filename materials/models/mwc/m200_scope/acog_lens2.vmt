@@ -1,6 +1,6 @@
 "VertexLitGeneric"
 {
-    "$basetexture" "models/mwc/m200_scope/weapon_acog_lens2_col"
+    "$basetexture" "models/mwc/iw4_acog/weapon_acog_lens2_col"
     "$model" "1"
     "$nocull" "1"
     "$translucent" "1"

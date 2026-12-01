@@ -1,6 +1,6 @@
 "UnlitGeneric"
 {
-    "$basetexture" "models/mwc/deagle/weapon_trinium_site_white"
+    "$basetexture" "models/mwc/iw4_shared/weapon_trinium_site_white"
     "$translucent" "1"
     "$nocull" "1"
 }
