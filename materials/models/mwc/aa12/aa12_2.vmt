@@ -2,11 +2,14 @@
 {
     "$basetexture" "models/mwc/aa12/weapon_aa12_2_col_detail_black_paint_b"
     "$bumpmap" "models/mwc/aa12/weapon_aa12_2_nrml"
+    "$phongexponenttexture" "models/mwc/aa12/weapon_aa12_2_exp"
     "$phong" "1"
-    "$phongboost" "0.45"
-    "$phongexponent" "24"
-    "$phongfresnelranges" "[0.2 0.5 1]"
+    "$phongboost" "3"
+    //"$phongexponent" "24"
+    "$phongfresnelranges" "[0.2 0.5 4]"
     "$envmap" "env_cubemap"
-    "$envmaptint" "[0.01 0.01 0.01]"
+    "$normalmapalphaenvmapmask" "1"
+    "$envmaptint" "[0.1 0.1 0.1]"
+    "$envmapfresnel"    "1"
     "$nocull" "1"
 }
