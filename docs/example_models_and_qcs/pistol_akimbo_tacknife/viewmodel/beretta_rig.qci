@@ -1,0 +1,220 @@
+$definebone "tag_view" "" 0.000000 0.000000 0.000000 0.000000 -90.000000 0.000000 0 0 0 0 0 0
+$definebone "tag_ads" "tag_view" 0.000000 0.000000 0.000000 -0.000000 0.000000 0.000000 0 0 0 0 0 0
+$definebone "tag_torso" "tag_ads" -4.411822 0.000000 -1.311550 -0.000000 0.000000 0.000000 0 0 0 0 0 0
+$definebone "j_shoulder_le" "tag_torso" 1.072328 7.560269 -1.723984 61.832345 1.640951 151.404498 0 0 0 0 0 0
+$definebone "j_elbow_le" "j_shoulder_le" 11.519389 0.029712 -0.000016 49.544921 43.978808 -38.387828 0 0 0 0 0 0
+$definebone "j_wrist_le" "j_elbow_le" 11.021466 0.004399 -0.000001 -1.100996 4.134635 -1.295916 0 0 0 0 0 0
+$definebone "j_index_le_0" "j_wrist_le" 3.711096 0.720237 -0.354037 -37.207650 5.459715 90.828192 0 0 0 0 0 0
+$definebone "j_index_le_1" "j_index_le_0" 1.677007 -0.000664 0.000000 -1.572941 26.191906 2.570862 0 0 0 0 0 0
+$definebone "j_index_le_2" "j_index_le_1" 1.157941 -0.000352 -0.057864 4.158700 16.659092 0.031169 0 0 0 0 0 0
+$definebone "j_mid_le_0" "j_wrist_le" 3.610043 -0.313120 -0.183107 -36.760571 -2.883353 90.597805 0 0 0 0 0 0
+$definebone "j_mid_le_1" "j_mid_le_0" 1.860764 -0.000261 0.000004 -0.611518 50.308903 -2.438336 0 0 0 0 0 0
+$definebone "j_mid_le_2" "j_mid_le_1" 1.391265 -0.000078 0.000003 0.386918 33.646030 -3.248155 0 0 0 0 0 0
+$definebone "j_pinkypalm_le" "j_wrist_le" 0.806523 -1.019469 0.192590 -2.397255 -34.814233 93.462594 0 0 0 0 0 0
+$definebone "j_pinky_le_0" "j_pinkypalm_le" 2.139969 0.119225 -0.138797 12.714048 21.928470 1.899642 0 0 0 0 0 0
+$definebone "j_pinky_le_1" "j_pinky_le_0" 1.348531 -0.000087 -0.000001 0.415280 56.403512 3.216585 0 0 0 0 0 0
+$definebone "j_pinky_le_2" "j_pinky_le_1" 0.844500 0.000393 -0.000003 2.086197 40.115697 -3.323442 0 0 0 0 0 0
+$definebone "j_ringpalm_le" "j_wrist_le" 1.015695 -0.386371 0.059532 -0.374256 -17.858292 92.813147 0 0 0 0 0 0
+$definebone "j_ring_le_0" "j_ringpalm_le" 2.472066 -0.022173 0.141501 0.030711 28.827684 -3.194240 0 0 0 0 0 0
+$definebone "j_ring_le_1" "j_ring_le_0" 1.621617 0.000379 -0.000005 0.392877 58.431496 1.518854 0 0 0 0 0 0
+$definebone "j_ring_le_2" "j_ring_le_1" 1.320045 -0.000321 -0.000001 -0.321773 36.207667 -0.193373 0 0 0 0 0 0
+$definebone "j_thumb_le_0" "j_wrist_le" 0.428006 0.919445 0.391035 -27.689790 40.691004 -24.391787 0 0 0 0 0 0
+$definebone "j_thumb_le_1" "j_thumb_le_0" 2.055468 0.093564 0.053034 13.818080 -37.076156 7.114532 0 0 0 0 0 0
+$definebone "j_thumb_le_2" "j_thumb_le_1" 1.537632 -0.057837 0.106656 -8.251566 -27.809595 0.269061 0 0 0 0 0 0
+$definebone "j_webbing_le" "j_wrist_le" 2.935510 1.513888 0.510425 -16.181990 -11.587670 -84.467615 0 0 0 0 0 0
+$definebone "j_wristtwist_le" "j_elbow_le" 8.101415 0.003233 0.000000 0.000000 0.043659 0.000802 0 0 0 0 0 0
+$definebone "j_shoulder_ri" "tag_torso" 1.072326 -7.560263 -1.723984 -61.829480 178.355746 -28.592599 0 0 0 0 0 0
+$definebone "j_elbow_ri" "j_shoulder_ri" -11.519348 -0.027263 0.000029 49.548989 43.976115 -38.388287 0 0 0 0 0 0
+$definebone "j_wrist_ri" "j_elbow_ri" -11.021450 -0.002950 -0.000000 -1.100423 4.178180 -1.299354 0 0 0 0 0 0
+$definebone "j_index_ri_0" "j_wrist_ri" -3.711729 -0.716981 0.353911 -37.198655 5.400528 90.839536 0 0 0 0 0 0
+$definebone "j_index_ri_1" "j_index_ri_0" -1.677012 0.000368 -0.000017 -1.573285 26.194026 2.571034 0 0 0 0 0 0
+$definebone "j_index_ri_2" "j_index_ri_1" -1.157936 0.000186 0.057847 4.158184 16.669806 0.033518 0 0 0 0 0 0
+$definebone "j_mid_ri_0" "j_wrist_ri" -3.609740 0.316344 0.183166 -36.728371 -2.942138 90.601014 0 0 0 0 0 0
+$definebone "j_mid_ri_1" "j_mid_ri_0" -1.860752 -0.000764 0.000021 -0.618737 50.344140 -2.428482 0 0 0 0 0 0
+$definebone "j_mid_ri_2" "j_mid_ri_1" -1.391258 0.000203 -0.000029 0.389153 33.644368 -3.416948 0 0 0 0 0 0
+$definebone "j_pinkypalm_ri" "j_wrist_ri" -0.805601 1.020261 -0.192369 -2.401724 -34.866544 93.463339 0 0 0 0 0 0
+$definebone "j_pinky_ri_0" "j_pinkypalm_ri" -2.139991 -0.118864 0.138785 12.711814 21.896212 1.894370 0 0 0 0 0 0
+$definebone "j_pinky_ri_1" "j_pinky_ri_0" -1.348526 -0.000434 0.000027 0.408347 56.437260 3.221799 0 0 0 0 0 0
+$definebone "j_pinky_ri_2" "j_pinky_ri_1" -0.844504 -0.000253 -0.000004 2.084592 40.065735 -3.290267 0 0 0 0 0 0
+$definebone "j_ringpalm_ri" "j_wrist_ri" -1.015338 0.387301 -0.059432 -0.371735 -17.909687 92.813433 0 0 0 0 0 0
+$definebone "j_ring_ri_0" "j_ringpalm_ri" -2.472072 0.022217 -0.141494 0.027273 28.848769 -3.193839 0 0 0 0 0 0
+$definebone "j_ring_ri_1" "j_ring_ri_0" -1.621631 0.000249 0.000006 0.386976 58.376779 1.526875 0 0 0 0 0 0
+$definebone "j_ring_ri_2" "j_ring_ri_1" -1.320027 -0.000435 -0.000008 -0.319367 36.243649 -0.188274 0 0 0 0 0 0
+$definebone "j_thumb_ri_0" "j_wrist_ri" -0.428823 -0.918955 -0.391185 -27.736772 40.535102 -24.342742 0 0 0 0 0 0
+$definebone "j_thumb_ri_1" "j_thumb_ri_0" -2.055316 -0.097058 -0.053049 13.824154 -36.994395 7.143523 0 0 0 0 0 0
+$definebone "j_thumb_ri_2" "j_thumb_ri_1" -1.537640 0.057342 -0.106700 -8.264401 -27.780604 0.240069 0 0 0 0 0 0
+$definebone "j_webbing_ri" "j_wrist_ri" -2.937199 -1.510976 -0.541432 -16.200267 -11.644049 -84.458563 0 0 0 0 0 0
+$definebone "j_wristtwist_ri" "j_elbow_ri" -8.101383 -0.002161 -0.000002 0.000000 -0.000000 -0.002235 0 0 0 0 0 0
+$definebone "tag_weapon" "tag_torso" 14.439712 0.000000 -6.431969 -0.000000 0.000000 0.000000 0 0 0 0 0 0
+$definebone "j_gun" "tag_weapon" 0.000000 0.000000 0.000000 -0.000000 0.000000 0.000000 0 0 0 0 0 0
+$definebone "tag_flash" "j_gun" 5.683498 0.080594 1.231436 -0.000000 0.000000 0.000000 0 0 0 0 0 0
+$definebone "tag_brass" "j_gun" -0.711736 0.000000 1.484980 -44.962519 -89.999294 -90.000497 0 0 0 0 0 0
+$definebone "tag_clip" "j_gun" -1.404136 0.075052 -1.296369 -0.000000 0.000000 0.000000 0 0 0 0 0 0
+$definebone "j_bolt" "j_gun" -1.171634 0.070974 1.596496 -0.000000 0.000000 0.000000 0 0 0 0 0 0
+$definebone "j_press_rear" "j_gun" -2.432860 0.054310 0.462456 -0.000000 0.000000 0.000000 0 0 0 0 0 0
+$definebone "tag_knife" "j_gun" 0.000000 0.000000 0.000000 -0.000000 0.000000 0.000000 0 0 0 0 0 0
+$definebone "tag_silencer" "j_gun" 5.683498 0.080594 1.231436 -0.000000 0.000000 0.000000 0 0 0 0 0 0
+$definebone "tag_flash_silenced" "tag_silencer" 5.003678 0.000000 0.000000 -0.000000 0.000000 0.000000 0 0 0 0 0 0
+$definebone "tag_cambone" "tag_view" 0.000000 0.000000 0.000000 -0.000000 0.000000 0.000000 0 0 0 0 0 0
+$definebone "tag_camera" "tag_cambone" 0.000000 0.000000 0.000000 -0.000000 0.000000 0.000000 0 0 0 0 0 0
+$definebone "lgun_tag_weapon" "tag_torso" 14.439712 0.000000 -6.431969 -0.000000 0.000000 0.000000 0 0 0 0 0 0
+$definebone "lgun_j_gun" "lgun_tag_weapon" 0.000000 0.000000 0.000000 -0.000000 0.000000 0.000000 0 0 0 0 0 0
+$definebone "lgun_tag_flash" "lgun_j_gun" 5.683498 0.080594 1.231436 -0.000000 0.000000 0.000000 0 0 0 0 0 0
+$definebone "lgun_tag_brass" "lgun_j_gun" -0.711736 0.000000 1.484980 -44.962519 -89.999294 -90.000497 0 0 0 0 0 0
+$definebone "lgun_tag_clip" "lgun_j_gun" -1.404136 0.075052 -1.296369 -0.000000 0.000000 0.000000 0 0 0 0 0 0
+$definebone "lgun_j_bolt" "lgun_j_gun" -1.171634 0.070974 1.596496 -0.000000 0.000000 0.000000 0 0 0 0 0 0
+$definebone "lgun_j_press_rear" "lgun_j_gun" -2.432860 0.054310 0.462456 -0.000000 0.000000 0.000000 0 0 0 0 0 0
+$definebone "lgun_tag_knife" "lgun_j_gun" 0.000000 0.000000 0.000000 -0.000000 0.000000 0.000000 0 0 0 0 0 0
+$definebone "lgun_tag_silencer" "lgun_j_gun" 5.683498 0.080594 1.231436 -0.000000 0.000000 0.000000 0 0 0 0 0 0
+$definebone "lgun_tag_flash_silenced" "lgun_tag_silencer" 5.003678 0.000000 0.000000 -0.000000 0.000000 0.000000 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_Head1" "tag_camera" 0.000000 0.000000 0.000000 -40.444390 -179.999868 89.999850 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_Spine4" "tag_torso" 0.492772 -0.000018 -2.983363 -40.444390 -179.999868 89.999850 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_R_Clavicle" "ValveBiped.Bip01_Spine4" 2.033356 1.000772 -1.937610 73.712044 168.618793 -95.596517 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_L_Clavicle" "ValveBiped.Bip01_Spine4" 2.033348 1.000767 1.937660 -73.711886 168.619298 91.480563 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_R_UpperArm" "j_shoulder_ri" 0.173171 0.000410 -0.000000 -0.000142 -179.864396 -120.564371 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_R_Forearm" "j_elbow_ri" -0.021655 -0.512820 1.755716 7.273853 178.721709 168.285570 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_R_Hand" "j_wrist_ri" 0.276870 0.284016 0.592613 4.555931 176.159715 104.141504 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_R_Finger4" "j_pinky_ri_0" -0.000000 0.000000 -0.000000 3.609547 -172.029215 -148.147005 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_R_Finger41" "j_pinky_ri_1" -0.000000 0.000000 0.000000 -10.591217 -174.799204 -98.364234 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_R_Finger42" "j_pinky_ri_2" 0.000000 -0.000000 -0.000000 1.316165 -164.368795 -168.502769 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_R_Finger3" "j_ring_ri_0" 0.000000 0.000000 0.000000 -4.720501 -176.390196 -152.162614 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_R_Finger31" "j_ring_ri_1" 0.000000 -0.000000 0.000000 0.326245 -169.429268 -157.223973 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_R_Finger32" "j_ring_ri_2" 0.000000 0.000000 -0.000000 3.782746 -178.912637 -171.829764 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_R_Finger1" "j_index_ri_0" 0.000000 0.000000 0.000000 0.143188 -169.356683 -164.303181 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_R_Finger11" "j_index_ri_1" 0.000000 -0.000000 -0.000000 5.729400 174.386481 175.723944 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_R_Finger12" "j_index_ri_2" 0.000000 -0.000000 0.000000 10.797591 171.916459 167.200193 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_R_Finger2" "j_mid_ri_0" 0.000000 0.000000 -0.000000 1.462317 -174.599143 -164.375748 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_R_Finger21" "j_mid_ri_1" 0.000000 0.000000 0.000000 7.991238 -174.848008 -159.200906 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_R_Finger22" "j_mid_ri_2" -0.000000 -0.000000 0.000000 13.576499 -179.674151 176.797614 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_R_Finger0" "j_thumb_ri_0" 0.000000 0.000000 -0.000000 -0.712555 -174.994121 179.471412 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_R_Finger01" "j_thumb_ri_1" -0.000000 -0.000000 -0.000000 0.471366 -173.101762 170.878384 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_R_Finger02" "j_thumb_ri_2" 0.000000 -0.000000 0.000000 12.909256 -174.414920 -176.912169 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_L_UpperArm" "j_shoulder_le" -0.173126 -0.000447 0.000000 0.000074 0.147792 120.563632 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_L_Forearm" "j_elbow_le" 0.054530 0.247873 -1.616073 -6.674982 0.634996 -167.375924 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_L_Hand" "j_wrist_le" -0.439966 -0.186795 -0.659124 -5.643038 -4.726968 -102.487549 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_L_Finger4" "j_pinky_le_0" -0.000000 0.000000 0.000000 -3.186560 7.398748 147.443171 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_L_Finger41" "j_pinky_le_1" 0.000000 0.000000 0.000000 14.315412 14.914558 121.272859 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_L_Finger42" "j_pinky_le_2" -0.000000 -0.000000 0.000000 -2.751288 15.868642 173.928676 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_L_Finger3" "j_ring_le_0" -0.000000 0.000000 0.000000 5.018674 3.308345 152.473050 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_L_Finger31" "j_ring_le_1" 0.000000 0.000000 0.000000 2.377679 6.623069 159.753894 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_L_Finger32" "j_ring_le_2" 0.000000 0.000000 0.000000 -3.348969 2.143092 170.868373 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_L_Finger1" "j_index_le_0" 0.000000 0.000000 0.000000 -0.438809 7.644377 170.370937 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_L_Finger11" "j_index_le_1" 0.000000 0.000000 0.000000 -8.571085 -6.074507 175.154518 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_L_Finger12" "j_index_le_2" 0.000000 -0.000000 0.000000 -9.714542 -6.483470 -175.055984 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_L_Finger2" "j_mid_le_0" -0.000000 -0.000000 0.000000 -1.651029 5.827543 169.708485 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_L_Finger21" "j_mid_le_1" -0.000000 -0.000000 0.000000 -9.724108 2.179446 166.150484 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_L_Finger22" "j_mid_le_2" 0.000000 0.000000 0.000000 -12.833668 0.251138 -173.325617 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_L_Finger0" "j_thumb_le_0" 0.000000 -0.000000 0.000000 0.396746 5.050856 -174.549344 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_L_Finger01" "j_thumb_le_1" 0.000000 0.000000 0.000000 3.522652 4.626043 178.479312 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_L_Finger02" "j_thumb_le_2" 0.000000 0.000000 0.000000 -11.368811 6.166314 174.403750 0 0 0 0 0 0
+$definebone "ValveBiped.Bip01_Neck1" "tag_ads" 0.000000 0.000000 0.000000 -40.444390 -179.999868 89.999850 0 0 0 0 0 0
+$bonemerge "tag_view"
+$bonemerge "tag_ads"
+$bonemerge "tag_torso"
+$bonemerge "j_shoulder_le"
+$bonemerge "j_elbow_le"
+$bonemerge "j_wrist_le"
+$bonemerge "j_index_le_0"
+$bonemerge "j_index_le_1"
+$bonemerge "j_index_le_2"
+$bonemerge "j_mid_le_0"
+$bonemerge "j_mid_le_1"
+$bonemerge "j_mid_le_2"
+$bonemerge "j_pinkypalm_le"
+$bonemerge "j_pinky_le_0"
+$bonemerge "j_pinky_le_1"
+$bonemerge "j_pinky_le_2"
+$bonemerge "j_ringpalm_le"
+$bonemerge "j_ring_le_0"
+$bonemerge "j_ring_le_1"
+$bonemerge "j_ring_le_2"
+$bonemerge "j_thumb_le_0"
+$bonemerge "j_thumb_le_1"
+$bonemerge "j_thumb_le_2"
+$bonemerge "j_webbing_le"
+$bonemerge "j_wristtwist_le"
+$bonemerge "j_shoulder_ri"
+$bonemerge "j_elbow_ri"
+$bonemerge "j_wrist_ri"
+$bonemerge "j_index_ri_0"
+$bonemerge "j_index_ri_1"
+$bonemerge "j_index_ri_2"
+$bonemerge "j_mid_ri_0"
+$bonemerge "j_mid_ri_1"
+$bonemerge "j_mid_ri_2"
+$bonemerge "j_pinkypalm_ri"
+$bonemerge "j_pinky_ri_0"
+$bonemerge "j_pinky_ri_1"
+$bonemerge "j_pinky_ri_2"
+$bonemerge "j_ringpalm_ri"
+$bonemerge "j_ring_ri_0"
+$bonemerge "j_ring_ri_1"
+$bonemerge "j_ring_ri_2"
+$bonemerge "j_thumb_ri_0"
+$bonemerge "j_thumb_ri_1"
+$bonemerge "j_thumb_ri_2"
+$bonemerge "j_webbing_ri"
+$bonemerge "j_wristtwist_ri"
+$bonemerge "tag_weapon"
+$bonemerge "j_gun"
+$bonemerge "tag_flash"
+$bonemerge "tag_brass"
+$bonemerge "tag_clip"
+$bonemerge "j_bolt"
+$bonemerge "j_press_rear"
+$bonemerge "tag_knife"
+$bonemerge "tag_silencer"
+$bonemerge "tag_flash_silenced"
+$bonemerge "tag_cambone"
+$bonemerge "tag_camera"
+$bonemerge "lgun_tag_weapon"
+$bonemerge "lgun_j_gun"
+$bonemerge "lgun_tag_flash"
+$bonemerge "lgun_tag_brass"
+$bonemerge "lgun_tag_clip"
+$bonemerge "lgun_j_bolt"
+$bonemerge "lgun_j_press_rear"
+$bonemerge "lgun_tag_knife"
+$bonemerge "lgun_tag_silencer"
+$bonemerge "lgun_tag_flash_silenced"
+$bonemerge "ValveBiped.Bip01_Head1"
+$bonemerge "ValveBiped.Bip01_Spine4"
+$bonemerge "ValveBiped.Bip01_R_Clavicle"
+$bonemerge "ValveBiped.Bip01_L_Clavicle"
+$bonemerge "ValveBiped.Bip01_R_UpperArm"
+$bonemerge "ValveBiped.Bip01_R_Forearm"
+$bonemerge "ValveBiped.Bip01_R_Hand"
+$bonemerge "ValveBiped.Bip01_R_Finger4"
+$bonemerge "ValveBiped.Bip01_R_Finger41"
+$bonemerge "ValveBiped.Bip01_R_Finger42"
+$bonemerge "ValveBiped.Bip01_R_Finger3"
+$bonemerge "ValveBiped.Bip01_R_Finger31"
+$bonemerge "ValveBiped.Bip01_R_Finger32"
+$bonemerge "ValveBiped.Bip01_R_Finger1"
+$bonemerge "ValveBiped.Bip01_R_Finger11"
+$bonemerge "ValveBiped.Bip01_R_Finger12"
+$bonemerge "ValveBiped.Bip01_R_Finger2"
+$bonemerge "ValveBiped.Bip01_R_Finger21"
+$bonemerge "ValveBiped.Bip01_R_Finger22"
+$bonemerge "ValveBiped.Bip01_R_Finger0"
+$bonemerge "ValveBiped.Bip01_R_Finger01"
+$bonemerge "ValveBiped.Bip01_R_Finger02"
+$bonemerge "ValveBiped.Bip01_L_UpperArm"
+$bonemerge "ValveBiped.Bip01_L_Forearm"
+$bonemerge "ValveBiped.Bip01_L_Hand"
+$bonemerge "ValveBiped.Bip01_L_Finger4"
+$bonemerge "ValveBiped.Bip01_L_Finger41"
+$bonemerge "ValveBiped.Bip01_L_Finger42"
+$bonemerge "ValveBiped.Bip01_L_Finger3"
+$bonemerge "ValveBiped.Bip01_L_Finger31"
+$bonemerge "ValveBiped.Bip01_L_Finger32"
+$bonemerge "ValveBiped.Bip01_L_Finger1"
+$bonemerge "ValveBiped.Bip01_L_Finger11"
+$bonemerge "ValveBiped.Bip01_L_Finger12"
+$bonemerge "ValveBiped.Bip01_L_Finger2"
+$bonemerge "ValveBiped.Bip01_L_Finger21"
+$bonemerge "ValveBiped.Bip01_L_Finger22"
+$bonemerge "ValveBiped.Bip01_L_Finger0"
+$bonemerge "ValveBiped.Bip01_L_Finger01"
+$bonemerge "ValveBiped.Bip01_L_Finger02"
+$bonemerge "ValveBiped.Bip01_Neck1"
