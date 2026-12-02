@@ -22,6 +22,7 @@ end
 --lerp
 local clamp = math.Clamp
 local lerp = Lerp
+local realFrameTime = RealFrameTime
 
 function mwc_math.SafeLerp(rate, current, target)
     --[[if (math.abs(current - target) < 0.001) then
@@ -76,7 +77,7 @@ function mwc_math.CreateSpring(springConstant, wobbleConstant)
         end,
 
         Decay = function(s, springConst, wobbleConst)
-            local rft = RealFrameTime()
+            local rft = clamp(realFrameTime(), 0, 0.034)
             local useSc = s.sc or springConst
             local useDamp = s.damp
             if not useDamp or useSc ~= s.sc then
@@ -153,7 +154,6 @@ function mwc_math.DecaySprings(s1, s2, s3, s4, s5, s6)
     if s6 then s6:Decay() end
 end
 
-local realFrameTime = RealFrameTime
 local gcVec = Vector()
 local gcVecForce = Vector()
 function mwc_math.VectorDecay(target, lerp, vel, springConstant, wobbleConstant)
@@ -171,7 +171,7 @@ function mwc_math.VectorDecay(target, lerp, vel, springConstant, wobbleConstant)
     gcVec.y = gcVec.y + gcVecForce.y
     gcVec.z = gcVec.z + gcVecForce.z
 
-    local rft = realFrameTime()
+    local rft = clamp(realFrameTime(), 0, 0.034)
     VectorAddAndMul(vel, gcVec, rft)
     VectorAddAndMul(lerp, vel, rft)
 end
@@ -193,7 +193,7 @@ function mwc_math.AngleDecay(target, lerp, vel, springConstant, wobbleConstant)
     gcAng.y = gcAng.y + gcAngForce.y
     gcAng.r = gcAng.r + gcAngForce.r
 
-    local rft = realFrameTime()
+    local rft = clamp(realFrameTime(), 0, 0.034)
     AngleAddAndMul(vel, gcAng, rft)
     AngleAddAndMul(lerp, vel, rft)
 end
@@ -204,7 +204,7 @@ function mwc_math.NumberDecay(target, lerp, vel, springConstant, wobbleConstant)
 
     currentToTarget = currentToTarget + dampingForce
 
-    local rft = realFrameTime()
+    local rft = clamp(realFrameTime(), 0, 0.034)
     vel = vel + (currentToTarget * rft)
     lerp = lerp + (vel * rft)
 
