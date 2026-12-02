@@ -272,19 +272,37 @@ local function pointInBounds(ent, x, y, z)
     return ent:LocalToWorld(center + Vector(extents.x * x, extents.y * y, extents.z * z))
 end
 
--- BulletTracePassed without characters, passing the target
+-- BulletTracePassed without characters or clip brushes, passing the target and its children
 local function tracePassed(ply, from, to, target)
-    local tr = util.TraceLine({start = from, endpos = to, filter = {ply, target}, mask = MASK_SOLID})
-    return not tr.Hit
+    local tr = util.TraceLine({
+        start = from,
+        endpos = to,
+        mask = MASK_VISIBLE,
+        filter = function(ent)
+            if ent == ply or ent == target then return false end
+            if ent:GetParent() == target or ent:GetOwner() == target then return false end
+            if ent:GetParent() == ply or ent:GetOwner() == ply then return false end
+            return true
+        end
+    })
+    return not tr.Hit or tr.HitSky or tr.Entity == target
 end
 
--- _stinger.gsc LockSightTest (the origin and the box's ends) / _javelin.gsc VehicleLockSightTest (its centre first)
+local function targetInReticle(ply, target, fov, radius)
+    if not IsValid(target) then return false end
+    return inReticle(ply, target:WorldSpaceCenter(), fov, radius)
+        or inReticle(ply, target:GetPos(), fov, radius)
+end
+
+-- _stinger.gsc LockSightTest (the centre, origin and the box's ends) / _javelin.gsc VehicleLockSightTest
 local function sightTest(ply, target, center)
     if not IsValid(target) then return false end
     local eye = ply:EyePos()
-    if tracePassed(ply, eye, center and pointInBounds(target, 0, 0, 0) or target:GetPos(), target) then return true end
+    if tracePassed(ply, eye, target:WorldSpaceCenter(), target) then return true end
+    if not center and tracePassed(ply, eye, target:GetPos(), target) then return true end
     if tracePassed(ply, eye, pointInBounds(target, 1, 0, 0), target) then return true end
-    return tracePassed(ply, eye, pointInBounds(target, -1, 0, 0), target)
+    if tracePassed(ply, eye, pointInBounds(target, -1, 0, 0), target) then return true end
+    return tracePassed(ply, eye, pointInBounds(target, 0, 0, -0.5), target)
 end
 
 if SERVER then
@@ -356,7 +374,7 @@ if SERVER then
     end
 
     local function stillValidStinger(ply, target)
-        return IsValid(target) and inReticle(ply, target:GetPos(), RETICLE_FOV, 85)
+        return IsValid(target) and targetInReticle(ply, target, RETICLE_FOV, 85)
     end
 
     -- SoftSightTest: half a second's grace out of sight
@@ -384,11 +402,12 @@ if SERVER then
             local inside = {}
             local includeGround = wpn.IW4Lockon and wpn.IW4Lockon.IncludeGround == true
             for _, target in ipairs(targetList(ply, includeGround)) do
-                if inReticle(ply, target:GetPos(), RETICLE_FOV, 75) then inside[#inside + 1] = target end
+                if targetInReticle(ply, target, RETICLE_FOV, 75) then inside[#inside + 1] = target end
             end
             if #inside == 0 then return end
             local nearest = sortByDistance(inside, ply:GetPos())[1]
             if not sightTest(ply, nearest, false) then return end
+            lockOn(wpn, nearest, nil, false, false)
             startTone(state, "stinger_locking", 0.6, now)
             state.target, state.lockStart, state.stage, state.lostSight = nearest, now, 1, 0
         end
@@ -464,7 +483,7 @@ if SERVER then
         if state.stage == 2 then
             lockOn(wpn, target, nil, topAttack, false)
             if not (IsValid(target) and not target.hasExploded
-                and inReticle(ply, target:GetPos(), RETICLE_FOV, 85)) then
+                and targetInReticle(ply, target, RETICLE_FOV, 85)) then
                 javelinReset(wpn, state)
                 return
             end
@@ -491,7 +510,7 @@ if SERVER then
                 return
             end
             if not softSight(wpn, state, ply, now, true, javelinReset) then return end
-            if not inReticle(ply, target:GetPos(), RETICLE_FOV, 85) then
+            if not targetInReticle(ply, target, RETICLE_FOV, 85) then
                 javelinReset(wpn, state)
             end
         end
@@ -516,7 +535,7 @@ if SERVER then
         if not state.pointMode then
             local inside = {}
             for _, target in ipairs(targetList(ply, true)) do
-                if inReticle(ply, target:GetPos(), RETICLE_FOV, 40) then inside[#inside + 1] = target end
+                if targetInReticle(ply, target, RETICLE_FOV, 40) then inside[#inside + 1] = target end
             end
             if #inside > 0 then
                 local nearest = sortByDistance(inside, ply:GetPos())[1]
