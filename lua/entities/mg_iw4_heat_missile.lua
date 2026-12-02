@@ -16,7 +16,7 @@ local function getBase()
     return stored and stored.t
 end
 
-local AIR_CLASSES = {npc_helicopter = true, npc_combinegunship = true, npc_combinedropship = true}
+local AIR_CLASSES = {npc_helicopter = true, npc_combinegunship = true, npc_combinedropship = true, npc_strider = true}
 local VEHICLE_DAMAGE = 1500
 local OCCUPANT_DAMAGE = 1000
 local MAX_WALL_THICKNESS = 56 -- ~3.5 ft max penetrable cover (handles thick concrete & angled hits)
@@ -100,7 +100,7 @@ local function penetrateVehicle(self, veh, pos)
     info:SetAttacker(attacker)
     info:SetInflictor(inflictor)
     info:SetDamage(VEHICLE_DAMAGE)
-    info:SetDamageType(bit.bor(DMG_BLAST, DMG_DIRECT))
+    info:SetDamageType(veh:GetClass() == "npc_strider" and DMG_GENERIC or bit.bor(DMG_BLAST, DMG_AIRBOAT, DMG_DIRECT))
     info:SetDamagePosition(pos)
     if self.m_Vel then
         info:SetDamageForce(self.m_Vel:GetNormalized() * VEHICLE_DAMAGE * 40)

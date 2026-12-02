@@ -39,39 +39,52 @@ function ENT:Think()
 	end
 end
 
+local cvProjectileNearMiss
+local cvDebugProjectiles
+
 function ENT:PhysicsUpdate(phys)
 	phys:AddVelocity(Vector(0, 0, self.Projectile.Gravity))
 	
 	if (!self.bCollided) then
-		--Aim assist
-		if (GetConVar("mgbase_debug_projectiles"):GetInt() > 0) then
-			debugoverlay.Box(phys:GetPos(), -self.Maxs, self.Maxs, 0, Color(0, 200, 50, 10))
-		end
+		cvProjectileNearMiss = cvProjectileNearMiss or GetConVar("mgbase_sv_projectile_nearmiss")
+		cvDebugProjectiles = cvDebugProjectiles or GetConVar("mgbase_debug_projectiles")
+
+		local nm = cvProjectileNearMiss and math.Clamp(cvProjectileNearMiss:GetFloat(), 0, 6) or 6
+		local debugProj = cvDebugProjectiles and cvDebugProjectiles:GetInt() > 0
 
 		local trData = {
 			start = self.LastPos,
 			endpos = phys:GetPos(),
 			filter = {self:GetOwner(), self},
 			mask = MASK_SHOT_PORTAL,
-			collisiongroup = COLLISION_GROUP_PROJECTILE,
-			mins = -self.Maxs,
-			maxs = self.Maxs
+			collisiongroup = COLLISION_GROUP_PROJECTILE
 		}
 
-		local tr = util.TraceHull(trData)
-		if (tr.Hit && (tr.Entity:IsPlayer() || tr.Entity:IsNPC())) then
-			self:Impact(tr, phys, true)
-			return
+		--Aim assist / near-miss hull trace
+		if (nm > 0) then
+			local maxs = Vector(nm, nm, nm)
+			if (debugProj) then
+				debugoverlay.Box(phys:GetPos(), -maxs, maxs, 0, Color(0, 200, 50, 10))
+			end
+
+			trData.mins = -maxs
+			trData.maxs = maxs
+
+			local tr = util.TraceHull(trData)
+			if (tr.Hit && (tr.Entity:IsPlayer() || tr.Entity:IsNPC())) then
+				self:Impact(tr, phys, maxs:Length() * 2)
+				return
+			end
 		end
 
 		--Normal hitscan
-		if (GetConVar("mgbase_debug_projectiles"):GetInt() > 0) then
+		if (debugProj) then
 			debugoverlay.Line(self.LastPos, phys:GetPos(), 1, Color(255, 0, 0, 1))
 		end
 
-		tr = util.TraceLine(trData)
+		local tr = util.TraceLine(trData)
 		if (tr.Hit) then
-			self:Impact(tr, phys, false)
+			self:Impact(tr, phys, 0)
 			return
 		end
 	end
@@ -79,21 +92,43 @@ function ENT:PhysicsUpdate(phys)
 	self.LastPos = phys:GetPos()
 end
 
-function ENT:Impact(tr, phys, bHull) 
+function ENT:Impact(tr, phys, hullSize) 
 	if (IsValid(self.Weapon)) then
+		local owner = self:GetOwner()
+		local dir = (phys:GetPos() - self.LastPos):GetNormalized()
+		hullSize = hullSize or 0
 		self:FireBullets({
-			Attacker = self:GetOwner(),
+			Attacker = owner,
 			Num = 1,
 			Tracer = 0,
 			Src = self.LastPos,
-			Dir = (phys:GetPos() - self.LastPos):GetNormalized(),
-			HullSize = bHull && self.Maxs:Length() * 2 || 1,
+			Dir = dir,
+			HullSize = hullSize,
 			IgnoreEntity = self,
 			Callback = function(attacker, tr, dmgInfo)
 				dmgInfo:SetInflictor(self.Weapon)
 				dmgInfo:SetDamageType(DMG_DIRECT + self:GetDamageType())
 				self.Weapon:BulletCallback(attacker, tr, dmgInfo)
-				return mwc_bullet_fx.BulletCallback(self.Weapon, self:GetOwner(), tr)
+				if (IsValid(owner) && owner:IsPlayer()) then
+					hook.Run("PostEntityFireBullets", owner, {
+						Attacker = owner,
+						Inflictor = self.Weapon,
+						AmmoType = "",
+						Damage = dmgInfo:GetDamage(),
+						Force = 1,
+						Distance = tr.StartPos:Distance(tr.HitPos),
+						HullSize = hullSize,
+						Num = 1,
+						Tracer = 0,
+						TracerName = "Tracer",
+						Src = tr.StartPos,
+						Dir = dir,
+						Spread = vector_origin,
+						IgnoreEntity = self,
+						Trace = tr
+					})
+				end
+				return mwc_bullet_fx.BulletCallback(self.Weapon, owner, tr)
 			end
 		})
 	end

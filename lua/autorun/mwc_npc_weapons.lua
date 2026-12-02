@@ -1,17 +1,148 @@
 AddCSLuaFile()
 
-local cvNpcMode = CreateConVar("mgbase_sv_npc_weapons", "0", {FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY},
+local FLAGS = {FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY}
+
+local cvNpcMode = CreateConVar("mgbase_sv_npc_weapons", "0", FLAGS,
     "NPC weapon spawn mode: 0 = Vanilla Weapons, 1 = Randomized Weapons, 2 = Specific Weapon", 0, 2)
-local cvNpcClass = CreateConVar("mgbase_sv_npc_weapon_class", "", {FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY},
+local cvNpcClass = CreateConVar("mgbase_sv_npc_weapon_class", "", FLAGS,
     "Specific MWC weapon class given to gun-using NPCs when mgbase_sv_npc_weapons is 2")
-CreateConVar("mgbase_sv_npc_damage", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY},
+local cvNpcDamage = CreateConVar("mgbase_sv_npc_damage", "1", FLAGS,
     "NPC MWC weapon damage multiplier", 0, 5)
-CreateConVar("mgbase_sv_npc_spread", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY},
+CreateConVar("mgbase_sv_npc_spread", "1", FLAGS,
     "NPC MWC weapon spread multiplier (higher = wider spread)", 0.1, 5)
-local cvNpcDrops = CreateConVar("mgbase_sv_npc_weapon_drops", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY},
+local cvNpcDrops = CreateConVar("mgbase_sv_npc_weapon_drops", "1", FLAGS,
     "Allow NPCs using MWC weapons to drop their weapon on death", 0, 1)
 
+local cvRestrictMode = CreateConVar("mgbase_sv_npc_restrict_mode", "0", FLAGS,
+    "NPC weapon restriction mode: 0 = Weapon Class, 1 = Ammo Type", 0, 1)
+local cvDamageMode = CreateConVar("mgbase_sv_npc_dmg_mode", "0", FLAGS,
+    "NPC per-category damage scaling mode: 0 = Weapon Class, 1 = Ammo Type", 0, 1)
+
 MWC_NPCWeapons = MWC_NPCWeapons or {}
+
+MWC_NPCWeapons.WEAPON_CLASSES = {
+    {id = "ar", name = "Assault / Battle Rifles"},
+    {id = "smg", name = "SMGs / Machine Pistols"},
+    {id = "lmg", name = "LMGs / Specials"},
+    {id = "shotgun", name = "Shotguns"},
+    {id = "sniper", name = "Sniper / Marksman Rifles"},
+    {id = "pistol", name = "Pistols"},
+    {id = "launcher", name = "Launchers"}
+}
+
+MWC_NPCWeapons.AMMO_TYPES = {
+    {id = "ar2", name = "AR2 (Rifle)"},
+    {id = "smg1", name = "SMG1"},
+    {id = "pistol", name = "Pistol"},
+    {id = "357", name = "357 Magnum"},
+    {id = "buckshot", name = "Buckshot (Shotgun)"},
+    {id = "sniper", name = "Sniper"},
+    {id = "explosive", name = "Rockets / 40mm"}
+}
+
+local allowClassCvars = {}
+local dmgClassCvars = {}
+for _, def in ipairs(MWC_NPCWeapons.WEAPON_CLASSES) do
+    allowClassCvars[def.id] = CreateConVar("mgbase_sv_npc_allow_class_" .. def.id, "1", FLAGS,
+        "Allow NPCs to spawn with " .. def.name, 0, 1)
+    dmgClassCvars[def.id] = CreateConVar("mgbase_sv_npc_dmg_class_" .. def.id, "1", FLAGS,
+        "NPC damage multiplier for " .. def.name, 0, 2)
+end
+
+local allowAmmoCvars = {}
+local dmgAmmoCvars = {}
+for _, def in ipairs(MWC_NPCWeapons.AMMO_TYPES) do
+    allowAmmoCvars[def.id] = CreateConVar("mgbase_sv_npc_allow_ammo_" .. def.id, "1", FLAGS,
+        "Allow NPCs to spawn with " .. def.name .. " ammo weapons", 0, 1)
+    dmgAmmoCvars[def.id] = CreateConVar("mgbase_sv_npc_dmg_ammo_" .. def.id, "1", FLAGS,
+        "NPC damage multiplier for " .. def.name .. " ammo weapons", 0, 2)
+end
+
+local SUBCAT_TO_CLASS = {
+    ["Assault Rifles"] = "ar",
+    ["Battle Rifles"] = "ar",
+    ["Submachine Guns"] = "smg",
+    ["Machine Pistols"] = "smg",
+    ["Light Machine Guns"] = "lmg",
+    ["Specials"] = "lmg",
+    ["Shotguns"] = "shotgun",
+    ["Sniper Rifles"] = "sniper",
+    ["Marksman Rifles"] = "sniper",
+    ["Pistols"] = "pistol",
+    ["Launchers"] = "launcher"
+}
+
+local AMMO_TO_GROUP = {
+    ar2 = "ar2",
+    smg1 = "smg1",
+    pistol = "pistol",
+    ["357"] = "357",
+    buckshot = "buckshot",
+    sniperpenetratedround = "sniper",
+    rpg_round = "explosive",
+    smg1_grenade = "explosive"
+}
+
+function MWC_NPCWeapons.GetWeaponClassId(w)
+    if not w then return "ar" end
+    local sub = w.SubCategory
+    if sub and SUBCAT_TO_CLASS[sub] then
+        return SUBCAT_TO_CLASS[sub]
+    end
+    if w.Projectile and w.Projectile.Class ~= "mwc_bullet" and w.Projectile.Class ~= "mwc_slug" then
+        return "launcher"
+    end
+    local ht = w.HoldType
+    if ht == "RPG" then return "launcher" end
+    if ht == "Shotgun" then return "shotgun" end
+    if ht == "Pistol" or ht == "Revolver" then return "pistol" end
+    if ht == "BoltAction" then return "sniper" end
+    if ht == "TinyGun" or ht == "RifleWithVerticalGrip" then return "smg" end
+    if ht == "Saw" or ht == "Bipod" or ht == "BigGun" then return "lmg" end
+    return "ar"
+end
+
+function MWC_NPCWeapons.GetAmmoGroupId(w)
+    if not w then return "ar2" end
+    local ammo = w.Primary and w.Primary.Ammo
+    if isstring(ammo) and ammo ~= "" then
+        local mapped = AMMO_TO_GROUP[string.lower(ammo)]
+        if mapped then return mapped end
+    end
+    local clsId = MWC_NPCWeapons.GetWeaponClassId(w)
+    if clsId == "launcher" then return "explosive" end
+    if clsId == "shotgun" then return "buckshot" end
+    if clsId == "sniper" then return "sniper" end
+    if clsId == "pistol" then return "pistol" end
+    if clsId == "smg" then return "smg1" end
+    return "ar2"
+end
+
+function MWC_NPCWeapons.IsWeaponAllowed(wOrItem)
+    if not wOrItem then return false end
+    local rMode = cvRestrictMode:GetInt()
+    if rMode == 1 then
+        local ammoId = wOrItem.ammoGroup or MWC_NPCWeapons.GetAmmoGroupId(wOrItem)
+        local cv = allowAmmoCvars[ammoId]
+        return not cv or cv:GetBool()
+    end
+    local clsId = wOrItem.weaponClass or MWC_NPCWeapons.GetWeaponClassId(wOrItem)
+    local cv = allowClassCvars[clsId]
+    return not cv or cv:GetBool()
+end
+
+function MWC_NPCWeapons.GetDamageMultiplier(w)
+    if not w then return 1 end
+    local dMode = cvDamageMode:GetInt()
+    if dMode == 1 then
+        local ammoId = MWC_NPCWeapons.GetAmmoGroupId(w)
+        local cv = dmgAmmoCvars[ammoId]
+        return cv and math.max(cv:GetFloat(), 0) or 1
+    end
+    local clsId = MWC_NPCWeapons.GetWeaponClassId(w)
+    local cv = dmgClassCvars[clsId]
+    return cv and math.max(cv:GetFloat(), 0) or 1
+end
 
 local cachedList
 
@@ -35,7 +166,9 @@ function MWC_NPCWeapons.GetEligibleWeapons(refresh)
                 class = w.ClassName,
                 name = w.PrintName or w.ClassName,
                 icon = w.IconOverride or ("entities/" .. w.ClassName .. ".png"),
-                category = w.SubCategory or w.Category or "Other"
+                category = w.SubCategory or w.Category or "Other",
+                weaponClass = MWC_NPCWeapons.GetWeaponClassId(w),
+                ammoGroup = MWC_NPCWeapons.GetAmmoGroupId(w)
             }
         end
     end
@@ -121,7 +254,15 @@ local function pickWeaponClass(mode)
         end
     end
 
-    return eligible[math.random(1, #eligible)].class
+    local pool = {}
+    for _, item in ipairs(eligible) do
+        if MWC_NPCWeapons.IsWeaponAllowed(item) then
+            pool[#pool + 1] = item
+        end
+    end
+    if #pool == 0 then return nil end
+
+    return pool[math.random(1, #pool)].class
 end
 
 local function equipMWCWeapon(npc)
@@ -162,6 +303,30 @@ end
 hook.Add("OnEntityCreated", "MWC_NPCWeaponSpawn", scheduleNPCEquip)
 hook.Add("PlayerSpawnedNPC", "MWC_NPCWeaponSpawnSandbox", function(_, npc)
     scheduleNPCEquip(npc)
+end)
+
+-- Scale NPC explosive/launcher projectile damage by global + per-class/per-ammo NPC damage multipliers.
+-- Bullet weapons are already scaled in sh_npc.lua (getNPCDamage), so skip DMG_BULLET here.
+hook.Add("EntityTakeDamage", "MWC_NPCLauncherDamageScale", function(_, dmginfo)
+    if dmginfo:IsBulletDamage() then return end
+    local attacker = dmginfo:GetAttacker()
+    if not IsValid(attacker) or not attacker:IsNPC() then return end
+    local inflictor = dmginfo:GetInflictor()
+    local wep
+    if IsValid(inflictor) then
+        if inflictor:IsWeapon() and weapons.IsBasedOn(inflictor:GetClass(), "mwc_base") then
+            wep = inflictor
+        elseif IsValid(inflictor.Weapon) and weapons.IsBasedOn(inflictor.Weapon:GetClass(), "mwc_base") then
+            wep = inflictor.Weapon
+        elseif IsValid(inflictor.m_Weapon) and weapons.IsBasedOn(inflictor.m_Weapon:GetClass(), "mwc_base") then
+            wep = inflictor.m_Weapon
+        end
+    end
+    if not IsValid(wep) then return end
+    local mult = math.max(cvNpcDamage:GetFloat(), 0) * MWC_NPCWeapons.GetDamageMultiplier(wep)
+    if mult ~= 1 then
+        dmginfo:ScaleDamage(mult)
+    end
 end)
 
 local function removeDroppedMWCWeapon(wep, npc)

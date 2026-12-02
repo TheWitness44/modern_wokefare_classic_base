@@ -136,7 +136,9 @@ local function getNPCDamage(self)
     local perPellet = raw / math.max(pellets, 1)
     cvNpcDamage = cvNpcDamage or GetConVar("mgbase_sv_npc_damage")
     local mult = cvNpcDamage and cvNpcDamage:GetFloat() or 1
-    return math.max(perPellet * math.max(mult, 0), 0)
+    local catMult = MWC_NPCWeapons and MWC_NPCWeapons.GetDamageMultiplier
+        and MWC_NPCWeapons.GetDamageMultiplier(self) or 1
+    return math.max(perPellet * math.max(mult, 0) * math.max(catMult, 0), 0)
 end
 
 local function playNPCMuzzleFX(self, shootPos, shootDir)

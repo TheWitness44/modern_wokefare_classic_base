@@ -67,6 +67,26 @@ function ENT:Explode(colData)
     dmgInfo:SetInflictor(IsValid(self.Weapon) and self.Weapon or self)
     util.BlastDamageInfo(dmgInfo, self:GetPos(), self.ExplosionRadius)
 
+    if (!self.m_CustomBlast) then
+        local origin = self:GetPos()
+        local radius = math.max(self.ExplosionRadius or 1, 1)
+        for _, target in ipairs(ents.FindInSphere(origin, radius)) do
+            if (IsValid(target) && target:GetClass() == "npc_strider") then
+                local point = target:NearestPoint(origin)
+                local dist = origin:Distance(point)
+                if (dist < radius) then
+                    local si = DamageInfo()
+                    si:SetAttacker(self:GetOwner())
+                    si:SetInflictor(IsValid(self.Weapon) and self.Weapon or self)
+                    si:SetDamage(Lerp(dist / radius, self.Damage, 0))
+                    si:SetDamageType(DMG_GENERIC)
+                    si:SetDamagePosition(point)
+                    target:TakeDamageInfo(si)
+                end
+            end
+        end
+    end
+
 	local tr = util.TraceLine( {
 		start = self:GetPos(),
 		endpos = colData.HitPos,

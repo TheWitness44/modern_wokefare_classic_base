@@ -667,7 +667,13 @@ end
 
 local ARMOR_KILL_RADIUS = 260
 local ARMOR_KILL_DAMAGE = 25000
-local VEHICLE_AIR_CLASSES = {npc_helicopter = true, npc_combinegunship = true, npc_combinedropship = true}
+local VEHICLE_AIR_CLASSES = {npc_helicopter = true, npc_combinegunship = true, npc_combinedropship = true, npc_strider = true}
+
+-- HL2's npc_helicopter requires DMG_AIRBOAT; npc_strider ignores custom-inflictor DMG_BLAST and requires DMG_GENERIC.
+local function blastDamageType(ent)
+    if IsValid(ent) and ent:GetClass() == "npc_strider" then return DMG_GENERIC end
+    return bit.bor(DMG_BLAST, DMG_AIRBOAT)
+end
 
 local function isVehicleEnt(ent)
     if not IsValid(ent) then return false end
@@ -697,7 +703,7 @@ local function destroyVehicle(ent, attacker, inflictor, pos)
     info:SetAttacker(attacker)
     info:SetInflictor(inflictor)
     info:SetDamage(ARMOR_KILL_DAMAGE)
-    info:SetDamageType(DMG_BLAST)
+    info:SetDamageType(blastDamageType(ent))
     info:SetDamagePosition(pos)
     ent:TakeDamageInfo(info)
 end
@@ -769,8 +775,27 @@ function ENT:Explode(pos, normal, surface, ignore)
         info:SetAttacker(attacker)
         info:SetInflictor(inflictor)
         info:SetDamage(def.InnerDamage)
-        info:SetDamageType(DMG_BLAST)
+        info:SetDamageType(bit.bor(DMG_BLAST, DMG_AIRBOAT))
         util.BlastDamageInfo(info, pos, def.Radius)
+
+        -- npc_strider ignores util.BlastDamageInfo from custom inflictors; deliver scaled DMG_GENERIC directly
+        for _, ent in ipairs(ents.FindInSphere(pos, def.Radius * 1.42)) do
+            if ent ~= ignore and IsValid(ent) and ent:GetClass() == "npc_strider" then
+                local dist = boxDistToPos(ent, pos)
+                if dist < def.Radius then
+                    local amt = math.floor(Lerp(dist / math.max(def.Radius, 1), def.InnerDamage, def.OuterDamage))
+                    if amt > 0 then
+                        local si = DamageInfo()
+                        si:SetAttacker(attacker)
+                        si:SetInflictor(inflictor)
+                        si:SetDamage(amt)
+                        si:SetDamageType(DMG_GENERIC)
+                        si:SetDamagePosition(pos)
+                        ent:TakeDamageInfo(si)
+                    end
+                end
+            end
+        end
     end
     self:Remove()
 end
@@ -794,7 +819,7 @@ function ENT:Impact(tr)
             info:SetAttacker(attacker)
             info:SetInflictor(inflictor)
             info:SetDamage(explodes and impactDmg + def.InnerDamage or impactDmg)
-            info:SetDamageType(explodes and DMG_BLAST or DMG_CLUB)
+            info:SetDamageType(explodes and blastDamageType(hit) or DMG_CLUB)
             info:SetDamagePosition(tr.HitPos)
             local push = self.m_Vel:GetNormalized()
             info:SetDamageForce(push * info:GetDamage() * IMPACT_FORCE)

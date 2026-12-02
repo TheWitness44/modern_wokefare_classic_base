@@ -19,6 +19,8 @@ local bodyTolerance = CreateConVar("mgbase_sv_ghosts_body_tolerance", "2", {FCVA
     "Maximum body hitbox edge allowance for verified client hit reports, in Source units (head unchanged)", 0, 4)
 local nearMiss = CreateConVar("mgbase_sv_ghosts_nearmiss", "4", {FCVAR_ARCHIVE, FCVAR_REPLICATED},
     "Ghosts actor head/body near-miss allowance per hitbox axis, in Source units (0 disables)", 0, 6)
+local debugHitreg = CreateConVar("mgbase_debug_hitreg", "0", {FCVAR_ARCHIVE, FCVAR_REPLICATED},
+    "Debug Ghosts hitreg traces, rewound hitboxes, and unacknowledged client hits (requires developer 1)", 0, 1)
 
 local function enabled() return mode:GetBool() end
 
@@ -596,6 +598,125 @@ local function impact(tr, excludeOwner, weapon)
     mwc_bullet_fx.Impact(tr, weapon, excludeOwner)
 end
 
+-- Fires Source's PostEntityFireBullets hook so external tools (e.g. gmod_perfutils hitreg_debugger)
+-- see Ghosts hitscan rounds the same way they see Entity:FireBullets().
+local function notifyPostFireBullets(owner, weapon, bullet, tr, dir, range)
+    if not tr or not IsValid(owner) then return end
+    hook.Run("PostEntityFireBullets", owner, {
+        Attacker = owner,
+        Inflictor = weapon,
+        AmmoType = "",
+        Damage = bullet and bullet.Damage and bullet.Damage[1] or 0,
+        Force = 1,
+        Distance = range or 56756,
+        HullSize = 0,
+        Num = 1,
+        Tracer = 0,
+        TracerName = "Tracer",
+        Src = tr.StartPos,
+        Dir = dir,
+        Spread = vector_origin,
+        IgnoreEntity = owner,
+        Trace = tr
+    })
+end
+
+local DEBUG_MESSAGE = "mwc_hitreg_debug"
+local DEBUG_DURATION = 10
+local pendingDebugClaims = {}
+
+local function debugDrawBoxes(boxes, hitIndex, baseCol, hitCol)
+    if not boxes then return end
+    for _, b in ipairs(boxes) do
+        local col = (hitIndex ~= nil and b.index == hitIndex) and hitCol or baseCol
+        debugoverlay.BoxAngles(b.pos, b.mins, b.maxs, b.ang, DEBUG_DURATION, col)
+    end
+end
+
+local function debugDrawShot(context, tr, actorHit)
+    if not debugHitreg:GetBool() or not tr then return end
+    local col
+    if SERVER then
+        col = actorHit and Color(0, 170, 255, 255) or Color(120, 210, 255, 180)
+    else
+        col = actorHit and Color(255, 200, 0, 255) or Color(255, 230, 120, 160)
+    end
+    debugoverlay.Line(tr.StartPos, tr.HitPos, DEBUG_DURATION, col, true)
+    debugoverlay.Box(tr.HitPos, Vector(-1.5, -1.5, -1.5), Vector(1.5, 1.5, 1.5), DEBUG_DURATION, col, true)
+    if SERVER and context and context.targets then
+        local hitEnt = tr.Entity
+        for target, frames in pairs(context.targets) do
+            if IsValid(target) and frames and frames.past then
+                local isHitTarget = target == hitEnt
+                if isHitTarget or frames.past.origin:DistToSqr(tr.HitPos) <= 256 * 256 then
+                    debugDrawBoxes(frames.past.boxes, isHitTarget and tr.HitBox or nil,
+                        Color(30, 144, 255, 30), Color(0, 255, 90, 60))
+                end
+            end
+        end
+    end
+end
+
+local function sendDebugResult(owner, command, index, pellet, accepted, reason, rewindMs, serverStart, serverHitPos)
+    if not SERVER or not debugHitreg:GetBool() then return end
+    if not IsValid(owner) or not owner:IsPlayer() or owner:IsBot() then return end
+    if util.NetworkStringToID(DEBUG_MESSAGE) == 0 then return end
+    net.Start(DEBUG_MESSAGE)
+    net.WriteUInt(command or 0, 32)
+    net.WriteUInt(clampIndex(index), INDEX_BITS)
+    net.WriteUInt(clampIndex(pellet), INDEX_BITS)
+    net.WriteBool(accepted == true)
+    net.WriteString(reason or "")
+    net.WriteFloat(rewindMs or 0)
+    net.WriteVector(serverStart or vector_origin)
+    net.WriteVector(serverHitPos or vector_origin)
+    net.Send(owner)
+end
+
+if CLIENT then
+    net.Receive(DEBUG_MESSAGE, function()
+        local command = net.ReadUInt(32)
+        local index = net.ReadUInt(INDEX_BITS)
+        local pellet = net.ReadUInt(INDEX_BITS)
+        local accepted = net.ReadBool()
+        local reason = net.ReadString()
+        local rewindMs = net.ReadFloat()
+        local serverStart = net.ReadVector()
+        local serverHitPos = net.ReadVector()
+
+        local key = command .. ":" .. index .. ":" .. pellet
+        local pending = pendingDebugClaims[key]
+        pendingDebugClaims[key] = nil
+
+        if not debugHitreg:GetBool() then return end
+
+        local clientHitPos = pending and pending.hitPos or serverHitPos
+        if not accepted then
+            local errCol = Color(255, 0, 80, 255)
+            local srvCol = Color(255, 0, 255, 255)
+            debugoverlay.Cross(clientHitPos, 6, DEBUG_DURATION, errCol, true)
+            debugoverlay.Box(clientHitPos, Vector(-2.5, -2.5, -2.5), Vector(2.5, 2.5, 2.5), DEBUG_DURATION, errCol, true)
+            debugoverlay.Text(clientHitPos + Vector(0, 0, 8), "UNACKED: " .. reason, DEBUG_DURATION)
+            if serverStart ~= vector_origin or serverHitPos ~= vector_origin then
+                debugoverlay.Line(serverStart, serverHitPos, DEBUG_DURATION, srvCol, true)
+                debugoverlay.Box(serverHitPos, Vector(-1.5, -1.5, -1.5), Vector(1.5, 1.5, 1.5), DEBUG_DURATION, srvCol, true)
+                debugoverlay.Line(clientHitPos, serverHitPos, DEBUG_DURATION, Color(255, 255, 255, 255), true)
+            end
+            local gap = clientHitPos:Distance(serverHitPos)
+            MsgC(Color(255, 80, 100), string.format(
+                "[MWC Hitreg UNACKED] reason=%s | rewind=%.1fms | gap=%.2fu | client=(%.1f, %.1f, %.1f) | server=(%.1f, %.1f, %.1f)\n",
+                reason, rewindMs, gap, clientHitPos.x, clientHitPos.y, clientHitPos.z,
+                serverHitPos.x, serverHitPos.y, serverHitPos.z))
+        else
+            local okCol = Color(0, 255, 100, 255)
+            debugoverlay.Cross(serverHitPos, 4, DEBUG_DURATION, okCol, true)
+            debugoverlay.Text(serverHitPos + Vector(0, 0, 6), reason, DEBUG_DURATION)
+            MsgC(Color(80, 255, 120), string.format(
+                "[MWC Hitreg ACK] %s | rewind=%.1fms\n", reason, rewindMs))
+        end
+    end)
+end
+
 -- Server only. The weapon's bullet callback scales the damage; MWCGhosts tells it the round was traced here.
 -- travelled: the round's path before start (a ricochet's earlier legs), which its damage range counts
 local function applyDamage(weapon, owner, tr, dir, start, energy, travelled)
@@ -686,23 +807,25 @@ local function addEntry(state, id, entry)
     state.count = state.count + 1
 end
 
--- The reported hit along the reported aim, or nil plus whether another actor was in the way
+-- The reported hit along the reported aim, or nil plus whether another actor was in the way and the last trace endpos
 local function traceClaim(context, record, target, dir)
-    local hit, hitEnergy
-    walkRound(context, record.start, dir, record.range, record.pen, function(tr, energy)
+    local hit, hitEnergy, lastHitPos
+    local last = walkRound(context, record.start, dir, record.range, record.pen, function(tr, energy)
+        lastHitPos = tr.HitPos
         if isActor(tr.Entity) then
             hit, hitEnergy = tr, energy
             return true
         end
     end)
-    if not hit then return nil, false end
-    if hit.Entity ~= target then return nil, true end
-    return {trace = hit, dir = dir, energy = hitEnergy}
+    if not lastHitPos and last then lastHitPos = last.HitPos end
+    if not hit then return nil, false, lastHitPos end
+    if hit.Entity ~= target then return nil, true, hit.HitPos end
+    return {trace = hit, dir = dir, energy = hitEnergy}, false, hit.HitPos
 end
 
 local function validateClaim(record, claim)
     local target = claim.target
-    if not isTarget(target) then return end
+    if not isTarget(target) then return nil, "target_invalid", record.serverHitPos end
     local time = serverTime()
     local rewind = record.context.rewind or 0
     local context = {owner = record.owner, time = time, rewind = rewind, targets = {},
@@ -714,13 +837,14 @@ local function validateClaim(record, claim)
     end
     if not context.targets[target] then
         local current = capture(target, time)
-        if not current then return end
+        if not current then return nil, "no_hitbox_capture", record.serverHitPos end
         local past = rewind > 0 and sample(histories[target], record.time - rewind, current) or current
         context.targets[target] = {past = past, current = current}
     end
     local dir = spreadDirection(record.base + Angle(claim.p, claim.y, record.offset.r), record.cone, record.seed)
-    local result, blocked = traceClaim(context, record, target, dir)
-    if result or blocked then return result end
+    local result, blocked, lastPos = traceClaim(context, record, target, dir)
+    if result then return result, "ACK_CLAIM", result.trace.HitPos end
+    if blocked then return nil, "blocked_by_other_actor", lastPos end
 
     -- Check +/- 1 tick neighbor poses in rewind history to absorb network jitter on high-ping shots.
     local recs = histories[target]
@@ -732,17 +856,32 @@ local function validateClaim(record, claim)
             local alt = sample(recs, shotTime + dt, baseFrames.current)
             if alt then
                 context.targets[target] = {past = alt, current = baseFrames.current}
-                result, blocked = traceClaim(context, record, target, dir)
-                if result or blocked then return result end
+                result, blocked, lastPos = traceClaim(context, record, target, dir)
+                if result then return result, "ACK_CLAIM_JITTER", result.trace.HitPos end
+                if blocked then return nil, "blocked_by_other_actor", lastPos end
             end
         end
         context.targets[target] = baseFrames
     end
 
     local padding = bodyTolerance:GetFloat()
-    if padding <= 0 then return end
-    context.paddedTarget, context.padding = target, padding
-    return (traceClaim(context, record, target, dir))
+    if padding > 0 then
+        context.paddedTarget, context.padding = target, padding
+        result, blocked, lastPos = traceClaim(context, record, target, dir)
+        if result then return result, "ACK_CLAIM_TOLERANCE", result.trace.HitPos end
+        if blocked then return nil, "blocked_by_other_actor", lastPos end
+    end
+
+    if debugHitreg:GetBool() then
+        local targetFrames = context.targets[target]
+        if targetFrames and targetFrames.past then
+            debugDrawBoxes(targetFrames.past.boxes, nil, Color(255, 30, 30, 45), Color(255, 30, 30, 45))
+        end
+        if lastPos then
+            debugoverlay.Line(record.start, lastPos, DEBUG_DURATION, Color(255, 0, 255, 255), true)
+        end
+    end
+    return nil, "missed_rewound_hitboxes", lastPos or record.serverHitPos
 end
 
 -- Runs once both halves (the server's shot and the client's report) have arrived
@@ -751,19 +890,48 @@ local function resolve(entry)
     if not record or not claim or entry.resolved then return end
     -- spend the report before any damage callback can come back in here
     entry.resolved = true
-    -- the server's own trace already hit an actor, or damaged a breakable that changed the path
-    if record.actorHit or record.damagedProp then return end
     local weapon, owner = record.weapon, record.owner
+    local rewindMs = (record.context and record.context.rewind or 0) * 1000
+    -- the server's own trace already hit an actor, or damaged a breakable that changed the path
+    if record.actorHit then
+        sendDebugResult(owner, claim.command, claim.index, claim.pellet, true, "ACK_DIRECT", rewindMs,
+            record.start, record.serverHitPos)
+        return
+    end
+    if record.damagedProp then
+        sendDebugResult(owner, claim.command, claim.index, claim.pellet, false, "damaged_prop", rewindMs,
+            record.start, record.serverHitPos)
+        return
+    end
     if not enabled() or not IsValid(weapon) or not IsValid(owner) or not owner:Alive()
         or weapon:GetOwner() ~= owner or owner:GetActiveWeapon() ~= weapon or getProfile(weapon) ~= record.bullet
-        or profileKey(weapon, record.bullet) ~= record.profileKey then return end
+        or profileKey(weapon, record.bullet) ~= record.profileKey then
+        sendDebugResult(owner, claim.command, claim.index, claim.pellet, false, "weapon_or_state_changed", rewindMs,
+            record.start, record.serverHitPos)
+        return
+    end
     local time = serverTime()
-    if time - record.time > CLAIM_TTL or time < record.time then return end
-    if math.abs(claim.p) > record.aimLimit or math.abs(claim.y) > record.aimLimit then return end
-    local result = validateClaim(record, claim)
-    if not result then return end
+    if time - record.time > CLAIM_TTL or time < record.time then
+        sendDebugResult(owner, claim.command, claim.index, claim.pellet, false, "claim_expired", rewindMs,
+            record.start, record.serverHitPos)
+        return
+    end
+    if math.abs(claim.p) > record.aimLimit or math.abs(claim.y) > record.aimLimit then
+        sendDebugResult(owner, claim.command, claim.index, claim.pellet, false, "aim_offset_limit", rewindMs,
+            record.start, record.serverHitPos)
+        return
+    end
+    local result, reason, serverPos = validateClaim(record, claim)
+    if not result then
+        sendDebugResult(owner, claim.command, claim.index, claim.pellet, false, reason or "rejected", rewindMs,
+            record.start, serverPos or record.serverHitPos)
+        return
+    end
     record.actorHit = true
     applyDamage(weapon, owner, result.trace, result.dir, record.start, result.energy)
+    notifyPostFireBullets(owner, weapon, record.bullet, result.trace, result.dir, record.range)
+    sendDebugResult(owner, claim.command, claim.index, claim.pellet, true, reason or "ACK_CLAIM", rewindMs,
+        record.start, result.trace.HitPos)
     -- server-confirmed actor impacts go to everyone, the shooter included
     impact(result.trace, nil, weapon)
 end
@@ -789,15 +957,23 @@ local function rememberShot(record, index, pellet)
     resolve(entry)
 end
 
-local function reportClaim(weapon, index, pellet, target, offset)
+local function reportClaim(weapon, index, pellet, target, offset, hitPos)
     if pellet > MAX_INDEX or util.NetworkStringToID(CLAIM_MESSAGE) == 0 then return end
     local command = commandNumber(weapon:GetOwner())
     if command <= 0 then return end
+    local clampedIdx = clampIndex(index)
+    if debugHitreg:GetBool() and hitPos then
+        local rt = RealTime()
+        for k, v in pairs(pendingDebugClaims) do
+            if rt - v.time > 5 then pendingDebugClaims[k] = nil end
+        end
+        pendingDebugClaims[command .. ":" .. clampedIdx .. ":" .. pellet] = {hitPos = hitPos, time = rt}
+    end
     -- reliable; the server's own damage never waits for it
     net.Start(CLAIM_MESSAGE)
     net.WriteEntity(weapon)
     net.WriteUInt(command, 32)
-    net.WriteUInt(clampIndex(index), INDEX_BITS)
+    net.WriteUInt(clampedIdx, INDEX_BITS)
     net.WriteUInt(pellet, INDEX_BITS)
     net.WriteEntity(target)
     net.WriteFloat(offset.p)
@@ -807,6 +983,7 @@ end
 
 if SERVER then
     util.AddNetworkString(CLAIM_MESSAGE)
+    util.AddNetworkString(DEBUG_MESSAGE)
     net.Receive(CLAIM_MESSAGE, function(_, owner)
         local weapon = net.ReadEntity()
         local command, index, pellet = net.ReadUInt(32), net.ReadUInt(INDEX_BITS), net.ReadUInt(INDEX_BITS)
@@ -817,6 +994,10 @@ if SERVER then
             or not isTarget(target) or target == owner or command <= 0
             or index < 1 or index > MAX_INDEX or pellet < 1 or pellet > MAX_INDEX
             or not finite(p) or not finite(y) or math.abs(p) > MAX_AIM_OFFSET or math.abs(y) > MAX_AIM_OFFSET then
+            local reason = not isTarget(target) and "target_dead_or_invalid"
+                or (math.abs(p) > MAX_AIM_OFFSET or math.abs(y) > MAX_AIM_OFFSET) and "aim_offset_max"
+                or "claim_header_rejected"
+            sendDebugResult(owner, command, index, pellet, false, reason, 0, owner:GetShootPos(), owner:GetShootPos())
             return
         end
 
@@ -824,13 +1005,16 @@ if SERVER then
         local state = claimState(owner, time)
         state.tokens = math.min(CLAIM_RATE, state.tokens + math.max(time - state.refill, 0) * CLAIM_RATE)
         state.refill = time
-        if state.tokens < 1 then return end
+        if state.tokens < 1 then
+            sendDebugResult(owner, command, index, pellet, false, "rate_limited", 0, owner:GetShootPos(), owner:GetShootPos())
+            return
+        end
         state.tokens = state.tokens - 1
 
         local id = claimKey(weapon, command, index, pellet)
         local entry = state.entries[id]
         if entry and (entry.resolved or entry.claim) then return end
-        local claim = {target = target, p = p, y = y}
+        local claim = {target = target, p = p, y = y, command = command, index = index, pellet = pellet}
         if entry then
             entry.claim = claim
         else
@@ -896,10 +1080,11 @@ function Fire(weapon, hitpos, shotIndex)
         local pelletSeed = seed
         local dir
         dir, seed = spreadDirection(angles, cone, seed)
-        local actorHit, damagedProp, claimed = false, false, nil
+        local actorHit, damagedProp, claimed, claimedPos, visited = false, false, nil, nil, false
         -- the round's current leg, and the path before it: a ricochet starts a new leg
         local legStart, legDir, travelled = start, dir, 0
         local function visit(tr, energy)
+            visited = true
             local actor = isActor(tr.Entity)
             -- prediction traces the same round, but only the server damages anything
             if SERVER then
@@ -909,11 +1094,18 @@ function Fire(weapon, hitpos, shotIndex)
                 applyDamage(weapon, owner, tr, legDir, legStart, energy, travelled)
             elseif not claimed and isTarget(tr.Entity) then
                 claimed = tr.Entity
+                claimedPos = tr.HitPos
             end
+            notifyPostFireBullets(owner, weapon, bullet, tr, legDir, range)
+            debugDrawShot(context, tr, actor)
             -- world impacts show at once, blood only from the server: a predicted miss can't fake a hit
             if SERVER or not actor then impact(tr, not actor and excludeOwner or nil, weapon) end
         end
         local last = walkRound(context, start, dir, range, pen, visit)
+        if not visited and last then
+            notifyPostFireBullets(owner, weapon, bullet, last, legDir, range)
+            debugDrawShot(context, last, false)
+        end
         if SERVER then mwc_bullet_fx.Whizby(owner, start, last.HitPos, weapon) end
         local firstHit = last.HitPos
         -- Infinite Warfare's ricochet rounds (SWEP:IWRicochet's rule): off the world or a prop, mirrored about the
@@ -927,18 +1119,24 @@ function Fire(weapon, hitpos, shotIndex)
             legDir = legDir - normal * (2 * legDir:Dot(normal))
             legStart = last.HitPos + normal * RICOCHET_LIFT
             if SERVER then mwc_bullet_fx.PlayAt("MWC_IW7.EnergyImpact.ricochet", last.HitPos) end
+            visited = false
             last = walkRound(context, legStart, legDir, remaining, pen, visit)
+            if not visited and last then
+                notifyPostFireBullets(owner, weapon, bullet, last, legDir, remaining)
+                debugDrawShot(context, last, false)
+            end
             if SERVER then mwc_bullet_fx.Whizby(owner, legStart, last.HitPos, weapon) end
             if bullet.Tracer then mwc_iw7vfx.TracerSegment(weapon, legStart, last.HitPos, excludeOwner) end
             bounces = bounces - 1
         end
         if not isvector(hitpos) then
             if CLIENT and claimed then
-                reportClaim(weapon, shotIndex, pellet, claimed, offset)
+                reportClaim(weapon, shotIndex, pellet, claimed, offset, claimedPos)
             elseif excludeOwner then
                 rememberShot({weapon = weapon, owner = owner, bullet = bullet, context = context, base = base,
                     offset = offset, start = start, cone = cone, seed = pelletSeed, range = range, pen = pen,
-                    time = time, actorHit = actorHit, damagedProp = damagedProp}, shotIndex, pellet)
+                    time = time, actorHit = actorHit, damagedProp = damagedProp, serverHitPos = firstHit},
+                    shotIndex, pellet)
             end
         end
         if bullet.Tracer then weapon:FireTracer(firstHit, true, excludeOwner ~= nil) end

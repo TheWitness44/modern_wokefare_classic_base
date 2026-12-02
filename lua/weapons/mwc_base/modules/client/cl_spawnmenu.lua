@@ -388,6 +388,9 @@ hook.Add("PopulateToolMenu", "MWC_MenuSettings", function()
 		
 		panel:CheckBox(MWCLTL.Get("SpawnMenu_Debug_Text8"), "mgbase_debug_projectiles")
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_Debug_Help7"))
+
+		panel:CheckBox("Ghosts Hitreg Debug", "mgbase_debug_hitreg")
+		panel:ControlHelp("Draw Ghosts hitreg traces, rewound hitboxes, and unacknowledged client hits (requires developer 1).")
 		
 		panel:CheckBox(MWCLTL.Get("SpawnMenu_Debug_Text9"), "mgbase_debug_vmrender")
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_Debug_Help8"))
@@ -437,6 +440,12 @@ hook.Add("PopulateToolMenu", "MWC_MenuSettings", function()
 
 		mwc_hitreg.BuildMenu(panel)
 
+		panel:NumSlider("Modern CoD Near-Miss", "mgbase_sv_projectile_nearmiss", 0, 6, 1)
+		panel:ControlHelp("Modern CoD projectile near-miss hull half-size in Source units (0 disables).")
+
+		panel:NumSlider("Ghosts Near-Miss", "mgbase_sv_ghosts_nearmiss", 0, 6, 1)
+		panel:ControlHelp("CoD Ghosts actor head/body near-miss allowance in Source units (0 disables).")
+
 		panel:CheckBox("Ghosts Dual Render", "mgbase_sv_ghosts_dualrender")
 		panel:ControlHelp("Zoom only through 3x+ scope lenses, blurring the outside view.")
 
@@ -470,6 +479,10 @@ hook.Add("PopulateToolMenu", "MWC_MenuSettings", function()
 		panel:TextEntry(MWCLTL.Get("SpawnMenu_SC_Text10"), "mgbase_sv_customization_limit")
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_SC_Help10"))
 
+		mwc_server_settings.Route(panel)
+	end)
+
+	spawnmenu.AddToolMenuOption("Options", "mwc_options", "mwc_npc_config", "NPC Config", "", "", function(panel)
 		-- NPC Spawns: Vanilla / Randomized MWC / Specific MWC Weapon (with icon + name dropdown picker)
 		local cvNpcMode = GetConVar("mgbase_sv_npc_weapons")
 		local cvNpcClass = GetConVar("mgbase_sv_npc_weapon_class")
@@ -712,6 +725,94 @@ hook.Add("PopulateToolMenu", "MWC_MenuSettings", function()
 
 		panel:CheckBox("NPC Weapon Drops", "mgbase_sv_npc_weapon_drops")
 		panel:ControlHelp("Allow NPCs using MWC weapons to drop their weapon on death.")
+
+		-- Weapon Restrictions (Weapon Class or Ammo Type)
+		local cvRestrictMode = GetConVar("mgbase_sv_npc_restrict_mode")
+		local rMode = cvRestrictMode and math.Clamp(cvRestrictMode:GetInt(), 0, 1) or 0
+		local restrictCombo = panel:ComboBox("Restriction Mode", "mgbase_sv_npc_restrict_mode")
+		restrictCombo:SetWide(200)
+		restrictCombo:SetSortItems(false)
+		restrictCombo:AddChoice("Weapon Class", 0, rMode == 0)
+		restrictCombo:AddChoice("Ammo Type", 1, rMode == 1)
+		panel:ControlHelp("Filter randomized NPC weapon spawns by weapon class or ammo type.")
+
+		local classAllowRows = {}
+		for _, def in ipairs(MWC_NPCWeapons and MWC_NPCWeapons.WEAPON_CLASSES or {}) do
+			local cb = panel:CheckBox("Allow " .. def.name, "mgbase_sv_npc_allow_class_" .. def.id)
+			classAllowRows[#classAllowRows + 1] = cb:GetParent()
+		end
+
+		local ammoAllowRows = {}
+		for _, def in ipairs(MWC_NPCWeapons and MWC_NPCWeapons.AMMO_TYPES or {}) do
+			local cb = panel:CheckBox("Allow " .. def.name, "mgbase_sv_npc_allow_ammo_" .. def.id)
+			ammoAllowRows[#ammoAllowRows + 1] = cb:GetParent()
+		end
+
+		-- Per-Category Damage Multipliers (Weapon Class or Ammo Type)
+		local cvDmgMode = GetConVar("mgbase_sv_npc_dmg_mode")
+		local dMode = cvDmgMode and math.Clamp(cvDmgMode:GetInt(), 0, 1) or 0
+		local dmgCombo = panel:ComboBox("Damage Scaling Mode", "mgbase_sv_npc_dmg_mode")
+		dmgCombo:SetWide(200)
+		dmgCombo:SetSortItems(false)
+		dmgCombo:AddChoice("Weapon Class", 0, dMode == 0)
+		dmgCombo:AddChoice("Ammo Type", 1, dMode == 1)
+		panel:ControlHelp("Reduce or scale NPC damage per weapon class or ammo type (1.0 = normal, 0.5 = 50% reduction).")
+
+		local classDmgRows = {}
+		for _, def in ipairs(MWC_NPCWeapons and MWC_NPCWeapons.WEAPON_CLASSES or {}) do
+			local sl = panel:NumSlider(def.name, "mgbase_sv_npc_dmg_class_" .. def.id, 0, 2, 2)
+			classDmgRows[#classDmgRows + 1] = sl:GetParent()
+		end
+
+		local ammoDmgRows = {}
+		for _, def in ipairs(MWC_NPCWeapons and MWC_NPCWeapons.AMMO_TYPES or {}) do
+			local sl = panel:NumSlider(def.name, "mgbase_sv_npc_dmg_ammo_" .. def.id, 0, 2, 2)
+			ammoDmgRows[#ammoDmgRows + 1] = sl:GetParent()
+		end
+
+		local function setRowGroupVisible(rows, show)
+			for _, row in ipairs(rows) do
+				if IsValid(row) then
+					if row:GetTall() > 0 then row.m_OrigTall = row:GetTall() end
+					row:SetVisible(show)
+					if show then
+						row:SizeToChildren(false, true)
+						if row:GetTall() <= 0 then row:SetTall(row.m_OrigTall or 24) end
+					else
+						row:SetTall(0)
+					end
+				end
+			end
+		end
+
+		local lastRMode, lastDMode
+		local function updateModeRows(force)
+			local curR = cvRestrictMode and cvRestrictMode:GetInt() or 0
+			local curD = cvDmgMode and cvDmgMode:GetInt() or 0
+			local changed = false
+			if force or curR ~= lastRMode then
+				lastRMode = curR
+				setRowGroupVisible(classAllowRows, curR == 0)
+				setRowGroupVisible(ammoAllowRows, curR == 1)
+				changed = true
+			end
+			if force or curD ~= lastDMode then
+				lastDMode = curD
+				setRowGroupVisible(classDmgRows, curD == 0)
+				setRowGroupVisible(ammoDmgRows, curD == 1)
+				changed = true
+			end
+			if changed then
+				panel:InvalidateLayout(true)
+			end
+		end
+
+		local baseRestrictThink = restrictCombo.Think
+		restrictCombo.Think = function(self, ...)
+			if baseRestrictThink then baseRestrictThink(self, ...) end
+			updateModeRows(false)
+		end
+		updateModeRows(true)
 
 		mwc_server_settings.Route(panel)
 	end)

@@ -81,13 +81,16 @@ local function blast(grenade)
         local point = target:NearestPoint(origin)
         local tr = util.TraceLine({start = origin, endpos = target:WorldSpaceCenter(), filter = grenade,
             mask = MASK_SHOT})
-        if tr.Hit and tr.Entity ~= target then continue end
+        if tr.Hit and tr.Entity ~= target then
+            local trNear = util.TraceLine({start = origin, endpos = point, filter = grenade, mask = MASK_SHOT})
+            if trNear.Hit and trNear.Entity ~= target then continue end
+        end
         local damage = Lerp(math.min(origin:Distance(point) / radius, 1), grenade.InnerDamage, grenade.OuterDamage)
         local info = DamageInfo()
         info:SetAttacker(attacker)
         info:SetInflictor(IsValid(grenade.Weapon) and grenade.Weapon or grenade)
         info:SetDamage(damage)
-        info:SetDamageType(DMG_BLAST + DMG_AIRBOAT)
+        info:SetDamageType(target:GetClass() == "npc_strider" and DMG_GENERIC or bit.bor(DMG_BLAST, DMG_AIRBOAT))
         info:SetDamagePosition(point)
         local push = point - origin
         push:Normalize()
@@ -97,6 +100,7 @@ local function blast(grenade)
 end
 
 function ENT:Explode(colData)
+    self.m_CustomBlast = true
     blast(self)
     BaseClass.Explode(self, colData)
 end
