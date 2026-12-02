@@ -486,13 +486,14 @@ hook.Add("PopulateToolMenu", "MWC_MenuSettings", function()
 		-- NPC Spawns: Vanilla / Randomized MWC / Specific MWC Weapon (with icon + name dropdown picker)
 		local cvNpcMode = GetConVar("mgbase_sv_npc_weapons")
 		local cvNpcClass = GetConVar("mgbase_sv_npc_weapon_class")
-		local npcMode = cvNpcMode and math.Clamp(cvNpcMode:GetInt(), 0, 2) or 0
+		local npcMode = cvNpcMode and math.Clamp(cvNpcMode:GetInt(), 0, 3) or 0
 		local npcCombo = panel:ComboBox("NPC Spawns", "mgbase_sv_npc_weapons")
 		npcCombo:SetWide(200)
 		npcCombo:SetSortItems(false)
 		npcCombo:AddChoice("Vanilla Weapons", 0, npcMode == 0)
 		npcCombo:AddChoice("Randomized Weapons", 1, npcMode == 1)
 		npcCombo:AddChoice("Specific Weapon", 2, npcMode == 2)
+		npcCombo:AddChoice("Match Original", 3, npcMode == 3)
 		panel:ControlHelp("Choose what weapons gun-using NPCs spawn with.")
 
 		local specificHolder = vgui.Create("DPanel", panel)

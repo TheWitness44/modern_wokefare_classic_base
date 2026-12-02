@@ -3,7 +3,7 @@ AddCSLuaFile()
 local FLAGS = {FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY}
 
 local cvNpcMode = CreateConVar("mgbase_sv_npc_weapons", "0", FLAGS,
-    "NPC weapon spawn mode: 0 = Vanilla Weapons, 1 = Randomized Weapons, 2 = Specific Weapon", 0, 2)
+    "NPC weapon spawn mode: 0 = Vanilla Weapons, 1 = Randomized Weapons, 2 = Specific Weapon, 3 = Match Original", 0, 3)
 local cvNpcClass = CreateConVar("mgbase_sv_npc_weapon_class", "", FLAGS,
     "Specific MWC weapon class given to gun-using NPCs when mgbase_sv_npc_weapons is 2")
 local cvNpcDamage = CreateConVar("mgbase_sv_npc_damage", "1", FLAGS,
@@ -237,7 +237,65 @@ local function isWeaponCapableNPC(npc)
     return true
 end
 
-local function pickWeaponClass(mode)
+local ORIG_WEAPON_MATCH = {
+    weapon_pistol = {pistol = true},
+    weapon_357 = {pistol = true},
+    weapon_alyxgun = {pistol = true, smg = true},
+    weapon_smg1 = {smg = true},
+    weapon_shotgun = {shotgun = true},
+    weapon_annabelle = {shotgun = true, sniper = true},
+    weapon_ar2 = {ar = true, lmg = true},
+    weapon_crossbow = {sniper = true},
+    weapon_rpg = {launcher = true}
+}
+
+local NPC_CLASS_MATCH = {
+    npc_metropolice = {pistol = true, smg = true},
+    npc_combine_s = {ar = true, smg = true, lmg = true, shotgun = true, sniper = true},
+    npc_alyx = {pistol = true, smg = true},
+    npc_barney = {pistol = true, smg = true, ar = true},
+    npc_monk = {shotgun = true, sniper = true},
+    npc_citizen = {pistol = true, smg = true, ar = true, shotgun = true, sniper = true, launcher = true}
+}
+
+local function matchClassesForNPC(npc, curWep)
+    if IsValid(curWep) then
+        local cls = string.lower(curWep:GetClass() or "")
+        if ORIG_WEAPON_MATCH[cls] then
+            return ORIG_WEAPON_MATCH[cls]
+        end
+        local ammoName = curWep.Primary and isstring(curWep.Primary.Ammo) and string.lower(curWep.Primary.Ammo) or ""
+        if ammoName == "" and curWep.GetPrimaryAmmoType then
+            local id = curWep:GetPrimaryAmmoType()
+            if id and id > 0 then
+                ammoName = string.lower(game.GetAmmoName(id) or "")
+            end
+        end
+        if ammoName == "pistol" or ammoName == "357" then return {pistol = true} end
+        if ammoName == "smg1" then return {smg = true} end
+        if ammoName == "buckshot" then return {shotgun = true} end
+        if ammoName == "ar2" then return {ar = true, lmg = true} end
+        if ammoName == "xbowbolt" or ammoName == "sniperpenetratedround" then return {sniper = true} end
+        if ammoName == "rpg_round" or ammoName == "smg1_grenade" then return {launcher = true} end
+
+        local ht = string.lower(curWep.HoldType or (curWep.GetHoldType and curWep:GetHoldType()) or "")
+        if ht == "pistol" or ht == "revolver" then return {pistol = true} end
+        if ht == "smg" then return {smg = true} end
+        if ht == "shotgun" then return {shotgun = true} end
+        if ht == "rpg" then return {launcher = true} end
+        if ht == "crossbow" then return {sniper = true} end
+        if ht == "ar2" then return {ar = true, lmg = true} end
+    end
+
+    if IsValid(npc) then
+        local npcMatch = NPC_CLASS_MATCH[string.lower(npc:GetClass() or "")]
+        if npcMatch then return npcMatch end
+    end
+
+    return nil
+end
+
+local function pickWeaponClass(mode, npc, curWep)
     local eligible = MWC_NPCWeapons.GetEligibleWeapons()
     if #eligible == 0 then return nil end
 
@@ -254,9 +312,10 @@ local function pickWeaponClass(mode)
         end
     end
 
+    local matched = mode == 3 and matchClassesForNPC(npc, curWep) or nil
     local pool = {}
     for _, item in ipairs(eligible) do
-        if MWC_NPCWeapons.IsWeaponAllowed(item) then
+        if MWC_NPCWeapons.IsWeaponAllowed(item) and (not matched or matched[item.weaponClass]) then
             pool[#pool + 1] = item
         end
     end
@@ -273,9 +332,9 @@ local function equipMWCWeapon(npc)
     local curWep = npc.GetActiveWeapon and npc:GetActiveWeapon() or nil
     local isAlreadyMWC = IsValid(curWep) and weapons.IsBasedOn(curWep:GetClass(), "mwc_base")
 
-    if curMode == 1 and isAlreadyMWC then return end
+    if (curMode == 1 or curMode == 3) and isAlreadyMWC then return end
 
-    local targetClass = pickWeaponClass(curMode)
+    local targetClass = pickWeaponClass(curMode, npc, curWep)
     if not targetClass then return end
 
     if IsValid(curWep) and curWep:GetClass() == targetClass then return end
