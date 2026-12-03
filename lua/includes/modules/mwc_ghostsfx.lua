@@ -195,6 +195,15 @@ local cvSmokeShots = CreateClientConVar("mwc_ghostsfx_smoke_shots", "4", true, f
     "Smoke kept from this many recent shots per weapon (0 = all, as in Ghosts)")
 local cvShells = CreateClientConVar("mwc_ghostsfx_shells", "1", true, false,
     "Draw the games' spent shells (MW2's, Ghosts', Infinite Warfare's)")
+local cvMaxShells = CreateClientConVar("mwc_ghostsfx_max_shells", "48", true, false,
+    "Maximum active spent shell models drawn at once", 0, 512)
+local cvShellBlur = CreateClientConVar("mwc_ghostsfx_shell_blur", "0", true, false,
+    "Draw MW2's 5x motion-blur duplicate shell models in first person (expensive)", 0, 1)
+local cvMaxLights = CreateClientConVar("mwc_ghostsfx_max_lights", "1", true, false,
+    "Maximum simultaneous muzzle dynamic lights (0 = unlimited, 1 = fastest)", 0, 8)
+
+local SKIPPED_TARGETS = {_rt_WaterReflection = true, _rt_WaterRefraction = true}
+local SHELL_DRAW_RANGE_SQR = 1024 * 1024
 
 local floor, min, max, sqrt, random = math.floor, math.min, math.max, math.sqrt, math.random
 local band = bit.band
@@ -443,6 +452,8 @@ local function pooledModel(path)
     ent = ClientsideModel(path, RENDERGROUP_TRANSLUCENT)
     if not IsValid(ent) then return end
     ent:SetNoDraw(true)
+    ent:DrawShadow(false)
+    ent:DestroyShadow()
     modelPool[path] = ent
     return ent
 end
@@ -572,7 +583,13 @@ local function spawnElement(inst, el, now, sparkIndex)
     end
 
     if el.t == "m" then
-        if modelCount >= MAX_MODELS then return end
+        if inst.follows and not cvShellBlur:GetBool() then
+            local ctrl = inst.control or inst
+            if ctrl.spawnedShell then return end
+            ctrl.spawnedShell = true
+        end
+        local maxModels = min(MAX_MODELS, max(0, cvMaxShells:GetInt()))
+        if modelCount >= maxModels then return end
         local path = defs.models[el.assets[random(#el.assets)]]
         if not path then return end
         p.model = pooledModel(path)
@@ -1015,12 +1032,16 @@ local function followStep(p, now)
     p.control.landed = true
 end
 
+local shellNextPos = Vector()
+local shellTraceOut = {}
+local shellTraceTbl = {collisiongroup = COLLISION_GROUP_DEBRIS, output = shellTraceOut}
+
 function extendedStep(p, now)
     if p.follows then return followStep(p, now) end
     if not p.physPos or p.resting or now <= p.physTime then return end
-    -- At most eight swept steps after a stall. Never integrate backwards.
-    local elapsed = min(now - p.physTime, 0.25)
-    local steps = min(8, max(1, math.ceil(elapsed * 120)))
+    -- At most two swept steps per frame (60 Hz cadence) so FPS dips never trigger a trace spiral.
+    local elapsed = min(now - p.physTime, 0.1)
+    local steps = min(2, max(1, math.ceil(elapsed * 60)))
     local dt = elapsed / steps
     for _ = 1, steps do
         local t = p.physTime + dt
@@ -1028,10 +1049,22 @@ function extendedStep(p, now)
         p.physVel = p.physVel + (v - p.lastGraph)
         p.lastGraph = v
         if p.boostEnd and t < p.boostEnd then p.physVel = p.physVel * (1 + p.boost * dt) end
-        local nextPos = p.physPos + p.physVel * dt - Vector(0, 0, 0.5 * p.grav * dt * dt)
-        p.physVel.z = p.physVel.z - p.grav * dt
-        local tr = p.collision and util.TraceLine({start = p.physPos, endpos = nextPos,
-            mask = p.model and SHELL_MASK or MASK_SOLID, filter = p.filter, collisiongroup = COLLISION_GROUP_DEBRIS})
+        local pp, pv = p.physPos, p.physVel
+        shellNextPos:SetUnpacked(
+            pp.x + pv.x * dt,
+            pp.y + pv.y * dt,
+            pp.z + pv.z * dt - 0.5 * p.grav * dt * dt
+        )
+        pv.z = pv.z - p.grav * dt
+        local tr
+        if p.collision then
+            shellTraceTbl.start = pp
+            shellTraceTbl.endpos = shellNextPos
+            shellTraceTbl.mask = p.model and SHELL_MASK or MASK_SOLID
+            shellTraceTbl.filter = p.filter
+            util.TraceLine(shellTraceTbl)
+            tr = shellTraceOut
+        end
         if tr and tr.Hit then
             local hitVelocity = Vector(p.physVel)
             p.physPos = tr.HitPos + tr.HitNormal * 0.05
@@ -1060,7 +1093,7 @@ function extendedStep(p, now)
                 break
             end
         else
-            p.physPos = nextPos
+            pp:Set(shellNextPos)
         end
         p.physTime = t
     end
@@ -1076,42 +1109,56 @@ local function lyingFlat(ang, normal)
     return y:Cross(normal):AngleEx(normal)
 end
 
+local shellAngScratch = Angle()
+
 -- model: the clientside model to draw it with (the particle's own by default)
 function drawModelParticle(p, pos, age, r, g, b, alpha, scale, model)
     model = model or p.model
     if not IsValid(model) then return end
-    if p.restAngle then
-        model:SetPos(pos)
-        model:SetAngles(p.restAngle)
-        model:SetModelScale(max(scale * p.scale, 0.001), 0)
-        model:SetupBones()
+    local ang = p.restAngle
+    if not ang then
+        age = p.restAge or age
+        shellAngScratch:SetUnpacked(p.startAng.p + p.spin.p * age, p.startAng.y + p.spin.y * age,
+            p.startAng.r + p.spin.r * age)
+        local base = p.baseAng
+        if p.follows then
+            local fr = p.frame
+            base = Vector(fr.fx, fr.fy, fr.fz):AngleEx(Vector(fr.ux, fr.uy, fr.uz))
+        end
+        _, ang = LocalToWorld(vector_origin, shellAngScratch, vector_origin, base)
+        if p.restNormal then
+            ang = lyingFlat(ang, p.restNormal)
+            p.restAngle = ang
+        end
+    end
+    local sc = max(scale * p.scale, 0.001)
+    if model.m_LastScale ~= sc then
+        model:SetModelScale(sc, 0)
+        model.m_LastScale = sc
+    end
+    model:SetRenderOrigin(pos)
+    model:SetRenderAngles(ang)
+    model:SetupBones()
+    if not p.follows then
+        -- Cache ambient light color once (and once on rest) and bypass engine dynamic lighting on world shells so
+        -- active muzzle DynamicLights don't multiply per-shell DrawModel cost.
+        if not p.lr or (p.resting and not p.restLit) then
+            local c = render.GetLightColor(pos)
+            p.lr, p.lg, p.lb = math.Clamp(c.x + 0.12, 0.12, 1.25), math.Clamp(c.y + 0.12, 0.12, 1.25),
+                math.Clamp(c.z + 0.12, 0.12, 1.25)
+            if p.resting then p.restLit = true end
+        end
+        render.SuppressEngineLighting(true)
+        render.SetColorModulation(math.Clamp(r * p.lr, 0, 1.25), math.Clamp(g * p.lg, 0, 1.25),
+            math.Clamp(b * p.lb, 0, 1.25))
+        render.SetBlend(math.Clamp(alpha, 0, 1))
+        model:DrawModel()
+        render.SuppressEngineLighting(false)
+    else
         render.SetColorModulation(math.Clamp(r, 0, 1), math.Clamp(g, 0, 1), math.Clamp(b, 0, 1))
         render.SetBlend(math.Clamp(alpha, 0, 1))
         model:DrawModel()
-        render.SetBlend(1)
-        render.SetColorModulation(1, 1, 1)
-        return
     end
-    age = p.restAge or age
-    local localAng = Angle(p.startAng.p + p.spin.p * age, p.startAng.y + p.spin.y * age,
-        p.startAng.r + p.spin.r * age)
-    local base = p.baseAng
-    if p.follows then
-        local fr = p.frame
-        base = Vector(fr.fx, fr.fy, fr.fz):AngleEx(Vector(fr.ux, fr.uy, fr.uz))
-    end
-    local _, ang = LocalToWorld(vector_origin, localAng, vector_origin, base)
-    if p.restNormal then
-        ang = lyingFlat(ang, p.restNormal)
-        p.restAngle = ang
-    end
-    model:SetPos(pos)
-    model:SetAngles(ang)
-    model:SetModelScale(max(scale * p.scale, 0.001), 0)
-    model:SetupBones()
-    render.SetColorModulation(math.Clamp(r, 0, 1), math.Clamp(g, 0, 1), math.Clamp(b, 0, 1))
-    render.SetBlend(math.Clamp(alpha, 0, 1))
-    model:DrawModel()
     render.SetBlend(1)
     render.SetColorModulation(1, 1, 1)
 end
@@ -1149,8 +1196,10 @@ local function vertex(pos, u, v, r, g, b, a)
     mesh.AdvanceVertex()
 end
 
+local shellDrawPos = Vector()
+
 -- evaluates a pass's particles into `quads`; drops the expired ones
-local function build(list, now, ex, ey, ez, hide)
+local function build(list, now, ex, ey, ez, fx, fy, fz, hide)
     local n = 0
     local i = 1
     while i <= #list do
@@ -1191,7 +1240,12 @@ local function build(list, now, ex, ey, ez, hide)
                     if p.follows then
                         flying[#flying + 1] = p
                     else
-                        drawModelParticle(p, Vector(x, y, z), age, r, g, b, a * fade, size)
+                        local dx, dy, dz = x - ex, y - ey, z - ez
+                        local distSqr = dx * dx + dy * dy + dz * dz
+                        if distSqr <= SHELL_DRAW_RANGE_SQR and (distSqr <= 1024 or dx * fx + dy * fy + dz * fz > -32) then
+                            shellDrawPos:SetUnpacked(x, y, z)
+                            drawModelParticle(p, shellDrawPos, age, r, g, b, a * fade, size)
+                        end
                     end
                     continue
                 end
@@ -1308,9 +1362,10 @@ local function draw(list, hide)
     local now = UnPredictedCurTime()
     local eye, ang = EyePos(), EyeAngles()
     local ex, ey, ez = eye:Unpack()
+    local fx, fy, fz = ang:Forward():Unpack()
     local rx, ry, rz = ang:Right():Unpack()
     local ux, uy, uz = ang:Up():Unpack()
-    local n = build(list, now, ex, ey, ez, hide)
+    local n = build(list, now, ex, ey, ez, fx, fy, fz, hide)
     local i = 1
     while i <= n do
         local mat, kind = quads[i].p.mat, quads[i].p.kind
@@ -1351,6 +1406,8 @@ local function viewPassModel(path)
     ent = ClientsideModel(path, RENDERGROUP_VIEWMODEL)
     if not IsValid(ent) then return end
     ent:SetNoDraw(true)
+    ent:DrawShadow(false)
+    ent:DestroyShadow()
     ent:SetRenderMode(RENDERMODE_ENVIROMENTAL)
     viewModelPool[path] = ent
     return ent
@@ -1385,8 +1442,10 @@ hook.Add("PostDrawViewModel", "mwc_ghostsfx", function(vm, ply, weapon)
     draw(view, lensOpen())
 end)
 
-hook.Add("PostDrawTranslucentRenderables", "mwc_ghostsfx", function(depth, skybox)
-    if depth or skybox then return end
+hook.Add("PostDrawTranslucentRenderables", "mwc_ghostsfx", function(depth, skybox, skybox3D)
+    if depth or skybox3D or skybox and skybox3D == nil then return end
+    local target = render.GetRenderTarget()
+    if target and SKIPPED_TARGETS[target:GetName()] then return end
     local mats = warm.mats
     if #mats > 0 then
         for _ = 1, min(warm.matsPerFrame, #mats) do
@@ -1469,31 +1528,57 @@ hook.Add("Think", "mwc_ghostsfx", function()
         end
     end
 
-    -- muzzle lights: one per weapon, radius capped
+    -- muzzle lights: capped concurrently (view light prioritized, then closest) so multiple shooters don't stack
+    -- Source dynamic lightmap rebuilds and per-shell lighting
     if next(lights) ~= nil then
         passStamp = passStamp + 1
         local cap = cvLightRadius:GetFloat()
+        local maxLights = cvMaxLights:GetInt()
+        local eye = EyePos()
+        local ex, ey, ez = eye:Unpack()
+        local candidates = {}
+        local nCand = 0
         for src, p in pairs(lights) do
             local u = max(now - p.born, 0) / p.life
             local fr = p.frame
             if u >= 1 or not frameValid(fr) or not cvLights:GetBool() or p.control and p.control.kill then
+                local dl = DynamicLight(p.lightId)
+                if dl then dl.dietime = CurTime() end
                 lights[src] = nil
             else
-                local r, g, b, _, hdr, _, radius, _, intensity = visual(p, p.el, u)
                 local x = fr.px + fr.fx * p.ox + fr.lx * p.oy + fr.ux * p.oz
                 local y = fr.py + fr.fy * p.ox + fr.ly * p.oy + fr.uy * p.oz
                 local z = fr.pz + fr.fz * p.ox + fr.lz * p.oy + fr.uz * p.oz
                 if p.view then x, y, z = viewToWorld(x, y, z) end
-                local dl = DynamicLight(p.lightId)
-                if dl then
-                    lightPosScratch:SetUnpacked(x, y, z)
-                    dl.pos = lightPosScratch
-                    dl.r, dl.g, dl.b = min(r, 1) * 255, min(g, 1) * 255, min(b, 1) * 255
-                    dl.brightness = intensity * hdr
-                    dl.size = min(radius * p.scale, cap)
-                    dl.decay = 0
-                    dl.dietime = CurTime() + 0.05
-                end
+                local dx, dy, dz = x - ex, y - ey, z - ez
+                nCand = nCand + 1
+                candidates[nCand] = {
+                    p = p, u = u, x = x, y = y, z = z,
+                    prio = p.view and -1 or (dx * dx + dy * dy + dz * dz)
+                }
+            end
+        end
+        if maxLights > 0 and nCand > maxLights then
+            table.sort(candidates, function(a, b) return a.prio < b.prio end)
+            for i = maxLights + 1, nCand do
+                local dl = DynamicLight(candidates[i].p.lightId)
+                if dl then dl.dietime = CurTime() end
+            end
+            nCand = maxLights
+        end
+        for i = 1, nCand do
+            local c = candidates[i]
+            local p = c.p
+            local r, g, b, _, hdr, _, radius, _, intensity = visual(p, p.el, c.u)
+            local dl = DynamicLight(p.lightId)
+            if dl then
+                lightPosScratch:SetUnpacked(c.x, c.y, c.z)
+                dl.pos = lightPosScratch
+                dl.r, dl.g, dl.b = min(r, 1) * 255, min(g, 1) * 255, min(b, 1) * 255
+                dl.brightness = intensity * hdr
+                dl.size = min(radius * p.scale, cap)
+                dl.decay = 0
+                dl.dietime = CurTime() + 0.05
             end
         end
     end

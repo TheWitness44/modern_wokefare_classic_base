@@ -143,6 +143,10 @@ function ENT:Draw(flags)
     if (!IsValid(w) || !w:IsCarriedByLocalPlayer()) then
         return
     end
+
+    if (!self.m_bLocalVMReady && self.EnsureLocalViewModel) then
+        self:EnsureLocalViewModel()
+    end
     
     local ply = w:GetOwner()
     local bValidPly = IsValid(ply)

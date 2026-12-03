@@ -155,10 +155,14 @@ local function drawTracer(t, now, forward)
     return true
 end
 
+local SKIPPED_TARGETS = {_rt_WaterReflection = true, _rt_WaterRefraction = true}
+
 hook.Add("PostDrawTranslucentRenderables", "mwc_iw_tracers", function(depth, skybox, skybox3D)
     -- on 2D-sky maps skybox is set in the main view too: skip the 3D skybox only, where GMod tells which it is
     if depth or skybox3D or skybox and skybox3D == nil then return end
     if #tracers == 0 then return end
+    local target = render.GetRenderTarget()
+    if target and SKIPPED_TARGETS[target:GetName()] then return end
     local now = UnPredictedCurTime()
     local forward = EyeVector()
     local screen = false

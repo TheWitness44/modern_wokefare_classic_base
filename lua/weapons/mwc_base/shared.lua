@@ -975,11 +975,14 @@ end
 function SWEP:GetAnimation(seqIndex)
     seqIndex = self:GetTranslatedAnimIndex(seqIndex)
 
-    local foundSequence
-    for index, seq in pairs(self.Animations) do
-        if (string.lower(index) == string.lower(seqIndex)) then
-            foundSequence = seq
-            break
+    local foundSequence = self.Animations[seqIndex]
+    if (!foundSequence && isstring(seqIndex)) then
+        local lowerTarget = string.lower(seqIndex)
+        for index, seq in pairs(self.Animations) do
+            if (string.lower(index) == lowerTarget) then
+                foundSequence = seq
+                break
+            end
         end
     end
 
@@ -998,19 +1001,29 @@ function SWEP:GetAnimation(seqIndex)
 end
 
 function SWEP:PlayerGesture(slot, anim)
+    local owner = self:GetOwner()
+    if (!IsValid(owner)) then
+        return
+    end
+
     if (CLIENT && IsFirstTimePredicted()) then 
-        self:GetOwner():AnimRestartGesture(slot, anim, true)
+        owner:AnimRestartGesture(slot, anim, true)
     end
     
     if SERVER then
         net.Start("mwc_tpanim", true)
         net.WriteUInt(slot, 2)
         net.WriteInt(anim, 12)
-        net.WriteEntity(self:GetOwner())
+        net.WriteEntity(owner)
         if (game.SinglePlayer()) then
-            net.Send(self:GetOwner())
+            net.Send(owner)
         else
-            net.SendOmit(self:GetOwner())
+            local filter = RecipientFilter()
+            filter:AddPVS(owner:GetPos())
+            if (owner:IsPlayer()) then
+                filter:RemovePlayer(owner)
+            end
+            net.Send(filter)
         end
     end
 end

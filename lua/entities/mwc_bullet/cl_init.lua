@@ -40,29 +40,19 @@ end
 
 function ENT:DrawBullet()
 	local pos = self:GetPos()
-	local eyePos = EyePos()
-	local angle = (pos - eyePos):Angle()
-	angle:RotateAroundAxis(EyeAngles():Right(), 90)
-	
-	local dist = math.min(pos:Distance(eyePos), 300)
+	local dist = math.min(pos:Distance(EyePos()), 300)
+	local size = dist * 0.0128
 
-	cam.Start3D2D(pos, angle, dist * 0.0004)
-		surface.SetDrawColor(255, 255, 255, 255)
-		surface.SetMaterial(flareMaterial)
-		surface.DrawTexturedRectRotated(0, 0, 32, 32, 0)
-	cam.End3D2D()
+	render.SetMaterial(flareMaterial)
+	render.DrawSprite(pos, size, size, color_white)
 end
 
 function ENT:DrawTracer()
 	local pos = self:GetPos()
-	local angle = self:GetAngles()
-	angle:RotateAroundAxis(angle:Forward(), 90)
+	local back = pos - self:GetAngles():Forward() * 76.8
 
-	cam.Start3D2D(pos, angle, 0.15)
-		surface.SetDrawColor(255, 255, 255, 255)
-		surface.SetMaterial(flareMaterial)
-		surface.DrawTexturedRectUV(-512, -3, 512, 6, 0, 0, 0.5, 1)
-	cam.End3D2D()
+	render.SetMaterial(flareMaterial)
+	render.DrawBeam(back, pos, 0.9, 0, 0.5, color_white)
 end
 
 function ENT:Think()

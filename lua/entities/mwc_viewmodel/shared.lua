@@ -39,12 +39,52 @@ function ENT:Initialize()
     if (CLIENT) then
         self:DestroyShadow()
         self:InvalidateBoneCache()
-        self:SetupBones()
 
         self:ResetSequence(0)
         self:SetCycle(0)
         self:SetPlaybackRate(1)
 
+        if (weapon.IsCarriedByLocalPlayer && weapon:IsCarriedByLocalPlayer()) then
+            self:EnsureLocalViewModel()
+        end
+
+        --fork: finishes a customization build the weapon put off because this entity didn't exist on the client yet,
+        --including when the weapon initializes after it
+        local identifier = "mg_vmbuild_fixup" .. self:EntIndex()
+
+        timer.Create(identifier, 0.1, 50, function()
+            if (!IsValid(self) || !IsValid(weapon)) then
+                timer.Remove(identifier)
+                return
+            end
+
+            if (weapon.TryFinishPendingBuild != nil) then
+                weapon:TryFinishPendingBuild()
+
+                if (weapon.m_bInitialized && !weapon.m_bPendingBuild) then
+                    timer.Remove(identifier)
+                end
+            end
+        end)
+    end
+
+    self.m_LastSequenceIndex = "INIT"
+    self.m_Tick = 0
+    
+    --old compatibility
+    --weapon.m_ViewModel = self
+end
+
+if (CLIENT) then
+    -- Only build rig/glove/c_hands clientside models, bone callbacks, and GCAL hooks when this viewmodel actually
+    -- belongs to the local player (foreign players' and bots' viewmodels never draw locally).
+    function ENT:EnsureLocalViewModel()
+        if (self.m_bLocalVMReady) then
+            return
+        end
+        self.m_bLocalVMReady = true
+
+        self:SetupBones()
         self:CreateRig()
         self:CreateGloves()
         self:CreateCHands()
@@ -98,60 +138,45 @@ function ENT:Initialize()
         hook.Add("GCALTrackStopped", self, function(self, trackID, name)
             self:GCALTrackStopped(trackID, name)
         end)
+    end
+end
 
-        --fork: finishes a customization build the weapon put off because this entity didn't exist on the client yet,
-        --including when the weapon initializes after it
-        local identifier = "mg_vmbuild_fixup" .. self:EntIndex()
-
-        timer.Create(identifier, 0.1, 50, function()
-            if (!IsValid(self) || !IsValid(weapon)) then
-                timer.Remove(identifier)
-                return
-            end
-
-            if (weapon.TryFinishPendingBuild != nil) then
-                weapon:TryFinishPendingBuild()
-
-                if (weapon.m_bInitialized && !weapon.m_bPendingBuild) then
-                    timer.Remove(identifier)
-                end
-            end
-        end)
+local function ensureAnimIDCache(vm)
+    local owner = vm:GetOwner()
+    local anims = IsValid(owner) and owner.Animations or nil
+    if (!anims) then
+        return nil, nil
     end
 
-    self.m_LastSequenceIndex = "INIT"
-    self.m_Tick = 0
-    
-    --old compatibility
-    --weapon.m_ViewModel = self
+    if (vm.m_AnimIDSource != anims) then
+        local nameToID = {}
+        local idToName = {}
+        local id = 0
+        for index, _ in SortedPairs(anims) do
+            id = id + 1
+            nameToID[string.lower(index)] = id
+            idToName[id] = index
+        end
+        vm.m_AnimIDSource = anims
+        vm.m_AnimNameToID = nameToID
+        vm.m_AnimIDToName = idToName
+    end
+
+    return vm.m_AnimNameToID, vm.m_AnimIDToName
 end
 
 function ENT:GetAnimID(weaponSequenceIndex)
-    local id = 0
-
-    for index, _ in SortedPairs(self:GetOwner().Animations) do
-        id = id + 1
-
-        if (string.lower(index) == string.lower(weaponSequenceIndex)) then
-            return id
-        end
+    local nameToID = ensureAnimIDCache(self)
+    if (!nameToID || !weaponSequenceIndex) then
+        return -1
     end
 
-    return -1
+    return nameToID[string.lower(weaponSequenceIndex)] || -1
 end
 
 function ENT:GetSequenceIndexByID(animId)
-    local id = 0
-
-    for index, _ in SortedPairs(self:GetOwner().Animations) do
-        id = id + 1
-
-        if (id == animId) then
-            return index
-        end
-    end
-
-    return nil
+    local _, idToName = ensureAnimIDCache(self)
+    return idToName && idToName[animId] || nil
 end
 
 function ENT:GetPlayerOwner()
@@ -257,13 +282,16 @@ function ENT:PlayAnimation(weaponSequenceIndex, bNoTick, startTime, bSilent) --"
     end
 
     if (SERVER) then
-        net.Start("mwc_viewmodelanim", true)
-            net.WriteEntity(self)
-            net.WriteFloat(rate)
-            net.WriteUInt(animId, 16)
-            net.WriteUInt(self.m_Tick, 16)
-            net.WriteFloat(startTime or 0)
-        net.Broadcast() 
+        local ply = weapon:GetOwner()
+        if (IsValid(ply) && ply:IsPlayer() && !ply:IsBot()) then
+            net.Start("mwc_viewmodelanim", true)
+                net.WriteEntity(self)
+                net.WriteFloat(rate)
+                net.WriteUInt(animId, 16)
+                net.WriteUInt(self.m_Tick, 16)
+                net.WriteFloat(startTime or 0)
+            net.Send(ply)
+        end
     end
 end
 
