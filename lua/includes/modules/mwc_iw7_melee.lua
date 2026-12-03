@@ -601,6 +601,7 @@ local turn = {start = -1, p = 0, y = 0}
 
 hook.Add("CreateMove", "MWCIW7Melee_ViewTurn", function(cmd)
     local ply = LocalPlayer()
+    if not IsValid(ply) or not ply:Alive() then return end
     local weapon = ply:GetActiveWeapon()
     if not IsValid(weapon) or not Uses(weapon) then return end
     local mode, result = readState(weapon)
@@ -609,17 +610,25 @@ hook.Add("CreateMove", "MWCIW7Melee_ViewTurn", function(cmd)
     local target = weapon:GetIW7MeleeTarget()
     if not IsValid(target) or not isAlive(target) then return end
 
+    local delta = target:WorldSpaceCenter() - ply:EyePos()
+    if delta:LengthSqr() < 1e-4 then return end
+
     local cfg = weapon.IW7Melee
     local ang = cmd:GetViewAngles()
+    ang.p = math.Clamp(math.NormalizeAngle(ang.p), -89, 89)
+    ang.y = math.NormalizeAngle(ang.y)
     local start = weapon:GetIW7MeleeStart()
     if turn.start ~= start then
         turn.start, turn.p, turn.y = start, ang.p, ang.y
     end
-    local want = (target:WorldSpaceCenter() - ply:EyePos()):Angle()
+    local want = delta:Angle()
+    local wantP = math.Clamp(math.NormalizeAngle(want.p), -89, 89)
     local f = math.min(cfg.ViewLerp * FrameTime(), 1)
-    local p = ang.p + math.AngleDifference(want.p, ang.p) * f
+    local p = ang.p + math.AngleDifference(wantP, ang.p) * f
     local y = ang.y + math.AngleDifference(want.y, ang.y) * f
-    ang.p = turn.p + math.Clamp(math.AngleDifference(p, turn.p), -cfg.MaxPitch, cfg.MaxPitch)
-    ang.y = turn.y + math.Clamp(math.AngleDifference(y, turn.y), -cfg.MaxYaw, cfg.MaxYaw)
+    ang.p = math.Clamp(turn.p + math.Clamp(math.AngleDifference(p, turn.p), -cfg.MaxPitch, cfg.MaxPitch), -89, 89)
+    ang.y = math.NormalizeAngle(turn.y + math.Clamp(math.AngleDifference(y, turn.y), -cfg.MaxYaw, cfg.MaxYaw))
+    if ang.p ~= ang.p or ang.y ~= ang.y then return end
+    ang.r = 0
     cmd:SetViewAngles(ang)
 end)

@@ -450,7 +450,10 @@ end
 local function bonePos(ent, name)
     local bone = ent:LookupBone(name)
     local pos = bone and ent:GetBonePosition(bone)
-    return pos or ent:WorldSpaceCenter()
+    if pos and pos.x == pos.x and pos.y == pos.y and pos.z == pos.z then
+        return pos
+    end
+    return ent:WorldSpaceCenter()
 end
 
 -- MW2's aim targets see a candidate's head from the eye (0x461010)
@@ -607,10 +610,11 @@ end
 -- a Ghosts lunge turns its victim to face the attacker; a player only when the stab kills (their view isn't Ghosts' to
 -- turn)
 local function faceAttacker(ent, ply, damage)
-    local yaw = (ply:GetPos() - ent:GetPos()):Angle().y
+    local yaw = math.NormalizeAngle((ply:GetPos() - ent:GetPos()):Angle().y)
     if ent:IsPlayer() then
         if ent:Health() <= damage then
-            ent:SetEyeAngles(Angle(ent:EyeAngles().p, yaw, 0))
+            local p = math.Clamp(math.NormalizeAngle(ent:EyeAngles().p), -89, 89)
+            ent:SetEyeAngles(Angle(p, yaw, 0))
         end
     elseif ent:IsNPC() or ent:IsNextBot() then
         ent:SetAngles(Angle(0, yaw, 0))
@@ -1059,12 +1063,13 @@ if SERVER then return end
 local function diffTrackAngle(target, current, rate, dt)
     local gap = math.AngleDifference(target, current)
     local step = gap * rate * dt
-    if math.abs(gap) <= 0.001 or math.abs(step) > math.abs(gap) then return target end
-    return current + step
+    if math.abs(gap) <= 0.001 or math.abs(step) > math.abs(gap) then return math.NormalizeAngle(target) end
+    return math.NormalizeAngle(current + step)
 end
 
 hook.Add("CreateMove", "MWCQuickKnife_ViewTurn", function(cmd)
     local ply = LocalPlayer()
+    if not IsValid(ply) or not ply:Alive() then return end
     local weapon = ply:GetActiveWeapon()
     if not IsValid(weapon) or weapon.GetQuickKnifeState == nil then return end
     local mode, _, _, style, insane = readState(weapon)
@@ -1073,27 +1078,42 @@ hook.Add("CreateMove", "MWCQuickKnife_ViewTurn", function(cmd)
     local target = weapon:GetQuickKnifeTarget()
     if not IsValid(target) or not isAlive(target) then return end
 
+    local eye = ply:EyePos()
     local ang = cmd:GetViewAngles()
+    ang.p = math.Clamp(math.NormalizeAngle(ang.p), -89, 89)
+    ang.y = math.NormalizeAngle(ang.y)
+
     if insane and now < weapon:GetQuickKnifeContact() then
         -- the Insane Commando Lunge locks on until the stab lands
         local aimAt = style == STYLE_MW2 and bonePos(target, "ValveBiped.Bip01_Spine4") or target:WorldSpaceCenter()
-        local want = (aimAt - ply:EyePos()):Angle()
-        ang.p, ang.y = want.p, want.y
+        local delta = aimAt - eye
+        if delta:LengthSqr() < 1e-4 then return end
+        local want = delta:Angle()
+        ang.p = math.Clamp(math.NormalizeAngle(want.p), -89, 89)
+        ang.y = math.NormalizeAngle(want.y)
     elseif style == STYLE_MW2 then
         -- MELEE_INIT and MELEE_END, not the hit's own frame
         local contact = weapon:GetQuickKnifeContact()
         if now >= contact and now < contact + engine.TickInterval() then return end
-        local want = (bonePos(target, "ValveBiped.Bip01_Spine4") - ply:EyePos()):Angle()
+        local delta = bonePos(target, "ValveBiped.Bip01_Spine4") - eye
+        if delta:LengthSqr() < 1e-4 then return end
+        local want = delta:Angle()
+        local wantP = math.Clamp(math.NormalizeAngle(want.p), -89, 89)
         local dt = FrameTime()
-        ang.p = diffTrackAngle(want.p, ang.p, MW2.ViewTurnRate, dt)
+        ang.p = math.Clamp(diffTrackAngle(wantP, ang.p, MW2.ViewTurnRate, dt), -89, 89)
         ang.y = diffTrackAngle(want.y, ang.y, MW2.ViewTurnRate, dt)
     else
         if mode ~= MODE_UPPER and mode ~= MODE_LOWER then return end
-        local want = (target:WorldSpaceCenter() - ply:EyePos()):Angle()
+        local delta = target:WorldSpaceCenter() - eye
+        if delta:LengthSqr() < 1e-4 then return end
+        local want = delta:Angle()
+        local wantP = math.Clamp(math.NormalizeAngle(want.p), -89, 89)
         local f = math.min(GHOSTS.ViewTurnRate * FrameTime(), 1)
-        ang.p = ang.p + math.AngleDifference(want.p, ang.p) * f
-        ang.y = ang.y + math.AngleDifference(want.y, ang.y) * f
+        ang.p = math.Clamp(ang.p + math.AngleDifference(wantP, ang.p) * f, -89, 89)
+        ang.y = math.NormalizeAngle(ang.y + math.AngleDifference(want.y, ang.y) * f)
     end
+    if ang.p ~= ang.p or ang.y ~= ang.y then return end
+    ang.r = 0
     cmd:SetViewAngles(ang)
 end)
 
