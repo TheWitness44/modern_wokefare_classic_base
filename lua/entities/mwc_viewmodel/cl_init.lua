@@ -169,20 +169,9 @@ function ENT:CreateCHands()
         if (!self:CanDraw()) then
             return
         end
-        
-        local p = LocalPlayer()
-        local gcal = rawget(_G, "GCAL")
-        if gcal ~= nil and istable(gcal.ActiveTracks) and next(gcal.ActiveTracks) ~= nil then
-            local hands = p:GetHands()
-            if IsValid(hands) then
-                hands:SetParent(self:GetParent())
-                hands:DrawModel(flags)
-                return
-            end
-        end
-        
+
         --fork: the chosen selectable c_arms rig, or the player's own hands (mwc_hand_rigs)
-        mwc_hand_rigs.Dress(self, p:GetHands())
+        mwc_hand_rigs.Dress(self, LocalPlayer():GetHands())
 
         self:DrawModel(flags)
     end

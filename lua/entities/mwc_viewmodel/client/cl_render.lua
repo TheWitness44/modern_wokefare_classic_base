@@ -168,6 +168,24 @@ function ENT:Draw(flags)
     self:SetupBones() --makes velements and gcal work
     self.bRendering = false
 
+    if not isDepthPass then
+        local gcal = rawget(_G, "GCAL")
+        if gcal ~= nil and istable(gcal.ActiveTracks) and next(gcal.ActiveTracks) ~= nil then
+            local hooks = hook.GetTable()
+            local pdph = hooks["PreDrawPlayerHands"]
+            local renderHands = pdph and pdph["GCAL_RenderHands"]
+            if isfunction(renderHands) then
+                renderHands(self.m_CHands, self, LocalPlayer(), w, flags)
+            else
+                local pdvm = hooks["PostDrawViewModel"]
+                local renderVM = pdvm and (pdvm["GCAL_RenderVM"] or pdvm["VManip"])
+                if isfunction(renderVM) then
+                    renderVM(self, LocalPlayer(), w, flags)
+                end
+            end
+        end
+    end
+
     if (!isCustomizing()) then
         self:SetNoDraw(false)
 

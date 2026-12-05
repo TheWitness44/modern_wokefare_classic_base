@@ -27,7 +27,7 @@ if SERVER then
     local function hasSensor(weapon)
         if not IsValid(weapon) or not weapon.GetAllAttachmentsInUse then return false end
         for _, attachment in pairs(weapon:GetAllAttachmentsInUse()) do
-            if attachment.ClassName == "att_iw4_heartbeat" then return true end
+            if attachment.ClassName == "att_iw4_heartbeat" or attachment.ClassName == "att_iw5_heartbeat" then return true end
         end
         return false
     end

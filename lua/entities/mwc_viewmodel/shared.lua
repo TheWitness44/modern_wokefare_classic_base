@@ -115,16 +115,6 @@ if (CLIENT) then
                     self.m_CameraAttachment = inverse * worldMatrix
                 end
             end
-
-            local gcal = rawget(_G, "GCAL")
-            if gcal ~= nil then
-                local pdvm = hook.GetTable()["PostDrawViewModel"]
-                local renderFn = pdvm and (pdvm["GCAL_RenderVM"] or pdvm["VManip"])
-                if isfunction(renderFn) then
-                    local wep = vm:GetOwner()
-                    renderFn(vm, IsValid(wep) and wep:GetOwner() or LocalPlayer(), wep)
-                end
-            end
         end)
 
         hook.Add("GCALTrackStarted", self, function(self, trackID, name)
