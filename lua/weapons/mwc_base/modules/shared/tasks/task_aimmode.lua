@@ -54,7 +54,12 @@ function task:Think(weapon)
     if weapon:GetVariableZoom() then
         return CurTime() >= weapon:GetNextPrimaryFire()
     end
-    local delta = (CurTime() - weapon:GetNextSecondaryFire()) / (weapon:GetNextPrimaryFire() - weapon:GetNextSecondaryFire())
+    local hybrid = weapon:GetHybrid()
+    local elapsed = CurTime() - weapon:GetNextSecondaryFire()
+    local total = weapon:GetNextPrimaryFire() - weapon:GetNextSecondaryFire()
+    local delay = hybrid and (weapon:GetAimMode() == 0 and hybrid.OnSwitchDelay or hybrid.OffSwitchDelay) or 0
+    local duration = (hybrid and hybrid.SwitchDuration) or math.min(math.max(total - delay, 0), 0.25)
+    local delta = duration > 0 and math.Clamp((elapsed - delay) / duration, 0, 1) or (elapsed >= delay and 1 or 0)
 
     if (weapon:GetAimMode() > 0) then
         weapon:SetAimModeDelta(delta)

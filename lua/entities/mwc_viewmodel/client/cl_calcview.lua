@@ -469,7 +469,8 @@ local function offsets(vm, pos, ang)
     offsetsAng:SetUnpacked(0, 0, 0)
 
     -- aim offsets
-    local motion = w.GetAdsMotion and aimMode == 0 and w:GetAdsMotion()
+    local hybridMotion = w.GetAdsMotion and w:GetHybrid() and not w:HasFlag("TacStance")
+    local motion = w.GetAdsMotion and (aimMode == 0 or hybridMotion) and w:GetAdsMotion()
     if motion or (aiming and aimMode == 0) then
         aimPos:Set(vmOffsets.Aim.Pos)
         aimAng:Set(vmOffsets.Aim.Angles)
@@ -483,6 +484,24 @@ local function offsets(vm, pos, ang)
             aimAng:Add(vmOffsets.Irons.Angles)
         end
 
+        if motion and hybridMotion and vm.m_AimModeDelta > 0 then
+            alternateAimPos:Set(vmOffsets.Aim.Pos)
+            alternateAimAng:Set(vmOffsets.Aim.Angles)
+            alternateAimPos:Add(sight.HybridAimPos or w.HybridAimPos or mwc_math.ZeroVector)
+            alternateAimAng:Add(sight.HybridAimAng or w.HybridAimAngles or mwc_math.ZeroAngle)
+            local m = vm.m_AimModeDelta
+            aimPos:SetUnpacked(
+                lerp(m, aimPos.x, alternateAimPos.x),
+                lerp(m, aimPos.y, alternateAimPos.y),
+                lerp(m, aimPos.z, alternateAimPos.z)
+            )
+            aimAng:SetUnpacked(
+                lerp(m, aimAng.p, alternateAimAng.p),
+                lerp(m, aimAng.y, alternateAimAng.y),
+                lerp(m, aimAng.r, alternateAimAng.r)
+            )
+        end
+
         if motion then
             adsMotion(vm, w, motion)
         else
@@ -492,7 +511,7 @@ local function offsets(vm, pos, ang)
     end
 
     -- canted aim offsets
-    if aiming and not (w.DisableCantedReload and reloading) and (aimMode > 0 or w:HasFlag("TacStance")) then
+    if aiming and not (w.DisableCantedReload and reloading) and ((aimMode > 0 and not (motion and hybridMotion)) or w:HasFlag("TacStance")) then
         if w:GetHybrid() then
             alternateAimPos:Set(vmOffsets.Aim.Pos)
             alternateAimAng:Set(vmOffsets.Aim.Angles)

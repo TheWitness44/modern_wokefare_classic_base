@@ -57,9 +57,11 @@ end
 local LENS_OPEN = 0.9
 
 function IsLensOpen(weapon, sight)
+    local s = sight or weapon:GetSight()
+    if Is2DSight(s) then return false end
     -- a dual render lens opens with the dual view once the scope is up, which the client works out once per frame
     -- (UpdateDualRender)
-    if CLIENT and weapon.m_DualFrame == FrameNumber() and IsDualRender(sight or weapon:GetSight()) then
+    if CLIENT and weapon.m_DualFrame == FrameNumber() and IsDualRender(s) then
         return weapon.m_DualLensOpen == true
     end
     return weapon:GetAimDelta() > LENS_OPEN and isScopeMode(weapon, sight)
