@@ -200,6 +200,8 @@ function SWEP:Projectiles(shotIndex)
         missile = ents.Create("mg_iw4_hs_missile")
     elseif projClass == "mg_iw4_heat_missile" then
         missile = ents.Create("mg_iw4_heat_missile")
+    elseif projClass == "mg_iw5_hedm_missile" then
+        missile = ents.Create("mg_iw5_hedm_missile")
     else
         missile = ents.Create("mg_iw4_missile")
     end

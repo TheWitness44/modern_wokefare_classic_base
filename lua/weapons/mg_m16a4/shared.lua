@@ -52,7 +52,7 @@ SWEP.Secondary.Automatic = false
 
 SWEP.Projectile = {
     Class = "mwc_bullet",
-    Speed = 30000,
+    Speed = 37323,
     Gravity = 8,
     Penetrate = true
 }

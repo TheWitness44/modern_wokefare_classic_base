@@ -253,6 +253,36 @@ function mwc_utils.LoadInjectors(swep)
             end
         end
     end
+
+    if MWC_ATTS ~= nil and (string.StartWith(swepClass, "mg_iw5_") or swepClass == "mg_mk14" or swepClass == "mg_mk14_dmr") then
+        local hasCamo = false
+        for _, slot in pairs(swep.Customization) do
+            if istable(slot) and slot[1] == "att_camo" then
+                hasCamo = true
+                break
+            end
+        end
+        if not hasCamo then
+            local camos = {"att_camo"}
+            for _, att in ipairs({
+                "att_iw5_camo_classic", "att_iw5_camo_snow", "att_iw5_camo_multi",
+                "att_iw5_camo_d_urban", "att_iw5_camo_hex", "att_iw5_camo_choco",
+                "att_iw5_camo_snake", "att_iw5_camo_blue", "att_iw5_camo_red",
+                "att_iw5_camo_autumn", "att_iw5_camo_gold", "att_iw5_camo_marine",
+                "att_iw5_camo_winter",
+                "att_iw4_camo_desert", "att_iw4_camo_arctic", "att_iw4_camo_woodland",
+                "att_iw4_camo_digital", "att_iw4_camo_urban", "att_iw4_camo_bluetiger",
+                "att_iw4_camo_redtiger", "att_iw4_camo_fall"
+            }) do
+                if MWC_ATTS[att] ~= nil then
+                    table.insert(camos, att)
+                end
+            end
+            if #camos > 1 then
+                table.insert(swep.Customization, camos)
+            end
+        end
+    end
 end
 
 --https://gist.github.com/jrus/3197011

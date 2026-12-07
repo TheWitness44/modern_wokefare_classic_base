@@ -114,7 +114,7 @@ SWEP.UniversalSightMounts = {
 
 SWEP.Projectile = {
     Class = "mwc_bullet",
-    Speed = 30000,
+    Speed = 35827,
     Gravity = 8,
     Penetrate = true
 }

@@ -47,7 +47,7 @@ SWEP.SprintDurationScale = 1
 
 SWEP.Projectile = {
     Class = "mwc_bullet",
-    Speed = 30000,
+    Speed = 15354,
     Gravity = 8,
     Penetrate = true
 }

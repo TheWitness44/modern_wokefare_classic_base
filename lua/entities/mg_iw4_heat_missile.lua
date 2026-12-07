@@ -207,7 +207,7 @@ function ENT:Impact(tr)
     if IsValid(hit) then
         if hit:GetClass() == "mg_iw4_riotshield" then
             shieldVictim = hit:GetOwner()
-        elseif hit:IsPlayer() and IsValid(hit:GetActiveWeapon()) and hit:GetActiveWeapon():GetClass() == "mg_riotshield" then
+        elseif hit:IsPlayer() and IsValid(hit:GetActiveWeapon()) and hit:GetActiveWeapon().IW4RiotShield then
             shieldVictim = hit
         end
     end

@@ -28,6 +28,14 @@ ATTACHMENT.Reticle = {
 
 local BaseClass = MWC_GetAttachmentBaseClass(ATTACHMENT.Base)
 
+function ATTACHMENT:Stats(weapon)
+    BaseClass.Stats(self, weapon)
+    weapon.Zoom.ViewModelFovMultiplier = weapon.Zoom.ViewModelFovMultiplier * 0.85
+    weapon.Zoom.GhostsADSFOV = 50
+    weapon.Zoom.FovMultiplier = 50 / 65
+    weapon.Zoom.CanHoldBreath = false
+end
+
 -- MW2's red dot on a gun with a sight of its own (the F2000's and the TAR-21's: MW2 shows that sight for this
 -- attachment): the gun's SWEP.IW4OwnOptics.att_iw4_reddot = {Model, WorldModel, MountBone, LocalOffset, Material,
 -- Size} puts its model (bonemerged onto its own tag) and its own dot in place of this one's

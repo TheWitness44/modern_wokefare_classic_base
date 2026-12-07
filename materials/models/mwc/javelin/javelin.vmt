@@ -11,5 +11,4 @@
     "$normalmapalphaenvmapmask" "1"
     "$envmaptint" "[0.03 0.03 0.03]"
     "$envmapfresnel"    "1"
-    "$nocull" "1"
 }

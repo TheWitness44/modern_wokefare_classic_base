@@ -677,18 +677,31 @@ function ConfigureWeapon(weapon, game, class, options)
     if options.Optics and loaded("att_ghosts_variable_lens") and not findSlot(weapon, "att_ghosts_scope_lens") then
         table.insert(weapon.Customization, {"att_ghosts_scope_lens", "att_ghosts_variable_lens"})
     end
-    if game == "iw4" and loaded("att_iw4_camo_desert") and not findSlot(weapon, "att_camo") then
-        table.insert(weapon.Customization, {
-            "att_camo",
-            "att_iw4_camo_desert",
-            "att_iw4_camo_arctic",
-            "att_iw4_camo_woodland",
-            "att_iw4_camo_digital",
-            "att_iw4_camo_urban",
-            "att_iw4_camo_bluetiger",
-            "att_iw4_camo_redtiger",
-            "att_iw4_camo_fall"
-        })
+    if (game == "iw4" or game == "iw5") and not findSlot(weapon, "att_camo") then
+        local camos = {"att_camo"}
+        local iw5List = {
+            "att_iw5_camo_classic", "att_iw5_camo_snow", "att_iw5_camo_multi",
+            "att_iw5_camo_d_urban", "att_iw5_camo_hex", "att_iw5_camo_choco",
+            "att_iw5_camo_snake", "att_iw5_camo_blue", "att_iw5_camo_red",
+            "att_iw5_camo_autumn", "att_iw5_camo_gold", "att_iw5_camo_marine",
+            "att_iw5_camo_winter"
+        }
+        local iw4List = {
+            "att_iw4_camo_desert", "att_iw4_camo_arctic", "att_iw4_camo_woodland",
+            "att_iw4_camo_digital", "att_iw4_camo_urban", "att_iw4_camo_bluetiger",
+            "att_iw4_camo_redtiger", "att_iw4_camo_fall"
+        }
+        local first = game == "iw5" and iw5List or iw4List
+        local second = game == "iw5" and iw4List or iw5List
+        for _, att in ipairs(first) do
+            if loaded(att) then table.insert(camos, att) end
+        end
+        for _, att in ipairs(second) do
+            if loaded(att) then table.insert(camos, att) end
+        end
+        if #camos > 1 then
+            table.insert(weapon.Customization, camos)
+        end
     end
 end
 

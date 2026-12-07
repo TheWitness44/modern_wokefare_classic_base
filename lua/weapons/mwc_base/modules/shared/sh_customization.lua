@@ -523,6 +523,16 @@ function SWEP:BuildCustomizedGun()
         end
     end
 
+    if (self.IsAkimbo ~= nil and self:IsAkimbo()) then
+        local vm = self:GetViewModel()
+        if (IsValid(vm)) then
+            local sightBg = vm:FindBodygroupByName("sight")
+            if (sightBg >= 0) then
+                self:DoBodygroup("akimbo_sight", vm:GetBodygroup(sightBg) + 1)
+            end
+        end
+    end
+
     self:SetBonemergeParents()
     self:GenerateAimOffset()
 

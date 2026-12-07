@@ -1,7 +1,7 @@
 -- MW3's red dot sight, built from MW3's own models (Saluki: viewmodel_reflex_iw5 and weapon_reflex_iw5;
 -- CoDTools/mwc_mw3_mk14_20261009). MW3 models bonemerge onto the gun through their shared tag (tag_red_dot), which is
 -- mg_base's default for an attachment without a VElement.
-ATTACHMENT.Base = "att_sight_1x"
+ATTACHMENT.Base = "att_sight_reticle"
 ATTACHMENT.Name = "Red Dot Sight (MW3)"
 ATTACHMENT.Description = "A classic MW3 red dot sight for a clear aiming picture."
 ATTACHMENT.Model = Model("models/weapons/mwc/c_iw5_rds.mdl")

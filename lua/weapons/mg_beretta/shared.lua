@@ -44,7 +44,7 @@ SWEP.ReloadRechambers = false
 
 SWEP.Projectile = {
     Class = "mwc_bullet",
-    Speed = 30000,
+    Speed = 15000,
     Gravity = 8,
     Penetrate = true
 }

@@ -24,10 +24,20 @@ function SWEP:TriggerLogic()
     end
 end
 
-local CLASS = "mg_riotshield"
 local BLOCKER = "mg_iw4_riotshield"
 local NW_BACK = "MWC_IW4_ShieldBack"
+local NW_BACK_CLASS = "MWC_IW4_ShieldBackClass"
 local HAND = "ValveBiped.Bip01_L_Hand"
+
+local function findShieldWeapon(ply)
+    if not IsValid(ply) or not ply:Alive() then return nil end
+    local active = ply:GetActiveWeapon()
+    if IsValid(active) and active.IW4RiotShield then return active end
+    for _, w in ipairs(ply:GetWeapons()) do
+        if IsValid(w) and w.IW4RiotShield then return w end
+    end
+    return nil
+end
 -- the stowed shield: MW2 puts it on tag_shield_back, a tag on j_spine4. On the stock skeleton's Spine4 its box sits
 -- here (CoDTools mwc_mw2_batch measure_shield_back.py: the retargeted IW4 clips, where the tag never moves on the
 -- spine), so it leans and crouches with the back (USER 2026-10-20: a fixed offset from the origin left it in the body)
@@ -77,27 +87,37 @@ if SERVER then
         local blocker = blockers[ply]
         if IsValid(blocker) then blocker:Remove() end
         blockers[ply] = nil
-        if IsValid(ply) and ply:GetNW2Bool(NW_BACK) then ply:SetNW2Bool(NW_BACK, false) end
+        if IsValid(ply) then
+            if ply:GetNW2Bool(NW_BACK) then ply:SetNW2Bool(NW_BACK, false) end
+            if ply:GetNW2String(NW_BACK_CLASS, "") ~= "" then ply:SetNW2String(NW_BACK_CLASS, "") end
+        end
     end
 
     -- a holder's shield on the hand or the back, as trackRiotShield moves it
     local function track(ply, wep)
         local mode = ply:GetActiveWeapon() == wep and "hand" or "back"
+        local cls = wep:GetClass()
         local blocker = blockers[ply]
-        if not IsValid(blocker) or blocker.m_Mode ~= mode then
+        if not IsValid(blocker) or blocker.m_Mode ~= mode or blocker.m_ShieldClass ~= cls then
             if IsValid(blocker) then blocker:Remove() end
             blocker = spawnBlocker(ply, wep.IW4RiotShield, mode)
+            if IsValid(blocker) then
+                blocker.m_ShieldClass = cls
+                blocker.m_BlastProtection = wep.IW4RiotShield.BlastProtection
+            end
             blockers[ply] = blocker
         elseif blocker.m_FixedBack then
             blocker:SetLocalPos(backPos(ply))
         end
         local stowed = mode == "back"
         if ply:GetNW2Bool(NW_BACK) ~= stowed then ply:SetNW2Bool(NW_BACK, stowed) end
+        local backCls = stowed and cls or ""
+        if ply:GetNW2String(NW_BACK_CLASS, "") ~= backCls then ply:SetNW2String(NW_BACK_CLASS, backCls) end
     end
 
     hook.Add("Think", "MWC_IW4_RiotShield", function()
         for _, ply in player.Iterator() do
-            local wep = ply:Alive() and ply:GetWeapon(CLASS)
+            local wep = findShieldWeapon(ply)
             if IsValid(wep) and wep.IW4RiotShield then
                 track(ply, wep)
             elseif blockers[ply] ~= nil then
@@ -153,8 +173,7 @@ if SERVER then
         end
 
         if not dmg:IsExplosionDamage() then return end
-        local stored = weapons.GetStored(CLASS)
-        local steps = stored and stored.IW4RiotShield and stored.IW4RiotShield.BlastProtection
+        local steps = blocker.m_BlastProtection
         if not steps then return end
         local blast = dmg:GetDamagePosition()
         if blast:IsZero() and IsValid(inflictor) then blast = inflictor:GetPos() end
@@ -175,7 +194,7 @@ end
 -- the stowed shield on the back: the world model, placed so its box lands on the back's. Drawn on its own rather than
 -- bonemerged, its root bone (the left hand it hangs off) sits where its idle sequence puts it, studiomdl's default turn
 -- included (USER 2026-10-20: it stood edge-on through the body), so it's placed through that root, read once
-local backModel, rootInModel
+local backModels = {}
 local BACK_BOX = Matrix()
 BACK_BOX:SetTranslation(BACK_BOX_POS)
 BACK_BOX:SetAngles(BACK_BOX_ANGLES)
@@ -193,27 +212,32 @@ end
 
 hook.Add("PostPlayerDraw", "MWC_IW4_RiotShield", function(ply)
     if not ply:GetNW2Bool(NW_BACK) or not ply:Alive() then return end
-    local stored = weapons.GetStored(CLASS)
+    local cls = ply:GetNW2String(NW_BACK_CLASS, "")
+    if cls == "" then cls = "mg_riotshield" end
+    local stored = weapons.GetStored(cls)
     local def = stored and stored.IW4RiotShield
     if not def then return end
-    if not IsValid(backModel) then
-        backModel = ClientsideModel(stored.WorldModel, RENDERGROUP_OPAQUE)
-        if not IsValid(backModel) then return end
-        backModel:SetNoDraw(true)
-        backModel:SetPos(vector_origin)
-        backModel:SetAngles(angle_zero)
-        backModel:SetupBones()
-        local root = backModel:GetBoneMatrix(0)
-        rootInModel = root and root:GetInverseTR() or Matrix()
+    local entry = backModels[cls]
+    if not entry or not IsValid(entry.mdl) then
+        local mdl = ClientsideModel(stored.WorldModel, RENDERGROUP_OPAQUE)
+        if not IsValid(mdl) then return end
+        mdl:SetNoDraw(true)
+        mdl:SetPos(vector_origin)
+        mdl:SetAngles(angle_zero)
+        mdl:SetupBones()
+        local root = mdl:GetBoneMatrix(0)
+        entry = {mdl = mdl, rootInModel = root and root:GetInverseTR() or Matrix()}
+        backModels[cls] = entry
     end
+    local backModel = entry.mdl
     local inModel = Matrix()
     inModel:SetTranslation(def.Center)
     inModel:SetAngles(def.Angles)
-    local placed = backBox(ply) * inModel:GetInverseTR() * rootInModel
+    local placed = backBox(ply) * inModel:GetInverseTR() * entry.rootInModel
     backModel:SetPos(placed:GetTranslation())
     backModel:SetAngles(placed:GetAngles())
     backModel:SetSubMaterial()
-    local wep = ply:GetWeapon(CLASS)
+    local wep = ply:GetWeapon(cls)
     if IsValid(wep) then
         for i = 0, #(backModel:GetMaterials() or {}) - 1 do
             local sub = wep:GetSubMaterial(i)
