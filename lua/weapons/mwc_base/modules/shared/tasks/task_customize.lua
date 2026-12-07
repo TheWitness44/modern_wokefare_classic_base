@@ -18,12 +18,10 @@ function task:OnSet(weapon)
     local inspIndex = (weapon:Clip1() <= 0 && weapon:GetAnimation("Inspect_Empty") != nil) && "Inspect_Empty" || "Inspect"
     weapon:PlayViewModelAnimation(inspIndex)
 
-    if (game.SinglePlayer()) then
+    if (SERVER) then
         weapon:CallOnClient("CustomizationMenu")
-    else
-        if (CLIENT && IsFirstTimePredicted()) then
-            weapon:CustomizationMenu()
-        end
+    elseif (IsFirstTimePredicted()) then
+        weapon:CustomizationMenu()
     end
 end 
 

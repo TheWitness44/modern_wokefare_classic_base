@@ -1,7 +1,7 @@
+AddCSLuaFile()
 require("mwc_ghosts_attachments")
 require("mwc_weapon_stats")
 require("mwc_ghosts_ui")
-AddCSLuaFile()
 
 if (SERVER) then
     return
@@ -1609,6 +1609,34 @@ function SWEP:CustomizationMenu()
         closeCustomizationMenu(self)
     end
 end
+
+-- Dedicated-server safety net: keep menu visibility synced with the networked Customizing flag
+-- even if prediction rolls back or CallOnClient arrives before the DT flag replicates.
+local lastCustomizingWeapon = nil
+local lastCustomizingState = false
+
+hook.Add("Think", "MWC_CustomizationMenuSync", function()
+    local ply = LocalPlayer()
+    if not IsValid(ply) then
+        lastCustomizingWeapon = nil
+        lastCustomizingState = false
+        return
+    end
+
+    local w = ply:GetActiveWeapon()
+    local isCustomizing = IsValid(w) and w.HasFlag ~= nil and w:HasFlag("Customizing")
+
+    if isCustomizing and (not lastCustomizingState or lastCustomizingWeapon ~= w) then
+        if not IsValid(MWC_CUSTOMIZEMENU) and w.Customization ~= nil then
+            openCustomizationMenu(w)
+        end
+    elseif not isCustomizing and lastCustomizingState and IsValid(MWC_CUSTOMIZEMENU) then
+        closeCustomizationMenu()
+    end
+
+    lastCustomizingWeapon = isCustomizing and w or nil
+    lastCustomizingState = isCustomizing
+end)
 
 --fork: the weapon's stat panel, in MW Base's typography and colours on Ghosts' strips and dividers, shown while USE
 --is held

@@ -226,9 +226,11 @@ function SWEP:CanPressBind(bind)
 end
 
 function SWEP:HandleBind(bind)
-    local tick = engine.TickCount()
-    if self.m_LastBindTick == tick and self.m_LastBindName == bind then return end
-    self.m_LastBindTick = tick
-    self.m_LastBindName = bind
+    if SERVER or IsFirstTimePredicted() then
+        local tick = engine.TickCount()
+        if self.m_LastBindTick == tick and self.m_LastBindName == bind then return end
+        self.m_LastBindTick = tick
+        self.m_LastBindName = bind
+    end
     buttonFunctions[bind].OnPress(self)
 end

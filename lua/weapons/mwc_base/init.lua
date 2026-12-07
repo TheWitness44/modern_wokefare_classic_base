@@ -23,6 +23,7 @@ AddCSLuaFile("modules/client/cl_worldmodel_render.lua")
 --AddCSLuaFile("modules/client/cl_rigs.lua")
 AddCSLuaFile("modules/client/cl_hud.lua")
 AddCSLuaFile("modules/client/cl_spawnmenu.lua")
+AddCSLuaFile("modules/client/cl_new_customizemenu.lua")
 --fork: a module only client files require never runs on the server, so its own AddCSLuaFile() never sends it (and
 --singleplayer reads it from disk, so only a server shows it missing): the customize menu's
 AddCSLuaFile("includes/modules/mwc_ghosts_ui.lua")
