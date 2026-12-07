@@ -31,6 +31,7 @@ local CONVARS = {
     mgbase_sv_breathing = true,
     mgbase_sv_customization = true,
     mgbase_sv_save_attachments = true,
+    mgbase_sv_save_firemode = true,
     mgbase_sv_customization_limit = true,
     mgbase_sv_firstdraws = true,
     mgbase_sv_sprintreloads = true,

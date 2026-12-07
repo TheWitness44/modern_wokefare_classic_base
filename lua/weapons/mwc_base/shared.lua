@@ -281,6 +281,7 @@ CreateConVar("mgbase_sv_range", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Range m
 CreateConVar("mgbase_sv_accuracy", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Accuracy multiplier", 0.01, 10)
 CreateConVar("mgbase_sv_customization", "1", {FCVAR_ARCHIVE, FCVAR_NOTIFY, FCVAR_REPLICATED}, "Allow gun customization.", 0, 1)
 CreateConVar("mgbase_sv_save_attachments", "0", {FCVAR_ARCHIVE, FCVAR_NOTIFY, FCVAR_REPLICATED}, "Save weapon attachments across spawns.", 0, 1)
+CreateConVar("mgbase_sv_save_firemode", "0", {FCVAR_ARCHIVE, FCVAR_NOTIFY, FCVAR_REPLICATED}, "Save weapon firemode choice across deaths.", 0, 1)
 CreateConVar("mgbase_sv_customization_limit", "0", {FCVAR_ARCHIVE, FCVAR_NOTIFY, FCVAR_REPLICATED}, "Attachments limit.", 0)
 CreateConVar("mgbase_sv_aimassist", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Aim assist.", 0, 1)
 CreateConVar("mgbase_sv_projectile_nearmiss", "6", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Modern CoD projectile near-miss hull half-size in Source units (0 disables).", 0, 6)
@@ -818,6 +819,19 @@ function SWEP:Equip(owner)
     timer.Simple(0, function()
         if (!IsValid(self) || self.m_bDefaultReserveGiven || self:GetOwner() != owner) then return end
         self.m_bDefaultReserveGiven = true
+
+        if SERVER and IsValid(owner) and owner:IsPlayer() then
+            local saveFiremode = GetConVar("mgbase_sv_save_firemode")
+            local savedMap = owner.MWC_SavedFiremodes
+            local saved = savedMap and savedMap[self:GetClass()] or nil
+            if saveFiremode and saveFiremode:GetBool() and saved ~= nil and saved ~= self:GetFiremode()
+                and self.Firemodes ~= nil and self.Firemodes[saved] ~= nil then
+                self:ApplyFiremode(saved)
+                if not game.SinglePlayer() then
+                    self:CallOnClient("ApplyFiremode", tostring(saved))
+                end
+            end
+        end
 
         if (!IsValid(owner) || !owner:IsPlayer() || self:Clip1() <= 0) then return end
 

@@ -28,6 +28,13 @@ function task:OnSet(weapon)
     end
 
     local seqIndex = weapon:ApplyFiremode(index)
+    if SERVER then
+        local owner = weapon:GetOwner()
+        if IsValid(owner) and owner:IsPlayer() then
+            owner.MWC_SavedFiremodes = owner.MWC_SavedFiremodes or {}
+            owner.MWC_SavedFiremodes[weapon:GetClass()] = index
+        end
+    end
     local anim = seqIndex and weapon:GetAnimation(seqIndex) or nil
     if anim then
         weapon:PlayViewModelAnimation(seqIndex)
