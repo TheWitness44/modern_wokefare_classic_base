@@ -158,6 +158,9 @@ function ButtonDown(ply, button)
     end
 
     local buttons = unpackButtons(ply)
+    if table.HasValue(buttons, button) then
+        return
+    end
 
     for i, b in pairs(buttons) do
         if (b == 0) then

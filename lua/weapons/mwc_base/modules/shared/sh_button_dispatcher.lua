@@ -110,16 +110,28 @@ local buttonFunctions = {
 
     ["customize"] = {
         CanPress = function(weapon)
-            return !weapon:HasFlag("Holstering") 
-                && weapon:GetTaskByName("Customize"):CanBeSet(weapon)
+            if weapon:HasFlag("Holstering") or not weapon:GetTaskByName("Customize"):CanBeSet(weapon) then
+                return false
+            end
+            local now = CurTime()
+            if weapon.m_NextCustomizeToggle ~= nil and now < weapon.m_NextCustomizeToggle then
+                if SERVER or IsFirstTimePredicted() or engine.TickCount() ~= weapon.m_LastCustomizeTick then
+                    return false
+                end
+            end
+            return true
         end,
 
         OnPress = function(weapon)
-            if (weapon:HasFlag("Customizing")) then
+            if SERVER or IsFirstTimePredicted() then
+                weapon.m_NextCustomizeToggle = CurTime() + 0.25
+                weapon.m_LastCustomizeTick = engine.TickCount()
+            end
+            if weapon:HasFlag("Customizing") then
                 weapon:RemoveFlag("Customizing")
-            end 
-    
-            weapon:TrySetTask("Customize")
+            else
+                weapon:TrySetTask("Customize")
+            end
         end
     },
 
