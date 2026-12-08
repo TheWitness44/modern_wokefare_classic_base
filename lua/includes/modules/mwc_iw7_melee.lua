@@ -313,41 +313,113 @@ local function meleeTrace(ply, cfg, range, context)
     return closest
 end
 
-local function bleed(ent, tr)
+local function bleed(ent, pos, normal)
     -- the victim's blood colour: GMod's EffectData starts at 50, not BLOOD_COLOR_RED
     local color = ent:GetBloodColor()
     if color == DONT_BLEED then return end
     local blood = EffectData()
-    blood:SetOrigin(tr.HitPos)
-    blood:SetNormal(tr.HitNormal)
+    blood:SetOrigin(pos)
+    blood:SetNormal(normal)
     blood:SetEntity(ent)
     blood:SetColor(color)
     util.Effect("BloodImpact", blood)
 end
 
--- the server's damage; the result: a living target killed or not, else a miss (whatever else was struck)
-local function hurt(weapon, ply, tr, cfg)
-    local ent = tr.Entity
+local function applyDamage(weapon, ply, ent, hitPos, hitNormal, forceDir, cfg, damageScale)
     local living = isActor(ent) and isAlive(ent)
     if living then
-        bleed(ent, tr)
-    elseif tr.HitWorld and cfg.Decal then
-        -- a blade's cut (SWEP.IW7Melee.Decal); a blunt weapon leaves none
-        util.Decal(cfg.Decal, tr.HitPos + tr.HitNormal, tr.HitPos - tr.HitNormal)
+        bleed(ent, hitPos, hitNormal)
     end
-    if tr.HitWorld or not IsValid(ent) then return RESULT_MISS end
-
-    local damage = cfg.Damage + math.random(0, DAMAGE_ROLL)
+    local damage = math.max(1, math.Round((cfg.Damage + math.random(0, DAMAGE_ROLL)) * (damageScale or 1)))
     local dmg = DamageInfo()
     dmg:SetDamage(damage)
     dmg:SetAttacker(ply)
     dmg:SetInflictor(weapon)
     dmg:SetDamageType(cfg.DamageType or DMG_CLUB)
-    dmg:SetDamagePosition(tr.HitPos)
-    dmg:SetDamageForce(tr.Normal * damage * DAMAGE_FORCE)
+    dmg:SetDamagePosition(hitPos)
+    dmg:SetDamageForce(forceDir * damage * DAMAGE_FORCE)
     ent:TakeDamageInfo(dmg)
     if not living then return RESULT_MISS end
     return isAlive(ent) and RESULT_HIT or RESULT_FATAL
+end
+
+-- the server's damage; the result: a living target killed or not, else a miss (whatever else was struck)
+local function hurt(weapon, ply, tr, cfg)
+    local ent = tr.Entity
+    if tr.HitWorld or not IsValid(ent) then
+        if tr.HitWorld and cfg.Decal then
+            -- a blade's cut (SWEP.IW7Melee.Decal); a blunt weapon leaves none
+            util.Decal(cfg.Decal, tr.HitPos + tr.HitNormal, tr.HitPos - tr.HitNormal)
+        end
+        return RESULT_MISS
+    end
+    return applyDamage(weapon, ply, ent, tr.HitPos, tr.HitNormal, tr.Normal, cfg, 1)
+end
+
+-- opt-in IW7 zombies cone cleave (zombies_weapons.gsc axe_damage_cone / cp_disco.gsc katana_damage_cone):
+-- SWEP.IW7Melee.MultiHit = { MaxTargets, FOV, Range, BackOffset, DamageScale, RequirePrimaryHit }
+local function cleave(weapon, ply, cfg, swingRange, primaryEnt, result)
+    local mh = cfg.MultiHit
+    if not istable(mh) then return result end
+    local maxTargets = mh.MaxTargets or 0
+    if maxTargets <= 1 then return result end
+    if mh.RequirePrimaryHit ~= false and not IsValid(primaryEnt) then return result end
+
+    local extraCap = IsValid(primaryEnt) and (maxTargets - 1) or maxTargets
+    if extraCap <= 0 then return result end
+
+    local range = mh.Range or swingRange
+    local rangeSqr = range * range
+    local cosFov = math.cos(math.rad(mh.FOV or 45))
+    local backOffset = mh.BackOffset or 25
+    local damageScale = mh.DamageScale or 1
+
+    local eye = ply:EyePos()
+    local fwd = ply:EyeAngles():Forward()
+    local coneOrigin = eye - fwd * backOffset
+    local plyPos = ply:GetPos()
+
+    local candidates = {}
+    for _, ent in ipairs(ents.FindInSphere(plyPos, range + 64)) do
+        if ent ~= primaryEnt and isCandidate(ply, ent) then
+            local targetPos = ent:WorldSpaceCenter()
+            local distSqr = math.min(plyPos:DistToSqr(ent:GetPos()), eye:DistToSqr(targetPos))
+            if distSqr <= rangeSqr then
+                local dir = (targetPos - coneOrigin):GetNormalized()
+                if dir:Dot(fwd) >= cosFov then
+                    local los = util.TraceLine({
+                        start = eye,
+                        endpos = targetPos,
+                        filter = ply,
+                        mask = MASK_SOLID_BRUSHONLY
+                    })
+                    if not los.Hit then
+                        candidates[#candidates + 1] = {
+                            ent = ent,
+                            distSqr = distSqr,
+                            pos = targetPos,
+                            dir = dir
+                        }
+                    end
+                end
+            end
+        end
+    end
+
+    if #candidates == 0 then return result end
+    table.sort(candidates, function(a, b) return a.distSqr < b.distSqr end)
+
+    local hitCount = math.min(#candidates, extraCap)
+    for i = 1, hitCount do
+        local c = candidates[i]
+        if IsValid(c.ent) and isAlive(c.ent) then
+            local hitRes = applyDamage(weapon, ply, c.ent, c.pos, -c.dir, c.dir, cfg, damageScale)
+            if hitRes > result then
+                result = hitRes
+            end
+        end
+    end
+    return result
 end
 
 -- the contact: the rays, the damage and the impact on the server; a charge's clip from its result on. The client
@@ -361,14 +433,23 @@ local function resolve(weapon)
         return
     end
 
+    local swingRange = reach(cfg, ply, mode == MODE_CHARGE)
     local context = mwc_hitreg.MeleeContext(ply)
     if context == nil then ply:LagCompensation(true) end
-    local tr = meleeTrace(ply, cfg, reach(cfg, ply, mode == MODE_CHARGE), context)
+    local tr = meleeTrace(ply, cfg, swingRange, context)
     if context == nil then ply:LagCompensation(false) end
 
     local result = RESULT_MISS
+    local primaryEnt = nil
     if tr then
         result = hurt(weapon, ply, tr, cfg)
+        if result == RESULT_HIT or result == RESULT_FATAL then
+            primaryEnt = tr.Entity
+        end
+    end
+    local prevResult = result
+    result = cleave(weapon, ply, cfg, swingRange, primaryEnt, result)
+    if tr or result ~= prevResult then
         emitImpact(weapon, result)
     end
     writeState(weapon, mode, result, alt, variant)
