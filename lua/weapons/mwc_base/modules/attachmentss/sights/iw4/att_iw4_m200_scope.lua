@@ -9,7 +9,7 @@ ATTACHMENT.Base = "att_optic"
 ATTACHMENT.Magnification = 6
 ATTACHMENT.GhostsVariableZoomFOVs = {25, 15, 8}
 ATTACHMENT.Name = "CheyTac M200 Scope"
-ATTACHMENT.Description = "A high-magnification sniper scope for precision at long range."
+ATTACHMENT.Description = "Factory scope of the CheyTac M200."
 ATTACHMENT.Model = Model("models/weapons/mwc/c_m200_scope.mdl")
 ATTACHMENT.WorldModel = Model("models/weapons/mwc/w_m200_scope.mdl")
 -- MW2 has no attachment icon for the CheyTac's own scope, so it shows the CheyTac (as the L115 scope shows the L115)

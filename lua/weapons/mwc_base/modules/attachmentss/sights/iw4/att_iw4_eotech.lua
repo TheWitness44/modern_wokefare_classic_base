@@ -8,7 +8,7 @@ require("mwc_iw4_attachments")
 require("mwc_scopes")
 ATTACHMENT.Base = "att_sight_reticle"
 ATTACHMENT.Name = "Holographic Sight (MW2)"
-ATTACHMENT.Description = "Holographic sight."
+ATTACHMENT.Description = "Precision holographic sight."
 ATTACHMENT.Model = Model("models/weapons/mwc/c_iw4_eotech.mdl")
 ATTACHMENT.WorldModel = Model("models/weapons/mwc/w_iw4_eotech.mdl")
 ATTACHMENT.Icon = Material("mwc/icons/mw2_shared/weapon_attachment_eotech.png")

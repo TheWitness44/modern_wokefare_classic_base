@@ -133,3 +133,23 @@ SWEP.GhostsAnimationSets.grip = finish({
     Reload = reload("m240_grip_reload", 7.75, 5, {{0, snd("mwc_iw4s.weap_rpd_lift_plr")}, {16, snd("mwc_iw4s.weap_rpd_chamber_plr")}, {79, snd("mwc_iw4s.weap_rpd_open_plr")}, {104, snd("mwc_iw4s.weap_rpd_clipout_plr")}, {148, snd("mwc_iw4s.weap_rpd_clipin_plr")}, {209, snd("mwc_iw4s.weap_rpd_close_plr")}, {225, snd("mwc_iw4s.weap_rpd_hit_plr")}})
 })
 
+-- BEGIN_MW3_SWITCH_ANIMS
+do
+    local function mw3Switch(seq, frames, marks)
+        local events = {}
+        for _, mark in ipairs(marks or {}) do
+            table.insert(events, {Time = mark[1] / 30, Callback = snd(mark[2])})
+        end
+        return {Sequences = {seq}, Fps = 30, Length = frames / 30, NextSequence = "Idle", Events = events}
+    end
+    local function attachSwitchAnims(tbl, pfx)
+        if not tbl then return end
+        tbl.Hybrid_Scope_Up = mw3Switch(pfx .. "hybrid_scope_up", 44, {{0, "mwc_iw5.nt.weap_hybrid_flip_scope_lift_plr"}, {20, "mwc_iw5.nt.weap_hybrid_flip_scope_on_plr"}})
+        tbl.Hybrid_Scope_Down = mw3Switch(pfx .. "hybrid_scope_down", 33, {{0, "mwc_iw5.nt.weap_hybrid_flip_scope_lift_plr"}, {11, "mwc_iw5.nt.weap_hybrid_flip_scope_off_plr"}})
+        tbl.Hamr_Switch_On = mw3Switch(pfx .. "hamr_reflex_switch_on", 39, {{0, "mwc_iw5.nt.weap_hybrid_scope_lift_plr"}, {12, "mwc_iw5.nt.weap_hybrid_scope_on_plr"}})
+        tbl.Hamr_Switch_Off = mw3Switch(pfx .. "hamr_reflex_switch_off", 39, {{0, "mwc_iw5.nt.weap_hybrid_scope_lift_plr"}, {12, "mwc_iw5.nt.weap_hybrid_scope_off_plr"}})
+    end
+    attachSwitchAnims(SWEP.Animations, "m240_hb_")
+    attachSwitchAnims(SWEP.GhostsAnimationSets and SWEP.GhostsAnimationSets.grip, "m240_grip_")
+end
+-- END_MW3_SWITCH_ANIMS

@@ -331,6 +331,9 @@ hook.Add("PopulateToolMenu", "MWC_MenuSettings", function()
 		panel:CheckBox("Remember Underbarrels", "mgbase_underbarrelswitch")
 		panel:ControlHelp("Keep underbarrels active when switching weapons.")
 
+		panel:CheckBox("Save Firemode", "mgbase_save_firemode")
+		panel:ControlHelp("Remember each weapon's firemode choice across deaths.")
+
 		local divider = vgui.Create("DPanel", panel)
 		divider:SetTall(4)
 		panel:AddItem(divider)
@@ -466,9 +469,6 @@ hook.Add("PopulateToolMenu", "MWC_MenuSettings", function()
 
 		panel:CheckBox("Save Attachments", "mgbase_sv_save_attachments")
 		panel:ControlHelp("Remember each weapon's attachments when spawning it again.")
-
-		panel:CheckBox("Save Firemode", "mgbase_sv_save_firemode")
-		panel:ControlHelp("Remember each weapon's firemode choice across deaths.")
 
 		panel:CheckBox(MWCLTL.Get("SpawnMenu_SC_Text11"), "mgbase_sv_firstdraws")
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_SC_Help11"))

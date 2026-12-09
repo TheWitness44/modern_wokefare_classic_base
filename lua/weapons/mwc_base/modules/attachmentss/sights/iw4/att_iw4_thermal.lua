@@ -10,7 +10,7 @@ ATTACHMENT.Base = "att_optic"
 -- masada_thermal_mp's 15-degree zoom: the pack's nominal power for it
 ATTACHMENT.Magnification = 6
 ATTACHMENT.Name = "Thermal Scope (MW2)"
-ATTACHMENT.Description = "A thermal scope that shows heat signatures in white."
+ATTACHMENT.Description = "Scope that detects enemy heat signatures."
 ATTACHMENT.Model = Model("models/weapons/mwc/c_iw4_thermal.mdl")
 ATTACHMENT.WorldModel = Model("models/weapons/mwc/w_iw4_thermal.mdl")
 ATTACHMENT.Icon = Material("mwc/icons/mw2_shared/weapon_attachment_thermal.png")

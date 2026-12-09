@@ -9,6 +9,94 @@ ATTACHMENT.Category = "Lasers"
 
 local BaseClass = MWC_GetAttachmentBaseClass(ATTACHMENT.Base)
 
+local function extendNearZForEntity(ent, fallbackAngles, projPos, fwd, curMax)
+    if not IsValid(ent) then return curMax end
+
+    local origin, angles
+    if ent:IsEffectActive(EF_BONEMERGE) then
+        local mat = ent:GetBoneMatrix(0)
+        if mat then
+            origin = mat:GetTranslation()
+            angles = mat:GetAngles()
+        end
+    end
+    origin = origin or ent:GetRenderOrigin() or ent:GetPos()
+    angles = angles or ent:GetRenderAngles() or fallbackAngles or ent:GetAngles()
+
+    local mins, maxs = ent:GetRenderBounds()
+    if not mins or not maxs then return curMax end
+
+    local cx = (mins.x + maxs.x) * 0.5
+    local cy = (mins.y + maxs.y) * 0.5
+    local cz = (mins.z + maxs.z) * 0.5
+    local hx = (maxs.x - mins.x) * 0.5
+    local hy = (maxs.y - mins.y) * 0.5
+    local hz = (maxs.z - mins.z) * 0.5
+
+    local rf, rr, ru = angles:Forward(), angles:Right(), angles:Up()
+    -- Source local +Y is Left (-Right)
+    local wx = origin.x + rf.x * cx - rr.x * cy + ru.x * cz
+    local wy = origin.y + rf.y * cx - rr.y * cy + ru.y * cz
+    local wz = origin.z + rf.z * cx - rr.z * cy + ru.z * cz
+
+    local centerDot = (wx - projPos.x) * fwd.x + (wy - projPos.y) * fwd.y + (wz - projPos.z) * fwd.z
+    local extent = hx * math.abs(rf:Dot(fwd)) + hy * math.abs(rr:Dot(fwd)) + hz * math.abs(ru:Dot(fwd))
+    local d = centerDot + extent + 1
+    if d > curMax then return d end
+    return curMax
+end
+
+local function extendNearZForMuzzle(ent, projPos, fwd, curMax)
+    if not IsValid(ent) then return curMax end
+    local muzId = mwc_utils.LookupAttachmentCached(ent, "muzzle")
+    if type(muzId) ~= "number" or muzId <= 0 then return curMax end
+    local muz = ent:GetAttachment(muzId)
+    if not muz or not muz.Pos then return curMax end
+    local d = (muz.Pos - projPos):Dot(fwd) + 2
+    if d > curMax then return d end
+    return curMax
+end
+
+-- Computes a ProjectedTexture NearZ that starts cleanly past the emitting weapon (viewmodel,
+-- barrel, muzzle/suppressor, and attachments) so the flashlight beam never illuminates or clips
+-- into the gun it is emitting from.
+function ATTACHMENT:ComputeFlashlightNearZ(weapon, projPos, fwd)
+    local nearZ = 4
+    if not IsValid(weapon) then return nearZ end
+
+    local vm = weapon.GetViewModel and weapon:GetViewModel()
+    if not IsValid(vm) then return nearZ end
+
+    local vmAng = vm:GetRenderAngles() or vm:GetAngles()
+    nearZ = extendNearZForMuzzle(vm, projPos, fwd, nearZ)
+    nearZ = extendNearZForEntity(vm, vmAng, projPos, fwd, nearZ)
+
+    if weapon.GetAllAttachmentsInUse then
+        local atts = weapon:GetAllAttachmentsInUse()
+        for i = 1, #atts do
+            local m = atts[i].m_Model
+            if IsValid(m) then
+                nearZ = extendNearZForMuzzle(m, projPos, fwd, nearZ)
+                nearZ = extendNearZForEntity(m, vmAng, projPos, fwd, nearZ)
+            end
+        end
+    end
+
+    return math.Clamp(nearZ, 4, 48)
+end
+
+function ATTACHMENT:UpdateFlashlightProj(proj, weapon, pos, ang, brightness)
+    local fwd = ang:Forward()
+    local projPos = pos + fwd * -3
+    if brightness ~= nil then
+        proj:SetBrightness(brightness)
+    end
+    proj:SetPos(projPos)
+    proj:SetAngles(ang)
+    proj:SetNearZ(self:ComputeFlashlightNearZ(weapon, projPos, fwd))
+    proj:Update()
+end
+
 function ATTACHMENT:RemoveFlashlightStuffFromModel(flashModel)
     if (IsValid(flashModel)) then 
         if (IsValid(flashModel.mw_flashlightProjTexture)) then
@@ -129,7 +217,7 @@ function ATTACHMENT:DrawFlashlight(weapon, model, inViewOverride)
     end
 
     local particle = model.mw_flashlightParticle
-    particle:SetControlPoint(1, att.Pos)
+    particle:SetControlPoint(1, att.Pos + att.Ang:Forward() * 0.25)
     particle:SetControlPointOrientation(1, att.Ang:Forward(), att.Ang:Right(), att.Ang:Up())
     particle:Render()
 
@@ -139,10 +227,7 @@ function ATTACHMENT:DrawFlashlight(weapon, model, inViewOverride)
         model.mw_flashlightProjTexture:SetTexture(flashMat:GetTexture("$basetexture"))
     end
 
-    local proj = model.mw_flashlightProjTexture
-    proj:SetPos(att.Pos + att.Ang:Forward() * -3)
-    proj:SetAngles(att.Ang)
-    proj:Update()
+    self:UpdateFlashlightProj(model.mw_flashlightProjTexture, weapon, att.Pos, att.Ang)
 end
 
 local bDrewViewModel = false

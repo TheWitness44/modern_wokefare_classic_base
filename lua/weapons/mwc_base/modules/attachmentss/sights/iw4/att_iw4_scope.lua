@@ -10,7 +10,7 @@ ATTACHMENT.Base = "att_optic"
 ATTACHMENT.Magnification = 6
 ATTACHMENT.GhostsVariableZoomFOVs = {25, 15, 8}
 ATTACHMENT.Name = "Sniper Scope"
-ATTACHMENT.Description = "The rifle's own high-magnification scope."
+ATTACHMENT.Description = "Factory sniper scope."
 -- the M200's scope until Init swaps in the gun's own (an unknown host keeps a working model)
 ATTACHMENT.Model = Model("models/weapons/mwc/c_m200_scope.mdl")
 ATTACHMENT.WorldModel = Model("models/weapons/mwc/w_m200_scope.mdl")

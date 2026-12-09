@@ -118,3 +118,21 @@ SWEP.IW4SegmentedReload = {
     Loop = {Time = 0.666, Add = 0.3},
     End = {Time = 0.432}
 }
+
+-- BEGIN_MW3_SWITCH_ANIMS
+do
+    local function mw3Switch(seq, frames, marks)
+        local events = {}
+        for _, mark in ipairs(marks or {}) do
+            table.insert(events, {Time = mark[1] / 30, Callback = snd(mark[2])})
+        end
+        return {Sequences = {seq}, Fps = 30, Length = frames / 30, NextSequence = "Idle", Events = events}
+    end
+    local function attachSwitchAnims(tbl, pfx)
+        if not tbl then return end
+        tbl.Hamr_Switch_On = mw3Switch(pfx .. "hamr_reflex_switch_on", 39, {{0, "mwc_iw5.nt.weap_hybrid_scope_lift_plr"}, {12, "mwc_iw5.nt.weap_hybrid_scope_on_plr"}})
+        tbl.Hamr_Switch_Off = mw3Switch(pfx .. "hamr_reflex_switch_off", 39, {{0, "mwc_iw5.nt.weap_hybrid_scope_lift_plr"}, {12, "mwc_iw5.nt.weap_hybrid_scope_off_plr"}})
+    end
+    attachSwitchAnims(SWEP.Animations, "striker_")
+end
+-- END_MW3_SWITCH_ANIMS

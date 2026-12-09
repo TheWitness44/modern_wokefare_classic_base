@@ -156,7 +156,40 @@ SWEP.UniversalSightMounts = {
         Bodygroups = {sight_on = 1},
         AimPos = Vector(0.00105, 5.06952, 0.21908),
         WorldPosition = Vector(-0.207574, 0, 0.5271)
-    }
+    },
+    att_iw5_reddot = {AimPos = Vector(0.001, 4.3327, 0.8116), Bodygroups = {sight_on = 1}},
+    att_iw5_eotech = {
+        Bone = "tag_eotech",
+        Position = Vector(-0.0, -0.8167, 0.0),
+        WorldPosition = Vector(-0.0, -0.8167, 0.0),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {sight_on = 1},
+        AimPos = Vector(-0.0058, 4.2744, 0.4299)
+    },
+    att_iw5_acog = {
+        Bone = "tag_eotech",
+        Position = Vector(-0.0, -0.7883, 0.0),
+        WorldPosition = Vector(-0.0, -0.7883, 0.0),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {sight_on = 1},
+        AimPos = Vector(-0.0058, 6.416, 0.5909)
+    },
+    att_iw5_hybrid = {
+        Bone = "tag_eotech",
+        Position = Vector(-0.0, -2.402, 0.0),
+        WorldPosition = Vector(-0.0, -2.402, 0.0),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {sight_on = 1},
+        AimPos = Vector(-0.0058, 4.5868, 0.4116)
+    },
+    att_iw5_hamr = {
+        Bone = "tag_eotech",
+        Position = Vector(-0.0, -0.7474, 0.05),
+        WorldPosition = Vector(-0.0, -0.7474, 0.05),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {sight_on = 1},
+        AimPos = Vector(-0.0058, 6.2145, 0.8526)
+    },
 }
 
 SWEP.IW4Parts = {

@@ -14,6 +14,7 @@ CreateClientConVar("mgbase_autoreload", "1", true, true, "Toggle auto reload.", 
 CreateClientConVar("mgbase_aimassist", "1", true, true, "Toggle aim assist.", 0, 1)
 CreateClientConVar("mgbase_manualrechamber", "0", true, true, "Toggle manual rechambering.", 0, 1)
 CreateClientConVar("mgbase_underbarrelswitch", "1", true, true, "Remember underbarrels.", 0, 1)
+CreateClientConVar("mgbase_save_firemode", "0", true, true, "Remember each weapon's firemode choice across deaths.", 0, 1)
 CreateClientConVar("mgbase_fx_blur", "0", true, false, "Toggle first person blur.", 0, 1)
 CreateClientConVar("mgbase_fx_laser_weaponcolor", "0", true, false, "Toggle sandbox weapon color usage for lasers.", 0, 1)
 CreateClientConVar("mgbase_fx_vmfov", "1", true, false, "Change viewmodel FOV.", 0.1, 2)

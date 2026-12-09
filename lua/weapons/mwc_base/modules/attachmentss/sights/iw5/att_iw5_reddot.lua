@@ -3,7 +3,7 @@
 -- mg_base's default for an attachment without a VElement.
 ATTACHMENT.Base = "att_sight_reticle"
 ATTACHMENT.Name = "Red Dot Sight (MW3)"
-ATTACHMENT.Description = "A classic MW3 red dot sight for a clear aiming picture."
+ATTACHMENT.Description = "Replaces iron sights with a precision red dot sight."
 ATTACHMENT.Model = Model("models/weapons/mwc/c_iw5_rds.mdl")
 ATTACHMENT.WorldModel = Model("models/weapons/mwc/w_iw5_rds.mdl")
 ATTACHMENT.Icon = Material("mwc/icons/mw3_shared/weapon_attachment_reflex_iw5.png")
@@ -45,8 +45,12 @@ end
 function ATTACHMENT:Render(weapon)
     local ret = self.Reticle
     local vm = weapon:GetViewModel()
-    local bone = IsValid(vm) and vm:LookupBone(ret.MountBone)
-    local frame = bone and vm:GetBoneMatrix(bone)
+    local bone = self.VElement == nil and IsValid(vm) and vm:LookupBone(ret.MountBone)
+    if not bone then
+        mwc_scopes.DrawAttachmentDot(self, weapon)
+        return
+    end
+    local frame = vm:GetBoneMatrix(bone)
     local origin = frame and LocalToWorld(ret.LocalOffset, angle_zero, frame:GetTranslation(), frame:GetAngles())
     mwc_scopes.DrawCollimatedDot(self, weapon, origin, frame)
 end

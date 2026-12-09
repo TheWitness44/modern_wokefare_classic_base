@@ -6,6 +6,10 @@ task.Priority = 2
 task.bCanAim = true
 task.bCanBipod = true
 
+local function hasAnim(weapon, anim)
+    return anim ~= nil and weapon:GetAnimation(weapon:GetTranslatedAnimIndex(anim)) ~= nil
+end
+
 function task:CanSwitch(weapon)
     if weapon:GetHybrid() && weapon:GetHybrid().OnAnimation then
         return true
@@ -34,16 +38,18 @@ function task:OnSet(weapon)
     weapon:SetNextSecondaryFire(CurTime())
     
     if weapon:GetAimMode() == 0 then
-        if weapon:GetHybrid().OnAnimation then
-            weapon:PlayViewModelAnimation(weapon:GetHybrid().OnAnimation)
-            weapon:SetNextPrimaryFire(CurTime() + weapon:GetAnimLength(weapon:GetHybrid().OnAnimation))
+        local anim = weapon:GetHybrid().OnAnimation
+        if hasAnim(weapon, anim) then
+            weapon:PlayViewModelAnimation(anim)
+            weapon:SetNextPrimaryFire(CurTime() + weapon:GetAnimLength(anim))
         else
             weapon:SetNextPrimaryFire(CurTime() + weapon:GetAnimLength("Ads_Out"))
         end
     else
-        if weapon:GetHybrid().OffAnimation then
-            weapon:PlayViewModelAnimation(weapon:GetHybrid().OffAnimation)
-            weapon:SetNextPrimaryFire(CurTime() + weapon:GetAnimLength(weapon:GetHybrid().OffAnimation))
+        local anim = weapon:GetHybrid().OffAnimation
+        if hasAnim(weapon, anim) then
+            weapon:PlayViewModelAnimation(anim)
+            weapon:SetNextPrimaryFire(CurTime() + weapon:GetAnimLength(anim))
         else
             weapon:SetNextPrimaryFire(CurTime() + weapon:GetAnimLength("Ads_Out"))
         end
@@ -57,7 +63,8 @@ function task:Think(weapon)
     local hybrid = weapon:GetHybrid()
     local elapsed = CurTime() - weapon:GetNextSecondaryFire()
     local total = weapon:GetNextPrimaryFire() - weapon:GetNextSecondaryFire()
-    local delay = hybrid and (weapon:GetAimMode() == 0 and hybrid.OnSwitchDelay or hybrid.OffSwitchDelay) or 0
+    local anim = hybrid and (weapon:GetAimMode() == 0 and hybrid.OnAnimation or hybrid.OffAnimation)
+    local delay = (hybrid and hasAnim(weapon, anim)) and (weapon:GetAimMode() == 0 and hybrid.OnSwitchDelay or hybrid.OffSwitchDelay) or 0
     local duration = (hybrid and hybrid.SwitchDuration) or math.min(math.max(total - delay, 0), 0.25)
     local delta = duration > 0 and math.Clamp((elapsed - delay) / duration, 0, 1) or (elapsed >= delay and 1 or 0)
 
@@ -67,11 +74,7 @@ function task:Think(weapon)
         weapon:SetAimModeDelta(1 - delta)
     end
 
-    return CurTime() > weapon:GetNextPrimaryFire()
-end
-
-function task:OnInterrupted(weapon)
-    weapon:SetAimModeDelta(weapon:GetAimMode())
+    return CurTime() >= weapon:GetNextPrimaryFire()
 end
 
 SWEP:RegisterTask(task)

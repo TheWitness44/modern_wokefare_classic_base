@@ -193,7 +193,80 @@ SWEP.UniversalSightMounts = {
         Angles = Angle(0, 0, 0),
         Bodygroups = {},
         AimPos = Vector(0.00427, 2.5433, -0.39761)
-    }
+    },
+    att_iw5_eotech = {
+        Bone = "tag_acog_2",
+        Position = Vector(-0.0, 1.0496, 0.0),
+        WorldPosition = Vector(-0.0, 1.0496, 0.0),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(0.0063, 1.9215, -0.1513)
+    },
+    att_iw5_acog = {
+        Bone = "tag_acog_2",
+        Position = Vector(-0.0, 0.1822, 0.0),
+        WorldPosition = Vector(-0.0, 0.1822, 0.0),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(0.0063, 4.0298, 0.0097)
+    },
+    att_iw5_thermal = {AimPos = Vector(0.0042, 0.6192, 0.1552), Bodygroups = {}},
+    att_iw5_hybrid = {
+        Bone = "tag_acog_2",
+        Position = Vector(-0.0, 0.0, 0.0),
+        WorldPosition = Vector(-0.0, 0.0, 0.0),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(0.0063, 0.7691, -0.1611)
+    },
+    att_iw5_hamr = {
+        Bone = "tag_acog_2",
+        Position = Vector(-0.0, 0.4045, 0.1357),
+        WorldPosition = Vector(-0.0, 0.4045, 0.1357),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(0.0063, 3.6469, 0.1857)
+    },
+    att_iw5_as50_scope = {
+        Bone = "tag_acog_2",
+        Position = Vector(-0.0, 0.0, -0.1924),
+        WorldPosition = Vector(-0.0, 0.0, -0.1924),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(-0.0468, 2.9962, -0.3754)
+    },
+    att_iw5_barrett_scope = {
+        Bone = "tag_acog_2",
+        Position = Vector(-0.0, -2.201, -0.177),
+        WorldPosition = Vector(-0.0, -2.201, -0.177),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(-0.0101, 4.3982, -0.4064)
+    },
+    att_iw5_l118a_scope = {
+        Bone = "tag_acog_2",
+        Position = Vector(-0.0, 2.4175, 2.4673),
+        WorldPosition = Vector(-0.0, 2.4175, 2.4673),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(0.0042, 3.6165, -0.3379)
+    },
+    att_iw5_msr_scope = {
+        Bone = "tag_acog_2",
+        Position = Vector(-0.0, 1.8947, 2.3467),
+        WorldPosition = Vector(-0.0, 1.8947, 2.3467),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(0.0043, 2.5395, -0.365)
+    },
+    att_iw5_rsass_scope = {
+        Bone = "tag_acog_2",
+        Position = Vector(-0.0, 3.2891, 2.5159),
+        WorldPosition = Vector(-0.0, 3.2891, 2.5159),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(0.0043, 2.3189, -0.2943)
+    },
 }
 
 SWEP.IW4Scope = {

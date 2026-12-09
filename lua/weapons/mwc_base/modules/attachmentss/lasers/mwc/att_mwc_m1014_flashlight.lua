@@ -76,7 +76,7 @@ function ATTACHMENT:Render(weapon, _, flags)
     end
 
     if IsValid(self.m_BuiltinParticle) then
-        self.m_BuiltinParticle:SetControlPoint(1, pos)
+        self.m_BuiltinParticle:SetControlPoint(1, pos + ang:Forward() * 0.25)
         self.m_BuiltinParticle:SetControlPointOrientation(1, ang:Forward(), ang:Right(), ang:Up())
         self.m_BuiltinParticle:Render()
     end
@@ -88,10 +88,7 @@ function ATTACHMENT:Render(weapon, _, flags)
         self.m_BuiltinProjTex = proj
     end
 
-    local proj = self.m_BuiltinProjTex
-    proj:SetPos(pos + ang:Forward() * -3)
-    proj:SetAngles(ang)
-    proj:Update()
+    self:UpdateFlashlightProj(self.m_BuiltinProjTex, weapon, pos, ang)
 end
 
 function ATTACHMENT:OnRemove(weapon)

@@ -176,7 +176,17 @@ SWEP.UniversalSightMounts = {
         Angles = Angle(0, 0, 0),
         AimPos = Vector(0.00505, -4.2873, -1.50534),
         WorldPosition = Vector(-0.207574, 0, 0.5271)
-    }
+    },
+    att_iw5_reddot = {AimPos = Vector(0.005, -3.2977, -0.9128), Bodygroups = {}},
+    att_iw5_eotech = {AimPos = Vector(-0.0015, -4.0499, -1.2739), Bodygroups = {}},
+    att_iw5_acog = {
+        Bone = "tag_eotech",
+        Position = Vector(-0.0, 0.0, 0.0),
+        WorldPosition = Vector(-0.0, 0.0, 0.0),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(-0.0015, -1.8799, -1.1129)
+    },
 }
 
 SWEP.Shell = "mwc_shelleject_9mm"

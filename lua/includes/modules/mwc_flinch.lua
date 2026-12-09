@@ -131,6 +131,7 @@ local function aimScale(weapon)
     local aim = weapon:GetAimDelta()
     local scale = 1 - aim * ADS_SCALE
     if aim > 0 and mwc_scopes.IsEnabled(weapon:GetSight()) then scale = scale * (1 + aim * ADS_SCALE) end
+    if weapon.FlinchMultiplier then scale = scale * weapon.FlinchMultiplier end
     return scale
 end
 

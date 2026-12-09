@@ -862,6 +862,12 @@ function Start(weapon)
         end
     end
 
+    local speed = weapon.MeleeSpeedMultiplier
+    if isnumber(speed) and speed > 0 and speed ~= 1 then
+        contact = now + (contact - now) / speed
+        finish = now + (finish - now) / speed
+    end
+
     weapon:SetQuickKnifeTarget(target)
     weapon:SetQuickKnifeStart(now)
     weapon:SetQuickKnifeContact(contact)

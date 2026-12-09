@@ -4,7 +4,7 @@
 -- the MW3 red dot (bone-anchored reticle, sight axis, world model swap, the rail mount bodygroup).
 ATTACHMENT.Base = "att_iw5_reddot"
 ATTACHMENT.Name = "Red Dot Sight (MW2)"
-ATTACHMENT.Description = "A classic MW2 red dot sight for a clear aiming picture."
+ATTACHMENT.Description = "Replaces iron sights with a precision red dot sight."
 ATTACHMENT.Model = Model("models/weapons/mwc/c_iw4_rds.mdl")
 ATTACHMENT.WorldModel = Model("models/weapons/mwc/w_iw4_rds.mdl")
 ATTACHMENT.Icon = Material("mwc/icons/mw2_shared/weapon_attachment_reflex.png")

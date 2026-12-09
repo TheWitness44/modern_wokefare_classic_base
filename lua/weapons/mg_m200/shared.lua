@@ -109,7 +109,87 @@ SWEP.UniversalSightMounts = {
         Bodygroups = {},
         AimPos = Vector(0.0112, 1.08501, -0.02282),
         WorldPosition = Vector(0, -1.52305, -0.64281)
-    }
+    },
+    att_iw5_eotech = {
+        Bone = "tag_cheytac_scope",
+        Position = Vector(-0.0, -1.3501, -1.8419),
+        WorldPosition = Vector(-0.0, -1.3501, -1.8419),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(0.0105, 1.1627, 0.3595)
+    },
+    att_iw5_acog = {
+        Bone = "tag_cheytac_scope",
+        Position = Vector(-0.0, -1.3501, -1.8419),
+        WorldPosition = Vector(-0.0, -1.3501, -1.8419),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(0.0105, 2.4036, 0.5205)
+    },
+    att_iw5_thermal = {
+        Bone = "tag_cheytac_scope",
+        Position = Vector(-0.0, -1.3501, -1.8419),
+        WorldPosition = Vector(-0.0, -1.3501, -1.8419),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(0.0105, -1.7864, 0.4716)
+    },
+    att_iw5_hybrid = {
+        Bone = "tag_cheytac_scope",
+        Position = Vector(-0.0, -1.3501, -1.8419),
+        WorldPosition = Vector(-0.0, -1.3501, -1.8419),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(0.0105, -1.0393, 0.3497)
+    },
+    att_iw5_hamr = {
+        Bone = "tag_cheytac_scope",
+        Position = Vector(-0.0, -1.3501, -1.7062),
+        WorldPosition = Vector(-0.0, -1.3501, -1.7062),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(0.0105, 2.243, 0.6965)
+    },
+    att_iw5_as50_scope = {
+        Bone = "tag_cheytac_scope",
+        Position = Vector(-0.0, -1.3414, -2.2285),
+        WorldPosition = Vector(-0.0, -1.3414, -2.2285),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(-0.0426, 1.1791, 0.3296)
+    },
+    att_iw5_barrett_scope = {
+        Bone = "tag_cheytac_scope",
+        Position = Vector(-0.0, -3.2969, -2.1783),
+        WorldPosition = Vector(-0.0, -3.2969, -2.1783),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(-0.0059, 2.3356, 0.2638)
+    },
+    att_iw5_l118a_scope = {
+        Bone = "tag_cheytac_scope",
+        Position = Vector(-0.0, -0.071, 0.4448),
+        WorldPosition = Vector(-0.0, -0.071, 0.4448),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(0.0084, 2.9465, 0.3535)
+    },
+    att_iw5_msr_scope = {
+        Bone = "tag_cheytac_scope",
+        Position = Vector(-0.0, 0.0, 0.2464),
+        WorldPosition = Vector(-0.0, 0.0, 0.2464),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(0.0085, 1.2757, 0.4042)
+    },
+    att_iw5_rsass_scope = {
+        Bone = "tag_cheytac_scope",
+        Position = Vector(-0.0, 0.729, 0.5876),
+        WorldPosition = Vector(-0.0, 0.729, 0.5876),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {},
+        AimPos = Vector(0.0085, 1.7205, 0.3029)
+    },
 }
 
 SWEP.Projectile = {

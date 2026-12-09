@@ -188,7 +188,27 @@ SWEP.UniversalSightMounts = {
         Bodygroups = {sight_off = 1, sight_on = 1},
         AimPos = Vector(0.0001, -1.16594, -0.31752),
         WorldPosition = Vector(-0.207574, 0.951, 0.559)
-    }
+    },
+    att_iw5_reddot = {AimPos = Vector(0.0001, -0.9714, 0.3069), Bodygroups = {sight_off = 1, sight_on = 1}},
+    att_iw5_eotech = {AimPos = Vector(-0.0024, -0.1416, -0.0872), Bodygroups = {sight_off = 1, sight_on = 1}},
+    att_iw5_acog = {AimPos = Vector(-0.0024, 0.5828, 0.1581), Bodygroups = {sight_off = 1, sight_on = 1}},
+    att_iw5_thermal = {AimPos = Vector(0.0001, -2.9415, 0.2378), Bodygroups = {sight_off = 1, sight_on = 1}},
+    att_iw5_hybrid = {
+        Bone = "tag_acog_2",
+        Position = Vector(-0.0, 0.0, 0.0),
+        WorldPosition = Vector(-0.0, 0.0, 0.0),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {sight_off = 1, sight_on = 1},
+        AimPos = Vector(-0.0024, -2.8601, -0.0212)
+    },
+    att_iw5_hamr = {
+        Bone = "tag_acog_2",
+        Position = Vector(-0.0, 0.0, 0.1357),
+        WorldPosition = Vector(-0.0, 0.0, 0.1357),
+        Angles = Angle(0, 0, 0),
+        Bodygroups = {sight_off = 1, sight_on = 1},
+        AimPos = Vector(-0.0024, 0.4222, 0.3341)
+    },
 }
 
 SWEP.IW4Parts = {
