@@ -8,17 +8,23 @@ function SWEP:GetMaxClip1WithChamber()
     return self:GetMaxClip1()
 end
 
+function SWEP:IsLoopReload()
+    return not self.DisableLoopReload and self:GetAnimation("Reload_Loop") ~= nil
+end
+
 function SWEP:ChooseReloadAnim()
-    if self:GetAnimation("Reload_Empty_Chamber") && self:Clip1() <= 0 then
-        return "Reload_Empty_Chamber"
-    end
+    if self:IsLoopReload() then
+        if self:GetAnimation("Reload_Empty_Chamber") && self:Clip1() <= 0 then
+            return "Reload_Empty_Chamber"
+        end
 
-    if self:GetAnimation("Reload_Start_Empty") && self:Clip1() <= 0 then
-        return "Reload_Start_Empty"
-    end
+        if self:GetAnimation("Reload_Start_Empty") && self:Clip1() <= 0 then
+            return "Reload_Start_Empty"
+        end
 
-    if self:GetAnimation("Reload_Start")then
-        return "Reload_Start"
+        if self:GetAnimation("Reload_Start") then
+            return "Reload_Start"
+        end
     end
 
     if self:GetAnimation("Rechamber") && !self:HasFlag("Rechambered") then

@@ -8,7 +8,8 @@ task.bCanBipod = true
 
 function task:CanBeSet(weapon)
     return weapon:HasFlag("Reloading") 
-        && weapon:GetAnimation("Reload_End")
+        and weapon:IsLoopReload()
+        and weapon:GetAnimation("Reload_End")
 end
 
 function task:OnSet(weapon)

@@ -22,7 +22,7 @@ function task:OnSet(weapon)
     weapon:PlayViewModelAnimation(seqIndex)
     weapon:SetNextReloadSeq(seqIndex)
 
-    if weapon:GetAnimation("Reload_Loop") then
+    if weapon:IsLoopReload() then
         if weapon:Clip1() <= 0 and weapon:GetAnimation("Reload_Loop_Empty") then
             weapon:AddFlag("ReloadEmptyVariant")
         else
@@ -54,7 +54,7 @@ function task:Think(weapon)
     self.bCanBipod = weapon:GetAimDelta() > 0.5
     self.bCanAim = !weapon.CanDisableAimReload
     
-    if weapon:GetAnimation("Reload_Loop") then
+    if weapon:IsLoopReload() then
         return self:LoopReload(weapon)
     else
         return self:MagazineReload(weapon)
@@ -79,13 +79,20 @@ function task:LoopReload(weapon)
     local lengthIsTable = istable(magLength)
 
     if CurTime() > weapon:GetNextSecondaryFire() and !weapon:HasFlag("MagInserted") then
-        local newClip = weapon:Clip1() + magAmount
+        local needed = math.max(weapon:GetMaxClip1WithChamber() - weapon:Clip1(), 0)
+        local addAmount = needed
+        if not curAnim.FillClip and magAmount < needed then addAmount = magAmount end
+        if not self:IsInfiniteReserve(weapon) then
+            addAmount = math.min(addAmount, weapon:Ammo1())
+        end
+
+        local newClip = weapon:Clip1() + addAmount
         if GetConVar("mgbase_debug_mag"):GetBool() then
             newClip = math.min(newClip, 2)
         end
 
         weapon:SetClip1(newClip)
-        weapon:GetOwner():SetAmmo(weapon:Ammo1() - magAmount, weapon:GetPrimaryAmmoType())
+        weapon:GetOwner():SetAmmo(weapon:Ammo1() - addAmount, weapon:GetPrimaryAmmoType())
 
         if curAnim.Rechamber then
             weapon:AddFlag("Rechambered")
@@ -109,7 +116,7 @@ function task:LoopReload(weapon)
     end
 
     if CurTime() > weapon:GetNextPrimaryFire() then
-        local bShouldFinish = weapon:Clip1() + magAmount > weapon:GetMaxClip1WithChamber() || (!self:IsInfiniteReserve(weapon) && weapon:GetOwner():GetAmmoCount(weapon:GetPrimaryAmmoType()) <= 0)
+        local bShouldFinish = weapon:Clip1() >= weapon:GetMaxClip1WithChamber() or (not self:IsInfiniteReserve(weapon) and weapon:GetOwner():GetAmmoCount(weapon:GetPrimaryAmmoType()) <= 0)
 		if bShouldFinish then
 			weapon:TrySetTask("ReloadEnd") --abort
 			return true
