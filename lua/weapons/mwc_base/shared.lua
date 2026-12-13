@@ -133,12 +133,16 @@ end
 
 --fork: the aim the bullets leave along, as copies the caller may change
 function SWEP:GetFireViewPunchAngles()
-    local punch = self:GetOwner():GetViewPunchAngles()
+    local owner = self:GetOwner()
+    if not IsValid(owner) or not owner.GetViewPunchAngles then return Angle(0, 0, 0) end
+    local punch = owner:GetViewPunchAngles()
     return Angle(punch.p, punch.y, punch.r)
 end
 
 function SWEP:GetFireEyeAngles()
-    local ang = self:GetOwner():EyeAngles()
+    local owner = self:GetOwner()
+    if not IsValid(owner) then return Angle(0, 0, 0) end
+    local ang = owner:EyeAngles()
     return Angle(ang.p, ang.y, ang.r)
 end
 
@@ -200,6 +204,9 @@ SWEP.DrawCrosshair = false
 SWEP.UseHands = false
 
 SWEP.Primary.DefaultClip = 0
+--fork: explicit defaults so BuildCustomizedGun's DeepObjectCopy resets silencer sound overrides on unequip
+SWEP.Primary.AdsSound = false
+SWEP.Primary.TrailingSound = false
 --fork: the Classic CoD guns come with 3 spare magazines: each sets Primary.DefaultClip to 4 magazines, and
 --SWEP:Equip hands out everything past the first on a gun's first pickup (not on a Give without ammo, as the
 --Pack-a-Punch does). The Classic CoD loadout gives a gun with this flag that reserve alone, without topping its

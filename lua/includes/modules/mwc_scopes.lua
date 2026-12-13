@@ -524,6 +524,7 @@ end
 -- Low-zoom sights (red dots, 1-2x) are rigid on the gun, so their aim point (in the viewmodel projection) shows where
 -- the kick has pointed them
 function TrackSightKick(sight, weapon, point)
+    if not IsValid(weapon) or not weapon:IsCarriedByLocalPlayer() then return end
     sight.m_KickDot = sight.m_KickDot or {}
     -- the dot only counts at full ADS; below it the tracker re-arms
     if weapon:GetAimDelta() < SIGHT_KICK_ADS then

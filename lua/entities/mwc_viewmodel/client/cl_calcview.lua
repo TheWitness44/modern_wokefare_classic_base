@@ -556,7 +556,7 @@ local function offsets(vm, pos, ang)
 
     -- idle offset
     if not aiming then
-        local eyePitch = p:EyeAngles().p / 90
+        local eyePitch = IsValid(p) and (p:EyeAngles().p / 90) or 0
 
         -- (an ADS path carries the idle offset itself)
         if not motion then

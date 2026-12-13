@@ -73,7 +73,8 @@ local function drawBaseBinding(x, y, bind)
 end
 
 function SWEP:DrawHUD()
-	if self:GetOwner():InVehicle() then
+	local owner = self:GetOwner()
+	if not IsValid(owner) or not owner:IsPlayer() or owner:InVehicle() then
 		return
 	end
 
