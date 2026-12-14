@@ -31,11 +31,11 @@ function SWEP:CalcView(ply, pos, ang, fov)
     --do vm first
     local vm = self:GetViewModel()
     
-    if (IsValid(vm) && getCV("mgbase_debug_vmrender"):GetInt() >= 1) then
+    if (IsValid(vm) && getCV("mwc_debug_vmrender"):GetInt() >= 1) then
         scratchVPos:Set(pos)
         scratchVAng:Set(ang)
 
-        if (getCV("mgbase_debug_freeview"):GetInt() <= 0) then
+        if (getCV("mwc_debug_freeview"):GetInt() <= 0) then
             vm:CalcViewModelView(scratchVPos, scratchVAng)
             --fork: Ghosts' quick knife: its arms take the gun's place, the gun drops under the view (mwc_quick_knife)
             mwc_quick_knife.UpdateViewModel(self, vm, scratchVPos, scratchVAng)
@@ -118,12 +118,12 @@ function SWEP:CalcView(ply, pos, ang, fov)
     end
     local variable = self:GetVariableZoom()
     if variable then
-        nativeFov = mwc_ghosts_attachments.VariableZoomFOV(variable, self:GetGhostsZoomLevel(), fov)
+        nativeFov = mwc_ghosts_attachments.VariableZoomFOV(variable, self:GetGhostsZoomLevel(), 65)
     end
     if nativeFov then
-        self.Camera.GhostsNativeFOV = mwc_math.SafeLerp(15 * ft, self.Camera.GhostsNativeFOV || nativeFov,
+        self.Camera.GhostsNativeFOV = mwc_math.SafeLerp(15 * ft, self.Camera.GhostsNativeFOV or nativeFov,
             nativeFov)
-        zoom = self.Camera.GhostsNativeFOV / fov
+        zoom = self.Camera.GhostsNativeFOV / 65
     else
         self.Camera.GhostsNativeFOV = nil
     end
