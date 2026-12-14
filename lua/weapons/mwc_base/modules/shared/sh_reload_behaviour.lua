@@ -1,7 +1,7 @@
 AddCSLuaFile()
 
 function SWEP:GetMaxClip1WithChamber()
-    if self.CanChamberRound && self:HasFlag("Rechambered") && self:GetMaxClip1() > 0 then
+    if self.CanChamberRound and self:HasFlag("Rechambered") and self:GetMaxClip1() > 0 then
         return self:GetMaxClip1() + 1
     end
 
@@ -14,11 +14,11 @@ end
 
 function SWEP:ChooseReloadAnim()
     if self:IsLoopReload() then
-        if self:GetAnimation("Reload_Empty_Chamber") && self:Clip1() <= 0 then
+        if self:GetAnimation("Reload_Empty_Chamber") and self:Clip1() <= 0 then
             return "Reload_Empty_Chamber"
         end
 
-        if self:GetAnimation("Reload_Start_Empty") && self:Clip1() <= 0 then
+        if self:GetAnimation("Reload_Start_Empty") and self:Clip1() <= 0 then
             return "Reload_Start_Empty"
         end
 
@@ -27,11 +27,11 @@ function SWEP:ChooseReloadAnim()
         end
     end
 
-    if self:GetAnimation("Rechamber") && !self:HasFlag("Rechambered") then
+    if self:GetAnimation("Rechamber") and self:GetAnimation("Reload_Empty") and not self:HasFlag("Rechambered") then
         return "Reload_Empty"
     end
 
-    if self:GetAnimation("Reload_Empty") && self:Clip1() <= 0 then
+    if self:GetAnimation("Reload_Empty") and self:Clip1() <= 0 then
         return "Reload_Empty"
     end
 
@@ -42,14 +42,21 @@ function SWEP:ChooseReloadLoopAnim()
     local emptyVariant = self:HasFlag("ReloadEmptyVariant")
 
     if self:GetNextReloadSeq() == "Reload_Empty_Chamber" then
-        return emptyVariant && "Reload_Start_Empty" || "Reload_Start"
+        if emptyVariant and self:GetAnimation("Reload_Start_Empty") then
+            return "Reload_Start_Empty"
+        end
+        return "Reload_Start"
     end
 
-    return emptyVariant && "Reload_Loop_Empty" || "Reload_Loop"
+    if emptyVariant and self:GetAnimation("Reload_Loop_Empty") then
+        return "Reload_Loop_Empty"
+    end
+
+    return "Reload_Loop"
 end
 
 function SWEP:ChooseReloadEndAnim()
-    local emptyVariant = (self:GetAnimation("Reload_End_Empty") && !self:HasFlag("Rechambered")) || self:HasFlag("ReloadEmptyVariant")
+    local emptyVariant = self:GetAnimation("Reload_End_Empty") and (not self:HasFlag("Rechambered") or self:HasFlag("ReloadEmptyVariant"))
 
-    return emptyVariant && "Reload_End_Empty" || "Reload_End"
+    return emptyVariant and "Reload_End_Empty" or "Reload_End"
 end
