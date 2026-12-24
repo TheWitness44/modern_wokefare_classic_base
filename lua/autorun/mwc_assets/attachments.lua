@@ -32,7 +32,7 @@ end
 
 local oldModel = Model  
 function Model(dir) --sorry 
-    if (GetConVar("mgbase_precacheatts"):GetInt() > 0) then
+    if (GetConVar("mwc_precacheatts"):GetInt() > 0) then
         util.PrecacheModel(dir)
     end
     return dir     

@@ -60,65 +60,88 @@ function mwc_math.AngleAddAndMul(current, add, mul)
 end
 
 --spring
+local math_abs = math.abs
+local math_sqrt = math.sqrt
+
+local function springSetTarget(s, target)
+    s.target = target
+end
+
+local function springGetValue(s)
+    return s.lerp
+end
+
+local function springDecay(s, springConst, wobbleConst, dtOverride)
+    local rft = dtOverride or clamp(realFrameTime(), 0, 0.034)
+    local useSc = springConst or s.sc
+    local useDamp = s.damp
+    if springConst or wobbleConst or not useDamp then
+        useDamp = -(wobbleConst or s.wc) * mwc_math.SquareRoot(useSc)
+    end
+    local diff = s.target - s.lerp
+    local vel = s.vel
+    if math_abs(diff) < 1e-6 and math_abs(vel) < 1e-6 then
+        s.lerp = s.target
+        s.vel = 0
+        return
+    end
+    local force = diff * useSc + vel * useDamp
+    vel = vel + force * rft
+    s.vel = vel
+    s.lerp = s.lerp + vel * rft
+end
+
 function mwc_math.CreateSpring(springConstant, wobbleConstant)
     local sc = springConstant
     local wc = wobbleConstant
-    local damp = -wc * math.sqrt(sc)
-    local spring = {
+    return {
         target = 0,
         lerp = 0,
         vel = 0,
         sc = sc,
         wc = wc,
-        damp = damp,
-
-        SetTarget = function(s, target)
-            s.target = target
-        end,
-
-        Decay = function(s, springConst, wobbleConst)
-            local rft = clamp(realFrameTime(), 0, 0.034)
-            local useSc = s.sc or springConst
-            local useDamp = s.damp
-            if not useDamp or useSc ~= s.sc then
-                useDamp = -(s.wc or wobbleConst) * mwc_math.SquareRoot(useSc)
-            end
-            local force = (s.target - s.lerp) * useSc + s.vel * useDamp
-            local vel = s.vel + force * rft
-            s.vel = vel
-            s.lerp = s.lerp + vel * rft
-        end,
-
-        GetValue = function(s)
-            return s.lerp
-        end
+        damp = -wc * math_sqrt(sc),
+        SetTarget = springSetTarget,
+        Decay = springDecay,
+        GetValue = springGetValue
     }
+end
 
-    return spring
+local function vecSpringDecay(s, springConst, wobbleConst, dtOverride)
+    local rft = dtOverride or clamp(realFrameTime(), 0, 0.034)
+    local useSc = springConst or s.sc
+    local useDamp = s.damp
+    if springConst or wobbleConst or not useDamp then
+        useDamp = -(wobbleConst or s.wc) * mwc_math.SquareRoot(useSc)
+    end
+    local t, l, v = s.target, s.lerp, s.vel
+    local dx, dy, dz = t.x - l.x, t.y - l.y, t.z - l.z
+    local vx, vy, vz = v.x, v.y, v.z
+    if math_abs(dx) < 1e-6 and math_abs(dy) < 1e-6 and math_abs(dz) < 1e-6
+        and math_abs(vx) < 1e-6 and math_abs(vy) < 1e-6 and math_abs(vz) < 1e-6 then
+        l:Set(t)
+        v:SetUnpacked(0, 0, 0)
+        return
+    end
+    vx = vx + (dx * useSc + vx * useDamp) * rft
+    vy = vy + (dy * useSc + vy * useDamp) * rft
+    vz = vz + (dz * useSc + vz * useDamp) * rft
+    v:SetUnpacked(vx, vy, vz)
+    l:SetUnpacked(l.x + vx * rft, l.y + vy * rft, l.z + vz * rft)
 end
 
 function mwc_math.CreateVectorSpring(springConstant, wobbleConstant)
-    local spring = {
+    return {
         target = Vector(),
         lerp = Vector(),
         vel = Vector(),
         sc = springConstant,
         wc = wobbleConstant,
-
-        SetTarget = function(s, target)
-            s.target = target
-        end,
-
-        Decay = function(s, springConst, wobbleConst)
-            mwc_math.VectorDecay(s.target, s.lerp, s.vel, s.sc or springConst, s.wc or wobbleConst)
-        end,
-
-        GetValue = function(s)
-            return s.lerp
-        end
+        damp = -wobbleConstant * math_sqrt(springConstant),
+        SetTarget = springSetTarget,
+        Decay = vecSpringDecay,
+        GetValue = springGetValue
     }
-
-    return spring
 end
 
 function mwc_math.CreateAngleSpring(springConstant, wobbleConstant)
@@ -129,29 +152,26 @@ function mwc_math.CreateAngleSpring(springConstant, wobbleConstant)
         sc = springConstant,
         wc = wobbleConstant,
 
-        SetTarget = function(s, target)
-            s.target = target
-        end,
+        SetTarget = springSetTarget,
 
         Decay = function(s, springConst, wobbleConst)
             mwc_math.AngleDecay(s.target, s.lerp, s.vel, s.sc or springConst, s.wc or wobbleConst)
         end,
 
-        GetValue = function(s)
-            return s.lerp
-        end
+        GetValue = springGetValue
     }
 
     return spring
 end
 
 function mwc_math.DecaySprings(s1, s2, s3, s4, s5, s6)
-    if s1 then s1:Decay() end
-    if s2 then s2:Decay() end
-    if s3 then s3:Decay() end
-    if s4 then s4:Decay() end
-    if s5 then s5:Decay() end
-    if s6 then s6:Decay() end
+    local rft = clamp(realFrameTime(), 0, 0.034)
+    if s1 then s1:Decay(nil, nil, rft) end
+    if s2 then s2:Decay(nil, nil, rft) end
+    if s3 then s3:Decay(nil, nil, rft) end
+    if s4 then s4:Decay(nil, nil, rft) end
+    if s5 then s5:Decay(nil, nil, rft) end
+    if s6 then s6:Decay(nil, nil, rft) end
 end
 
 local gcVec = Vector()

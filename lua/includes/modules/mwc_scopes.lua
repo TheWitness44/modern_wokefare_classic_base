@@ -12,7 +12,7 @@ local MIN_MAGNIFICATION = 3
 local AIM_DISTANCE = 8192
 
 -- Server Controls (cl_spawnmenu); see Dual render below
-local dualRender = CreateConVar("mgbase_sv_ghosts_dualrender", "0", {FCVAR_ARCHIVE, FCVAR_REPLICATED},
+local dualRender = CreateConVar("mwc_sv_ghosts_dualrender", "0", {FCVAR_ARCHIVE, FCVAR_REPLICATED},
     "Ghosts dual render: 3x+ scopes zoom only through the lens, and the world around them stays unzoomed and blurred")
 
 function IsEnabled(sight)
@@ -22,7 +22,7 @@ end
 
 -- The client's 2D scopes (see 2D overlays below): a sight with its game's fullscreen overlay shows that instead of its
 -- 3D scope, dual render or not
-local scope2D = CLIENT and CreateClientConVar("mgbase_cl_scope_2d", "0", true, false,
+local scope2D = CLIENT and CreateClientConVar("mwc_cl_scope_2d", "0", true, false,
     "Scopes whose game drew them as a 2D fullscreen overlay (MW2's snipers and thermal, MW3's MK14 scope) draw it")
 
 function Is2DSight(sight)
@@ -39,22 +39,45 @@ local function offhandInHand(weapon)
     return mwc_offhand ~= nil and mwc_offhand.Uses(weapon) and mwc_offhand.InHand(weapon)
 end
 
--- Alternate sights and tac stance take the weapon off its sight
+-- Alternate sights take the weapon off its sight
 local function isSightMode(weapon, sight)
     sight = sight or weapon:GetSight()
     local mode = weapon:GetAimModeDelta()
     -- att_hybrid switches to its reflex sight above 0.3, before other optics
     local alternate = sight and sight.ReticleHybrid and mode > 0.3 or mode >= 0.5
-    return not alternate and weapon:GetTacStanceDelta() < 0.5
+    return not alternate
 end
 
--- Reloads, alternate sights, tac stance and an offhand item in hand take the weapon out of its scope
+-- Reloads, alternate sights and an offhand item in hand take the weapon out of its scope
 local function isScopeMode(weapon, sight)
     return isSightMode(weapon, sight) and not weapon:HasFlag("Reloading") and not offhandInHand(weapon)
 end
 
--- the share of the raise at which a lens opens
-local LENS_OPEN = 0.9
+local drawnAimFraction
+
+-- the share of the raise at which a non-dual lens starts fading open/closed
+local LENS_OPEN_IN = 0.65
+local LENS_OPEN_OUT = 0.75
+
+local function smoothstep(t)
+    t = math.Clamp(t, 0, 1)
+    return t * t * (3 - 2 * t)
+end
+
+-- Continuous 0..1 lens openness for smooth fade-in / fade-out transitions (0 = closed glass, 1 = fully open)
+function LensAlpha(weapon, sight)
+    local s = sight or weapon:GetSight()
+    if Is2DSight(s) then return 0 end
+    if CLIENT and weapon.m_DualFrame == FrameNumber() and IsDualRender(s) then
+        if weapon.m_DualBlend == nil then return 0 end
+        return smoothstep(weapon.m_DualBlend)
+    end
+    if not isScopeMode(weapon, sight) then return 0 end
+    local frac = CLIENT and drawnAimFraction and drawnAimFraction(weapon) or weapon:GetAimDelta()
+    local start = weapon:HasFlag("Aiming") and LENS_OPEN_IN or LENS_OPEN_OUT
+    if frac <= start then return 0 end
+    return smoothstep((frac - start) / (1 - start))
+end
 
 function IsLensOpen(weapon, sight)
     local s = sight or weapon:GetSight()
@@ -64,7 +87,7 @@ function IsLensOpen(weapon, sight)
     if CLIENT and weapon.m_DualFrame == FrameNumber() and IsDualRender(s) then
         return weapon.m_DualLensOpen == true
     end
-    return weapon:GetAimDelta() > LENS_OPEN and isScopeMode(weapon, sight)
+    return LensAlpha(weapon, sight) > 0
 end
 
 -- Sight kick
@@ -116,12 +139,20 @@ local PRESENTATION_RATE = 8
 
 -- Samples this frame's breathing angle before the viewmodel, so every consumer uses the same one
 function SampleBreathing(weapon)
-    weapon.Camera.LerpBreathing = weapon:GetBreathingSwayAngle()
-    if weapon.m_ScopePresentationFrame == FrameNumber() then return end
+    local frame = FrameNumber()
+    if weapon.m_ScopePresentationFrame == frame then return end
+    weapon.m_ScopePresentationFrame = frame
+
+    local out = weapon.Camera.LerpBreathing
+    if out and weapon.SampleBreathingInto then
+        weapon:SampleBreathingInto(out)
+    else
+        weapon.Camera.LerpBreathing = weapon:GetBreathingSwayAngle()
+    end
+
     local target = isScopeMode(weapon) and 1 or 0
     weapon.m_ScopePresentation = math.Approach(weapon.m_ScopePresentation or target, target,
         FrameTime() * PRESENTATION_RATE)
-    weapon.m_ScopePresentationFrame = FrameNumber()
 end
 
 function PresentationWeight(weapon)
@@ -136,30 +167,46 @@ function CameraBreathScale(weapon)
     return 1 - PresentationWeight(weapon) * weapon:GetAimDelta()
 end
 
+local swayEyeScratch = Angle()
+
 -- The engine draws the viewmodel with its own projection: the world aim sway is converted to that FOV and the WHOLE
 -- assembly turns about the eye, so the rail, housing, lens, hands and reticle all share its motion. A dual render
 -- scope doesn't: the camera carries its sway, and mg_viewmodel turns the gun with the camera.
 function ApplyViewModelSway(vm, pos, ang, eyePos, eyeAng)
     local w = vm:GetOwner()
-    vm.m_OpticBreathingAngle = Angle()
+    local opticBreath = vm.m_OpticBreathingAngle
+    if not opticBreath then
+        opticBreath = Angle()
+        vm.m_OpticBreathingAngle = opticBreath
+    else
+        opticBreath:SetUnpacked(0, 0, 0)
+    end
     local weight = PresentationWeight(w)
-    if weight <= 0 or IsDualRender(w:GetSight()) or Is2DSight(w:GetSight()) then return end
+    if weight <= 0 then return end
+    local lb = w.Camera.LerpBreathing
+    local bp, by, br = lb.p * weight, lb.y * weight, lb.r * weight
+    if math.abs(bp) < 1e-6 and math.abs(by) < 1e-6 and math.abs(br) < 1e-6 then return end
+    local sight = w:GetSight()
+    if IsDualRender(sight) or Is2DSight(sight) then return end
     local ratio = math.tan(math.rad(w.ViewModelFOV * 0.5)) / math.tan(math.rad(w.Camera.Fov * 0.5))
-    local breath = w.Camera.LerpBreathing * weight
     -- roll (the weapon idle curve) turns the gun about the sight line, which no FOV changes
-    local sway = Angle(math.deg(math.atan(math.tan(math.rad(breath.p)) * ratio)),
-        math.deg(math.atan(math.tan(math.rad(breath.y)) * ratio)), breath.r)
+    local sp = math.deg(math.atan(math.tan(math.rad(bp)) * ratio))
+    local sy = math.deg(math.atan(math.tan(math.rad(by)) * ratio))
     local localPos, localAng = WorldToLocal(pos, ang, eyePos, eyeAng)
-    local newPos, newAng = LocalToWorld(localPos, localAng, eyePos, eyeAng + sway)
-    vm.m_OpticBreathingAngle = newAng - ang
-    vm.m_OpticBreathingAngle:Normalize()
+    swayEyeScratch:SetUnpacked(eyeAng.p + sp, eyeAng.y + sy, eyeAng.r + br)
+    local newPos, newAng = LocalToWorld(localPos, localAng, eyePos, swayEyeScratch)
+    opticBreath:SetUnpacked(
+        math.NormalizeAngle(newAng.p - ang.p),
+        math.NormalizeAngle(newAng.y - ang.y),
+        math.NormalizeAngle(newAng.r - ang.r)
+    )
     pos:Set(newPos)
     ang:Set(newAng)
 end
 
 -- Dual render
 --
--- Ghosts' useDualFOV, here for every 3x+ scope while mgbase_sv_ghosts_dualrender is on: the zoom is only seen through
+-- Ghosts' useDualFOV, here for every 3x+ scope while mwc_sv_ghosts_dualrender is on: the zoom is only seen through
 -- the lens. Past 0.4 of the ADS raise (0.7 on the way out) the view takes the scope's full zoom at once, and a second,
 -- unzoomed pass of the world at half resolution covers everything around the lens, blurring in as the sight settles.
 -- Until then the view doesn't zoom at all (iw6mp64 0x1401471D0, 0x14029A630, 0x140146E00). The scope's idle sway is in
@@ -168,7 +215,7 @@ end
 -- place on screen.
 --
 -- The unzoomed pass costs a second scene build on the CPU each time it's drawn, at any resolution (measured: 2.7 ms
--- at half or quarter size). So it's drawn at most mgbase_fx_dualrender_hz times a second, a little wider than the
+-- at half or quarter size). So it's drawn at most mwc_fx_dualrender_hz times a second, a little wider than the
 -- screen, and in between the last one is warped onto the current view angles. That is exact for turning (sway, kick,
 -- roll), so the world around the lens stays locked to it. Moving, the blur ramping in, a change of FOV, or a turn the
 -- overscan no longer covers draws it again sooner.
@@ -190,7 +237,7 @@ local DUAL = {
     BlendStep = 0.1,
     FovStep = 0.25
 }
-local dualRate = CreateClientConVar("mgbase_fx_dualrender_hz", "30", true, false,
+local dualRate = CreateClientConVar("mwc_fx_dualrender_hz", "30", true, false,
     "How many times a second the Ghosts dual render redraws the world around a scope (0 = every frame)", 0, 300)
 -- clamp S and T, no mips, no LOD
 local DUAL_RT_FLAGS = bit.bor(4, 8, 256, 512)
@@ -220,7 +267,7 @@ end
 -- The share of the raise the gun is drawn at: mg_viewmodel eases its aim toward the weapon's (read a frame behind
 -- here, as the viewmodel runs after this). Taken from the weapon's own fraction, the dual view ran ahead of the gun on
 -- screen (on a server most of all): the lens opened on a scope still at the hip.
-local function drawnAimFraction(weapon)
+drawnAimFraction = function(weapon)
     local vm = weapon:GetViewModel()
     local frac = IsValid(vm) and vm.m_AimDelta
     return isnumber(frac) and frac or weapon:GetAimDelta()
@@ -233,6 +280,7 @@ function UpdateDualRender(weapon)
     weapon.m_DualFrame = frame
     weapon.m_DualBlend = nil
     weapon.m_DualLensOpen = false
+    if not dualRender:GetBool() or weapon:GetSight() == nil then return end
     if not UsesDualRender(weapon) or weapon:HasFlag("Reloading") or offhandInHand(weapon) then return end
 
     -- Ghosts reads the direction off the ADS fraction; the aim flag says the same without the frames where it holds
@@ -242,10 +290,10 @@ function UpdateDualRender(weapon)
     elseif frac > DUAL.OutFrac then
         weapon.m_DualBlend = (frac - DUAL.OutFrac) / (1 - DUAL.OutFrac)
     end
-    -- The zoom and blur keep Ghosts' timing; the lens opens only with the scope at the eye, as the other lenses do.
-    -- Off its axis an open lens shows the scope's dark inside, where Ghosts' lens shows the zoomed view at any angle.
-    -- Until then the unzoomed world covers the screen around the closed lens (mg_viewmodel cl_render).
-    weapon.m_DualLensOpen = weapon.m_DualBlend ~= nil and frac > LENS_OPEN
+    -- Open the lens along the full Ghosts dual-render transition (InFrac..1 on ADS in, 1..OutFrac on ADS out);
+    -- DrawReticle fades a dark veil out over the lens window by (1 - LensAlpha) so the zoomed view and reticle
+    -- transition smoothly instead of popping in on a single frame.
+    weapon.m_DualLensOpen = weapon.m_DualBlend ~= nil and weapon.m_DualBlend > 0
 end
 
 -- This frame's dual view blend, 0 as the lens opens to 1 settled, or nil with the lens closed
@@ -638,6 +686,13 @@ function DrawReticle(sight, weapon, att, ret, size, offset)
         surface.DrawTexturedRectRotated(x, y, w, h, rot)
     end
     if ret.Surround then drawSurround(x, y, w, h, rot, ret.Surround) end
+    -- Smooth lens transition veil: dissolves from opaque dark glass to clear as LensAlpha ramps 0 -> 1
+    local lensAlpha = LensAlpha(weapon, sight)
+    if lensAlpha < 0.999 then
+        draw.NoTexture()
+        surface.SetDrawColor(0, 0, 0, math.Round((1 - lensAlpha) * 255))
+        surface.DrawRect(0, 0, ScrW(), ScrH())
+    end
     cam.End2D()
 end
 
@@ -741,8 +796,9 @@ function DrawCollimatedDot(sight, weapon, origin, frame)
     end
 
     render.SetStencilEnable(false)
-    render.ClearStencil()
 end
+
+local attachmentDotMatrix = Matrix()
 
 -- A collimated dot from the sight model's own reticle attachment (Reticle.Attachment), which holds up on a FollowBone
 -- mount; without one, the dot falls back to the sight's axis alone. The fast attachment only updates when the model's
@@ -759,10 +815,10 @@ function DrawAttachmentDot(sight, weapon)
         DrawCollimatedDot(sight, weapon)
         return
     end
-    local frame = Matrix()
-    frame:SetTranslation(att.Pos)
-    frame:SetAngles(att.Ang)
-    DrawCollimatedDot(sight, weapon, att.Pos, frame)
+    attachmentDotMatrix:Identity()
+    attachmentDotMatrix:SetTranslation(att.Pos)
+    attachmentDotMatrix:SetAngles(att.Ang)
+    DrawCollimatedDot(sight, weapon, att.Pos, attachmentDotMatrix)
 end
 
 -- The reticle anchor ({Pos, Ang}, Ang:Forward() down the sight line): the sight model's Reticle.Attachment, or for
@@ -828,7 +884,7 @@ end
 
 -- 2D overlays
 --
--- USER 2026-10-19: an option over the 3D scopes, the client's mgbase_cl_scope_2d. A sight with ATTACHMENT.Overlay2D =
+-- USER 2026-10-19: an option over the 3D scopes, the client's mwc_cl_scope_2d. A sight with ATTACHMENT.Overlay2D =
 -- {Width, Height, Layers = {{Material, Additive}}} (its game's adsOverlayShader and overlayWidth / Height: MW2's snipers
 -- and thermal, MW3's MK14 scope; Ghosts and IW7 drew their scopes in 3D) shows it as iw4mp does (0x488F50 ->
 -- 0x488C40): Width x Height of the game's 640 x 480 screen (ScrPlace: the full height, 4:3 wide at most) in the

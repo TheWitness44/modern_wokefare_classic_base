@@ -1837,10 +1837,17 @@ local function drawFlares()
 end
 
 -- omni lights: radius = size0, colour = rgb * scale / 255 (0x4FCF70); Source lights take colour * 2^exponent
+-- Throttled to 60 Hz and capped to 2 active lights so rapid fire doesn't flood CPU lightmap rebuilds.
 local function drawLights()
-    if #lights == 0 then return end
+    local nLights = #lights
+    if nLights == 0 then return end
+    local curT = CurTime()
+    if scratch.lastLightUpdate and curT - scratch.lastLightUpdate < 0.016 then return end
+    scratch.lastLightUpdate = curT
     local pos = scratch.pos
-    for _, light in ipairs(lights) do
+    local startIdx = max(1, nLights - 1)
+    for idx = startIdx, nLights do
+        local light = lights[idx]
         local elem = light.elem
         if not elem.lightId then
             lightSlot = (lightSlot + 1) % LIGHT_SLOTS
@@ -1858,7 +1865,7 @@ local function drawLights()
                 dl.brightness = exponent
                 dl.size = light.radius
                 dl.decay = 0
-                dl.dietime = CurTime() + 0.1
+                dl.dietime = curT + 0.08
             end
         end
     end

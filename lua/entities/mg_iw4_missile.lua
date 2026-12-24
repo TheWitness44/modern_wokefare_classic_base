@@ -141,7 +141,8 @@ if CLIENT then
             self.m_Loop = iw4.PlayAliasLoopOn(self, alias)
             return
         end
-        self.m_LoopSound = CreateSound(self, "mwc_iw4s." .. alias)
+        local snd = sound.GetProperties(alias) and alias or ("mwc_iw4s." .. alias)
+        self.m_LoopSound = CreateSound(self, snd)
         self.m_LoopSound:Play()
     end
 
@@ -155,7 +156,8 @@ if CLIENT then
             iw4.PlayAliasOn(self, alias)
             return
         end
-        self:EmitSound("mwc_iw4s." .. alias)
+        local snd = sound.GetProperties(alias) and alias or ("mwc_iw4s." .. alias)
+        self:EmitSound(snd)
     end
 
     -- sub_4B7BF0: x's share of the way from one bound to the other, 0 before it and 1 past it
@@ -588,9 +590,47 @@ function ENT:GuideJavelin(now)
     self:SteerJavelin(dir)
 end
 
--- 0x5349A0: steering, with a lock
+-- SACLOS / laser-guided steering (Ghosts MAAWS: follows the shooter's live aim point while the launcher stays out)
+function ENT:SteerLaser()
+    local owner = self.m_Owner
+    if not IsValid(owner) or not owner:IsPlayer() or not owner:Alive() then return end
+    local active = owner:GetActiveWeapon()
+    if not IsValid(active) or active:GetClass() ~= self:GetWeaponClass() then return end
+
+    local shootPos = owner:GetShootPos()
+    local aimDir = owner:GetAimVector()
+    local tr = util.TraceLine({
+        start = shootPos,
+        endpos = shootPos + aimDir * 16384,
+        filter = {owner, self},
+        mask = MASK_SHOT
+    })
+    local toTarget = tr.HitPos - self.m_TrBase
+    if toTarget:LengthSqr() < 16 then return end
+    toTarget:Normalize()
+
+    local def = self.m_Def
+    local speed = def.Speed
+    local maxDelta = (def.MaxSteeringAccel or 3500) * STEP
+    local delta = toTarget * speed - self.m_Vel
+    local len = delta:Length()
+    if len > maxDelta then
+        delta = delta * (maxDelta / len)
+    end
+    local newVel = self.m_Vel + delta
+    if newVel:LengthSqr() > 1 then
+        newVel:Normalize()
+        self.m_Vel = newVel * speed
+    end
+end
+
+-- 0x5349A0: steering, with a lock (or continuous laser guidance)
 function ENT:Guide(now)
     local def = self.m_Def
+    if def.Guidance == "laser" then
+        self:SteerLaser()
+        return
+    end
     if def.Guidance == "none" or bit.band(self.m_Flags, FLAG_TARGET) == 0 then return end
     if bit.band(self.m_Flags, FLAG_STEERED) ~= 0 then return end
     self:UpdateTarget()

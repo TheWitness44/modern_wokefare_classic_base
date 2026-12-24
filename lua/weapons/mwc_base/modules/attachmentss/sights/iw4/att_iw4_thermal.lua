@@ -48,7 +48,7 @@ ATTACHMENT.Reticle = {
     Attachment = "reticle"
 }
 
--- the 2D overlay (mwc_scopes, the client's mgbase_cl_scope_2d): MW2's own over a thermal screen, 480 x 480 of its
+-- the 2D overlay (mwc_scopes, the client's mwc_cl_scope_2d): MW2's own over a thermal screen, 480 x 480 of its
 -- 640 x 480 screen (thermal_mp's overlayWidth / Height), its two layers as above
 ATTACHMENT.Overlay2D = {Width = 480, Height = 480, Layers = {{Material = "models/mwc/iw4_thermal/overlay_dark"},
     {Material = "models/mwc/iw4_thermal/overlay_glow", Additive = true}}}

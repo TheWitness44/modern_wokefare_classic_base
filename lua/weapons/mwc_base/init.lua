@@ -36,13 +36,14 @@ util.AddNetworkString("mwc_tpanim")
 util.AddNetworkString("mwc_customize_att")
 util.AddNetworkString("mwc_fire_tracer")
 
-concommand.Add("mgbase_reloadatts", function(p)
+concommand.Add("mwc_reloadatts", function(p)
     if (!p:IsSuperAdmin()) then
         return
     end
 
-    include("autorun/mw_loader.lua")
-    p:SendLua("include('autorun/mw_loader.lua')")
+    --fork: the loader is autorun/mwc_loader.lua since the namespace split
+    include("autorun/mwc_loader.lua")
+    p:SendLua("include('autorun/mwc_loader.lua')")
 end)
 
 net.Receive("mwc_customize_att", function(len, ply)
@@ -50,7 +51,7 @@ net.Receive("mwc_customize_att", function(len, ply)
     local attIndex = net.ReadInt(32)
     local weapon = net.ReadEntity()
 
-    if (!GetConVar("mgbase_sv_customization"):GetBool()) then
+    if (!GetConVar("mwc_sv_customization"):GetBool()) then
         return
     end
 
@@ -63,8 +64,8 @@ net.Receive("mwc_customize_att", function(len, ply)
             return
         end
         
-        if (!weapons.IsBasedOn(weapon:GetClass(), "mwc_base")) then 
-            return 
+        if not weapon.IsMWCBase and not weapons.IsBasedOn(weapon:GetClass(), "mwc_base") then
+            return
         end
 
         if (weapon.Customization[slotIndex] == nil) then 
@@ -77,18 +78,4 @@ net.Receive("mwc_customize_att", function(len, ply)
 
         weapon:CreateAttachmentEntity(weapon.Customization[slotIndex][attIndex])
     end
-end)
-
-hook.Add("Think", "MWC_SafeToDeleteThinkHook", function()
-    --[[for _, p in pairs(player.GetAll()) do
-        if (!p:IsBot()) then
-            continue
-        end
-
-        if (p.targetPracticePos == nil) then
-            p.targetPracticePos = Entity(1):GetPos()
-        end
-
-        p:SetPos(p.targetPracticePos)
-    end ]]
 end)

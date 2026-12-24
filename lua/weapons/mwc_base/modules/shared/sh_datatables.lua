@@ -29,12 +29,22 @@ end
 
 function SWEP:AddFlag(name)
     local flagValue = self.NetworkedFlags[name]
-    self:SetWeaponFlags(bit.bor(self:GetWeaponFlags(), flagValue))
+    if not flagValue then return end
+    local cur = self:GetWeaponFlags()
+    local nxt = bit.bor(cur, flagValue)
+    if nxt ~= cur then
+        self:SetWeaponFlags(nxt)
+    end
 end
 
 function SWEP:RemoveFlag(name)
     local flagValue = self.NetworkedFlags[name]
-    self:SetWeaponFlags(bit.band(self:GetWeaponFlags(), bit.bnot(flagValue)))
+    if not flagValue then return end
+    local cur = self:GetWeaponFlags()
+    local nxt = bit.band(cur, bit.bnot(flagValue))
+    if nxt ~= cur then
+        self:SetWeaponFlags(nxt)
+    end
 end
 
 function SWEP:ToggleFlag(name)
@@ -50,7 +60,6 @@ function SWEP:SetupDataTables()
     self:CustomNetworkVar("Float", "AimDelta")
     self:CustomNetworkVar("Float", "Cone")
     self:CustomNetworkVar("Float", "AimModeDelta")
-    self:CustomNetworkVar("Float", "TacStanceDelta")
     self:CustomNetworkVar("Float", "TriggerDelta")
     
 
@@ -70,7 +79,6 @@ function SWEP:SetupDataTables()
     self:CustomNetworkVar("Int", "SprayRounds")
     self:CustomNetworkVar("Int", "BurstRounds")
     self:CustomNetworkVar("Int", "AimMode")
-    self:CustomNetworkVar("Flag", "TacStance")
 
     self:CustomNetworkVar("Angle", "BreathingAngle")
     --fork: IW's hip spread state and the view angles its turn growth compares against (mwc_spread)
@@ -102,7 +110,7 @@ function SWEP:SetupDataTables()
     end
 
     --input
-    self:CustomNetworkVar("Int", "Buttons")
-    self:CustomNetworkVar("Float", "ButtonPressTime")
+    self:CustomNetworkVar("Int", "MWCButtons")
+    self:CustomNetworkVar("Float", "MWCButtonPressTime")
     self:CustomNetworkVar("Int", "GhostsZoomLevel") --fork: the Ghosts variable zoom stage
 end

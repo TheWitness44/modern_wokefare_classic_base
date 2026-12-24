@@ -73,7 +73,7 @@ SWEP.Firemodes = {
 SWEP.IWSpread = {Stand = {6, 6}, Ducked = {6, 6}, Prone = {6, 6},
     DecayRate = 5, FireAdd = 0, TurnAdd = 0, MoveAdd = 0.1, DuckedDecay = 1, ProneDecay = 1,
     Ads = 5.5}
-SWEP.Cone = {Hip = 0.6, Ads = 0, Increase = 0.012, AdsMultiplier = 0, Max = 1.4, DecaySpeed = 0.8}
+SWEP.Cone = {Hip = 1.2, Ads = 1.1, Increase = 0.012, AdsMultiplier = 0, Max = 1.4, DecaySpeed = 0.8}
 
 SWEP.Recoil = {
     ViewKick = {

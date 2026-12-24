@@ -254,32 +254,79 @@ function mwc_utils.LoadInjectors(swep)
         end
     end
 
-    if MWC_ATTS ~= nil and (string.StartWith(swepClass, "mg_iw5_") or swepClass == "mg_mk14" or swepClass == "mg_mk14_dmr") then
-        local hasCamo = false
-        for _, slot in pairs(swep.Customization) do
-            if istable(slot) and slot[1] == "att_camo" then
-                hasCamo = true
-                break
+    if MWC_ATTS ~= nil then
+        local isIW5 = string.StartWith(swepClass, "mg_iw5_") or swepClass == "mg_mk14" or swepClass == "mg_mk14_dmr"
+        local isIW3 = string.StartWith(swepClass, "mg_iw3_")
+        local isIW6NoCamo = swepClass == "mg_iw6_knife_gold"
+            or swepClass == "mg_iw6_pdw_gold"
+        local isIW6 = not isIW6NoCamo and string.StartWith(swepClass, "mg_iw6_")
+        if isIW5 or isIW3 or isIW6 then
+            local camoSlot = nil
+            for _, slot in pairs(swep.Customization) do
+                if istable(slot) and slot[1] == "att_camo" then
+                    camoSlot = slot
+                    break
+                end
             end
-        end
-        if not hasCamo then
-            local camos = {"att_camo"}
-            for _, att in ipairs({
+            local iw6Camos = {
+                "att_iw6_camo_snow", "att_iw6_camo_brush", "att_iw6_camo_autumn", "att_iw6_camo_ocean",
+                "att_iw6_camo_tan", "att_iw6_camo_red", "att_iw6_camo_caustic", "att_iw6_camo_dark",
+                "att_iw6_camo_green", "att_iw6_camo_net", "att_iw6_camo_trail", "att_iw6_camo_winter",
+                "att_iw6_camo_gold",
+                "att_iw6_camo_camo01", "att_iw6_camo_camo02", "att_iw6_camo_camo03",
+                "att_iw6_camo_camo04", "att_iw6_camo_camo05", "att_iw6_camo_camo12",
+                "att_iw6_camo_camo06", "att_iw6_camo_camo07", "att_iw6_camo_camo08", "att_iw6_camo_camo09",
+                "att_iw6_camo_camo10", "att_iw6_camo_camo11", "att_iw6_camo_camo13", "att_iw6_camo_camo14",
+                "att_iw6_camo_camo15", "att_iw6_camo_camo16", "att_iw6_camo_camo17", "att_iw6_camo_camo18",
+                "att_iw6_camo_camo19", "att_iw6_camo_camo20", "att_iw6_camo_camo21", "att_iw6_camo_camo22",
+                "att_iw6_camo_camo23", "att_iw6_camo_camo24", "att_iw6_camo_camo25", "att_iw6_camo_camo26",
+                "att_iw6_camo_camo27", "att_iw6_camo_camo28", "att_iw6_camo_camo29", "att_iw6_camo_camo30",
+                "att_iw6_camo_camo31", "att_iw6_camo_camo32", "att_iw6_camo_camo33"
+            }
+            local iw3Camos = {
+                "att_iw3_camo_desert", "att_iw3_camo_woodland", "att_iw3_camo_digital",
+                "att_iw3_camo_bluetiger", "att_iw3_camo_redtiger", "att_iw3_camo_gold"
+            }
+            local iw4Camos = {
+                "att_iw4_camo_desert", "att_iw4_camo_arctic", "att_iw4_camo_woodland",
+                "att_iw4_camo_digital", "att_iw4_camo_urban", "att_iw4_camo_bluetiger",
+                "att_iw4_camo_redtiger", "att_iw4_camo_fall"
+            }
+            local iw5Camos = {
                 "att_iw5_camo_classic", "att_iw5_camo_snow", "att_iw5_camo_multi",
                 "att_iw5_camo_d_urban", "att_iw5_camo_hex", "att_iw5_camo_choco",
                 "att_iw5_camo_snake", "att_iw5_camo_blue", "att_iw5_camo_red",
                 "att_iw5_camo_autumn", "att_iw5_camo_gold", "att_iw5_camo_marine",
-                "att_iw5_camo_winter",
-                "att_iw4_camo_desert", "att_iw4_camo_arctic", "att_iw4_camo_woodland",
-                "att_iw4_camo_digital", "att_iw4_camo_urban", "att_iw4_camo_bluetiger",
-                "att_iw4_camo_redtiger", "att_iw4_camo_fall"
-            }) do
-                if MWC_ATTS[att] ~= nil then
-                    table.insert(camos, att)
-                end
+                "att_iw5_camo_winter"
+            }
+            local ordered
+            if isIW6 then
+                ordered = {iw6Camos, iw5Camos, iw4Camos, iw3Camos}
+            elseif isIW3 then
+                ordered = {iw3Camos, iw4Camos, iw5Camos, iw6Camos}
+            else
+                ordered = {iw5Camos, iw4Camos, iw3Camos, iw6Camos}
             end
-            if #camos > 1 then
-                table.insert(swep.Customization, camos)
+            if camoSlot == nil then
+                local camos = {"att_camo"}
+                for _, grp in ipairs(ordered) do
+                    for _, att in ipairs(grp) do
+                        if MWC_ATTS[att] ~= nil then
+                            table.insert(camos, att)
+                        end
+                    end
+                end
+                if #camos > 1 then
+                    table.insert(swep.Customization, camos)
+                end
+            else
+                for _, grp in ipairs(ordered) do
+                    for _, att in ipairs(grp) do
+                        if MWC_ATTS[att] ~= nil and not table.HasValue(camoSlot, att) then
+                            table.insert(camoSlot, att)
+                        end
+                    end
+                end
             end
         end
     end
@@ -352,6 +399,11 @@ if (CLIENT) then
     local FullUpdateEntities = {}
     
     function mwc_utils.DealWithFullUpdate(ent)
+        ---@diagnostic disable-next-line: param-type-mismatch
+        if IsValid(ent) and ent:IsEFlagSet(EFL_USE_PARTITION_WHEN_NOT_SOLID) then
+            ---@diagnostic disable-next-line: param-type-mismatch
+            ent:RemoveEFlags(EFL_USE_PARTITION_WHEN_NOT_SOLID)
+        end
         FullUpdateEntities[ent] = true
     end
 
@@ -378,17 +430,17 @@ if (CLIENT) then
         return istable(tbl) and tbl or {}
     end
 
-    MWC_SELECTED_PRESETS = MWC_SELECTED_PRESETS or loadJsonTable("mwbase/selected_presets.json")
-    MWC_SAVED_ATTACHMENTS = MWC_SAVED_ATTACHMENTS or loadJsonTable("mwbase/saved_attachments.json")
+    MWC_SELECTED_PRESETS = MWC_SELECTED_PRESETS or loadJsonTable("mwc/selected_presets.json")
+    MWC_SAVED_ATTACHMENTS = MWC_SAVED_ATTACHMENTS or loadJsonTable("mwc/saved_attachments.json")
 
     local function saveSelectedPresets()
-        file.CreateDir("mwbase")
-        file.Write("mwbase/selected_presets.json", util.TableToJSON(MWC_SELECTED_PRESETS, true))
+        file.CreateDir("mwc")
+        file.Write("mwc/selected_presets.json", util.TableToJSON(MWC_SELECTED_PRESETS, true))
     end
 
     local function saveWeaponAttachmentsFile()
-        file.CreateDir("mwbase")
-        file.Write("mwbase/saved_attachments.json", util.TableToJSON(MWC_SAVED_ATTACHMENTS, true))
+        file.CreateDir("mwc")
+        file.Write("mwc/saved_attachments.json", util.TableToJSON(MWC_SAVED_ATTACHMENTS, true))
     end
 
     function mwc_utils.GetSelectedPreset(swepClass)
@@ -436,10 +488,10 @@ if (CLIENT) then
         net.SendToServer()
 
         if not bSkipSave and IsValid(weapon) then
-            saveAttsConVar = saveAttsConVar or GetConVar("mgbase_sv_save_attachments")
+            saveAttsConVar = saveAttsConVar or GetConVar("mwc_sv_save_attachments")
             if saveAttsConVar and saveAttsConVar:GetBool() then
                 local entIndex = weapon:EntIndex()
-                timer.Create("mwbase_save_atts_" .. entIndex, 0.2, 1, function()
+                timer.Create("mwc_save_atts_" .. entIndex, 0.2, 1, function()
                     if IsValid(weapon) then
                         mwc_utils.SaveWeaponAttachments(weapon)
                     end
@@ -449,8 +501,8 @@ if (CLIENT) then
     end
 
     local function saveFavs()
-        file.CreateDir("mwbase")
-        file.Write("mwbase/favorites.json", util.TableToJSON(MWC_FAVORITES))
+        file.CreateDir("mwc")
+        file.Write("mwc/favorites.json", util.TableToJSON(MWC_FAVORITES))
     end
     
     function mwc_utils.FavoriteAsset(swepClass, assetClass)
@@ -500,8 +552,8 @@ if (CLIENT) then
             Attachments = attachmentList
         }
     
-        file.CreateDir("mwbase/presets")
-        file.Write("mwbase/presets/" .. fileName .. ".json", util.TableToJSON(preset, true))
+        file.CreateDir("mwc/presets")
+        file.Write("mwc/presets/" .. fileName .. ".json", util.TableToJSON(preset, true))
     
         preset.ClassName = fileName
         preset._bUserGenerated = true
@@ -510,7 +562,7 @@ if (CLIENT) then
     end
     
     function mwc_utils.RemovePreset(className)
-        local pathAndName = "mwbase/presets/"..className..".json"
+        local pathAndName = "mwc/presets/"..className..".json"
     
         if (file.Exists(pathAndName, "DATA")) then
             file.Delete(pathAndName)

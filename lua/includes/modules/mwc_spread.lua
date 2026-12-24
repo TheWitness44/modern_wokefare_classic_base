@@ -209,7 +209,7 @@ function Cone(weapon)
     local ads = spread.Ads or 0
     local hipDeg = min + (max - min) * state
     local degrees = Lerp(aim, hipDeg, ads)
-    accuracy = accuracy or GetConVar("mgbase_sv_accuracy")
+    accuracy = accuracy or GetConVar("mwc_sv_accuracy")
     local scale = accuracy and accuracy:GetFloat() or 1
     return degrees / CONE_DEGREES / (scale > 0 and scale or 1)
 end

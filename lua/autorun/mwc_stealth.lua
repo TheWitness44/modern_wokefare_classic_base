@@ -10,7 +10,7 @@ local DIRECT_SIGHT_RANGE_SQR = 1600 * 1600
 local BUDDY_ALERT_RANGE_SQR = 450 * 450
 
 local INTEGRATED_CLASSES = {
-    mg_honeybadger = true
+    mg_iw6_honeybadger = true
 }
 
 local function isIntegratedSilencer(weapon)
@@ -49,13 +49,28 @@ end
 
 function MWC_Stealth.GetWeaponSilence(weapon)
     if not IsValid(weapon) then return false, false, 0, 75 end
+    local rev = weapon.m_StatRevision or 0
+    local prim = weapon.Primary
+    local snd = prim and prim.Sound or nil
+    local pe = weapon.ParticleEffects
+    local fx = pe and pe.MuzzleFlash or nil
+    if weapon.m_StealthRev == rev and weapon.m_StealthSnd == snd and weapon.m_StealthFX == fx then
+        return weapon.m_StealthSilenced, weapon.m_StealthIntegrated, weapon.m_StealthRange, weapon.m_StealthLvl
+    end
+    local silenced, integrated, range, lvl = false, false, 0, 75
     if isIntegratedSilencer(weapon) then
-        return true, true, INTEGRATED_HEAR_RANGE, INTEGRATED_SNDLVL
+        silenced, integrated, range, lvl = true, true, INTEGRATED_HEAR_RANGE, INTEGRATED_SNDLVL
+    elseif hasAttachableSilencer(weapon) then
+        silenced, integrated, range, lvl = true, false, STANDARD_HEAR_RANGE, STANDARD_SNDLVL
     end
-    if hasAttachableSilencer(weapon) then
-        return true, false, STANDARD_HEAR_RANGE, STANDARD_SNDLVL
-    end
-    return false, false, 0, 75
+    weapon.m_StealthRev = rev
+    weapon.m_StealthSnd = snd
+    weapon.m_StealthFX = fx
+    weapon.m_StealthSilenced = silenced
+    weapon.m_StealthIntegrated = integrated
+    weapon.m_StealthRange = range
+    weapon.m_StealthLvl = lvl
+    return silenced, integrated, range, lvl
 end
 
 hook.Add("EntityEmitSound", "MWC_StealthSoundLevel", function(data)
@@ -68,7 +83,7 @@ hook.Add("EntityEmitSound", "MWC_StealthSoundLevel", function(data)
     elseif ent:IsPlayer() or ent:IsNPC() then
         weapon = ent:GetActiveWeapon()
     end
-    if not IsValid(weapon) or not weapons.IsBasedOn(weapon:GetClass(), "mwc_base") then return end
+    if not IsValid(weapon) or not (weapon.IsMWCBase or weapons.IsBasedOn(weapon:GetClass(), "mwc_base")) then return end
 
     local silenced, _, _, sndLvl = MWC_Stealth.GetWeaponSilence(weapon)
     if not silenced then return end

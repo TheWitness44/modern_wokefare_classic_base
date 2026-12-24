@@ -1,6 +1,25 @@
 MWC_BASE = true
-CreateConVar("mgbase_precacheatts", "0", FCVAR_ARCHIVE + FCVAR_REPLICATED, "Attachments limit.", 0, 1)
+
+--fork: MWC keeps its favorites, presets and saved attachments in data/mwc, so stock MW Base (data/mwbase) and MWC
+--don't overwrite each other's files when both are installed. Once, copy what MWC saved in the old shared folder.
+if not file.Exists("mwc/migrated_from_mwbase.txt", "DATA") then
+    file.CreateDir("mwc/presets")
+    for _, name in ipairs({"favorites.json", "selected_presets.json", "saved_attachments.json"}) do
+        if file.Exists("mwbase/" .. name, "DATA") and not file.Exists("mwc/" .. name, "DATA") then
+            file.Write("mwc/" .. name, file.Read("mwbase/" .. name, "DATA") or "")
+        end
+    end
+    for _, name in ipairs(file.Find("mwbase/presets/*.json", "DATA") or {}) do
+        if not file.Exists("mwc/presets/" .. name, "DATA") then
+            file.Write("mwc/presets/" .. name, file.Read("mwbase/presets/" .. name, "DATA") or "")
+        end
+    end
+    file.Write("mwc/migrated_from_mwbase.txt", "data copied from data/mwbase on " .. os.date("%Y-%m-%d"))
+end
+
+CreateConVar("mwc_precacheatts", "0", FCVAR_ARCHIVE + FCVAR_REPLICATED, "Attachments limit.", 0, 1)
 require("mwc_utils")
+require("mwc_weapon_packs")
 
 local function IncludeDir(dir) 
     dir = dir .. "/"
@@ -44,7 +63,7 @@ hook.Call("MWC_OnAssetsLoaded")
 
 --fork: MW2's tracer (its weapon files' tracerType) for each kind of gun
 local IW_TRACERS = {
-    ["Assault Rifles"] = "iw4/assaultrifle", ["Battle Rifles"] = "iw4/assaultrifle",
+    ["Assault Rifles"] = "iw4/assaultrifle", ["Carbines"] = "iw4/assaultrifle", ["Battle Rifles"] = "iw4/assaultrifle",
     ["Submachine Guns"] = "iw4/smg", ["Machine Pistols"] = "iw4/pistol", ["Pistols"] = "iw4/pistol",
     ["Light Machine Guns"] = "iw4/lmg", ["Sniper Rifles"] = "iw4/sniper", ["Marksman Rifles"] = "iw4/sniper",
     ["Shotguns"] = "iw4/shotgun"

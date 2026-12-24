@@ -8,18 +8,35 @@ function SWEP:CanAim()
     return !self:HasFlag("UsingUnderbarrel")
 end
 
+local cvToggleAimCL
+local cvSensAds, cvSensTac
+
+local function isToggleAimEnabled(owner)
+    if CLIENT and owner == LocalPlayer() then
+        cvToggleAimCL = cvToggleAimCL or GetConVar("mwc_toggleaim")
+        return cvToggleAimCL ~= nil and cvToggleAimCL:GetInt() >= 1
+    end
+    local now = CurTime()
+    if now >= (owner.m_MWCToggleAimPoll or 0) then
+        owner.m_MWCToggleAimPoll = now + 0.5
+        owner.m_MWCToggleAimVal = owner:GetInfoNum("mwc_toggleaim", 0) >= 1
+    end
+    return owner.m_MWCToggleAimVal == true
+end
+
 function SWEP:AimLogic()
+    local owner = self:GetOwner()
     local bAimFlag = self:HasFlag("Aiming")
 
-    if (self:CanAim()) then
-        if (self:GetOwner():GetInfoNum("mgbase_toggleaim", 0) >= 1) then
-            if (self:GetOwner():KeyPressed(IN_ATTACK2)) then
+    if self:CanAim() then
+        if isToggleAimEnabled(owner) then
+            if owner:KeyPressed(IN_ATTACK2) then
                 self:ToggleFlag("Aiming")
             end
         else
-            if (self:GetOwner():KeyDown(IN_ATTACK2) || self.UseLauncherLogic && self:GetOwner():KeyDown(IN_ATTACK)) then
+            if owner:KeyDown(IN_ATTACK2) or (self.UseLauncherLogic and owner:KeyDown(IN_ATTACK)) then
                 self:AddFlag("Aiming")
-                if self.UseLauncherLogic && self:GetAimDelta() == 1 && self:GetOwner():KeyDown(IN_ATTACK) then 
+                if self.UseLauncherLogic and self:GetAimDelta() == 1 and owner:KeyDown(IN_ATTACK) then
                     self:TrySetTask("PrimaryFire")
                 end
             else
@@ -30,26 +47,35 @@ function SWEP:AimLogic()
         self:RemoveFlag("Aiming")
     end
 
-    --fork: MW2's third person (IW4 Player Mechanics) aims in and out twice as fast (camera_thirdPersonAdsTransScale)
-    local thirdPerson = IW4 and IW4.ThirdPerson
-    local adsScale = (thirdPerson and thirdPerson.Active(self:GetOwner(), self)) and thirdPerson.ADS_TIME_SCALE or 1
-    --fork: Sleight of Hand Pro (specialty_quickdraw) raises and drops the sights faster (mwc_perks)
-    adsScale = adsScale * mwc_perks.AdsScale(self:GetOwner())
+    local nowAiming = self:HasFlag("Aiming")
+    local curAim = self:GetAimDelta()
 
-    if self:HasFlag("Aiming") then
-        if (!bAimFlag && self:GetCurrentTask() == 0) then
+    if nowAiming then
+        if not bAimFlag and self:GetCurrentTask() == 0 then
             self:PlayViewModelAnimation("Ads_In")
         end
 
-        local speed = adsScale / self:GetAnimLength("Ads_In");
-		self:SetAimDelta(math.min(self:GetAimDelta() + speed * FrameTime(), 1))
+        if curAim < 1 then
+            local iw4 = rawget(_G, "IW4")
+            local thirdPerson = iw4 and iw4.ThirdPerson
+            local adsScale = (thirdPerson and thirdPerson.Active(owner, self)) and thirdPerson.ADS_TIME_SCALE or 1
+            adsScale = adsScale * mwc_perks.AdsScale(owner)
+            local speed = adsScale / self:GetAnimLength("Ads_In")
+            self:SetAimDelta(math.min(curAim + speed * FrameTime(), 1))
+        end
     else
-        if (bAimFlag && self:GetCurrentTask() == 0) then
+        if bAimFlag and self:GetCurrentTask() == 0 then
             self:PlayViewModelAnimation("Ads_Out")
         end
 
-        local speed = adsScale / self:GetAnimLength("Ads_Out");
-        self:SetAimDelta(math.max(self:GetAimDelta() - speed * FrameTime(), 0))
+        if curAim > 0 then
+            local iw4 = rawget(_G, "IW4")
+            local thirdPerson = iw4 and iw4.ThirdPerson
+            local adsScale = (thirdPerson and thirdPerson.Active(owner, self)) and thirdPerson.ADS_TIME_SCALE or 1
+            adsScale = adsScale * mwc_perks.AdsScale(owner)
+            local speed = adsScale / self:GetAnimLength("Ads_Out")
+            self:SetAimDelta(math.max(curAim - speed * FrameTime(), 0))
+        end
     end
 
     --breathe
@@ -60,7 +86,7 @@ end
 --fork: the IW engines' ADS zoom timing. Zoom.AdsZoomInFrac and AdsZoomOutFrac (the WeaponDef's fAdsZoomInFrac and
 --fAdsZoomOutFrac) zoom the view over only the last part of the raise and the first part of the drop:
 --clamp((aim - (1 - frac)) / frac, 0, 1), where a frac of 0 holds the hip view until full ADS. Unset, it's the aim
---fraction. A 2D overlay scope (mwc_scopes, the client's mgbase_cl_scope_2d) zooms at full ADS and drops the zoom as
+--fraction. A 2D overlay scope (mwc_scopes, the client's mwc_cl_scope_2d) zooms at full ADS and drops the zoom as
 --soon as the aim does, as MW2's snipers' 0 fracs do (USER 2026-10-19: instant, the M200's too).
 function SWEP:GetZoomDelta()
     local aimDelta = self:GetAimDelta()
@@ -259,11 +285,9 @@ function SWEP:CanTrackEntity(ent)
 end
 
 function SWEP:AdjustMouseSensitivity()
-    local mul = GetConVar("mgbase_sensitivity_ads"):GetFloat()
-    
-    if self:GetTacStanceDelta() > 0.9 then
-        mul = GetConVar("mgbase_sensitivity_tacstance"):GetFloat()
-    elseif self:GetAimModeDelta() < 0.9 then
+    local mul = GetConVar("mwc_sensitivity_ads"):GetFloat()
+
+    if self:GetAimModeDelta() < 0.9 then
         mul = mul * self.Zoom.FovMultiplier
     end
 

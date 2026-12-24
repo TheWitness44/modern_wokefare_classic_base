@@ -129,6 +129,15 @@ SWEP.HoldTypes = {
         Draw = ACT_HL2MP_GESTURE_RANGE_ATTACK_KNIFE,
         Deploy = ACT_GMOD_GESTURE_ITEM_PLACE,
         Melee = ACT_HL2MP_GESTURE_RANGE_ATTACK_MELEE
+    },
+
+    Knife = {
+        Idle = {Crouching = "knife", Standing = "knife"},
+        Aim = {Crouching = "knife", Standing = "knife"},
+        Down = {Crouching = "knife", Standing = "normal"},
+        Attack = ACT_HL2MP_GESTURE_RANGE_ATTACK_KNIFE,
+        Draw = ACT_HL2MP_GESTURE_RANGE_ATTACK_KNIFE,
+        Melee = ACT_HL2MP_GESTURE_RANGE_ATTACK_KNIFE
     }
 }
 

@@ -7,12 +7,47 @@ task.Priority = 4
 task.bCanAim = true
 task.bCanBipod = true
 
+--fork: prevent reloading belt-fed weapons once the visible belt has started disintegrating
+--(0 < Clip1 < visible belt rounds) so the detached stub belt doesn't float out of an empty box
+local function isBeltDisintegrating(weapon)
+    local belt = weapon.AmmoBelt
+    if not belt or not belt.Rounds then return false end
+
+    local clip = weapon:Clip1()
+    if clip <= 0 then return false end
+
+    local threshold = belt.MinReloadClip
+    if threshold == nil then
+        threshold = 0
+        for _, carried in ipairs(belt.Rounds) do
+            threshold = threshold + carried
+        end
+    end
+
+    return clip < threshold
+end
+
+local cvDebugMag
+local function getDebugMag()
+    cvDebugMag = cvDebugMag or GetConVar("mwc_debug_mag")
+    if cvDebugMag ~= nil then
+        local v = tonumber(cvDebugMag:GetString())
+        if v ~= nil and v >= 1 then return math.min(math.floor(v), 2147483647) end
+    end
+    return 0
+end
+
 function task:CanBeSet(weapon)
-    return (weapon:Ammo1() > 0 || self:IsInfiniteReserve(weapon))
-    && weapon:GetMaxClip1() > 0
-    && weapon:Clip1() < weapon:GetMaxClip1WithChamber()
-    && CurTime() >= weapon:LastShootTime() + 0.2
-    && !weapon:HasFlag("Reloading")
+    local debugMag = getDebugMag()
+    local hasAmmo = weapon:Ammo1() > 0 or self:IsInfiniteReserve(weapon) or debugMag > 0
+    local needsReload = debugMag > 0 and weapon:Clip1() ~= debugMag or weapon:Clip1() < weapon:GetMaxClip1WithChamber()
+
+    return hasAmmo
+    and weapon:GetMaxClip1() > 0
+    and needsReload
+    and not isBeltDisintegrating(weapon)
+    and CurTime() >= weapon:LastShootTime() + 0.2
+    and not weapon:HasFlag("Reloading")
 end
 
 function task:OnSet(weapon)
@@ -78,21 +113,17 @@ function task:LoopReload(weapon)
     local magLength = curAnim.MagLength
     local lengthIsTable = istable(magLength)
 
-    if CurTime() > weapon:GetNextSecondaryFire() and !weapon:HasFlag("MagInserted") then
-        local needed = math.max(weapon:GetMaxClip1WithChamber() - weapon:Clip1(), 0)
-        local addAmount = needed
-        if not curAnim.FillClip and magAmount < needed then addAmount = magAmount end
-        if not self:IsInfiniteReserve(weapon) then
-            addAmount = math.min(addAmount, weapon:Ammo1())
+    if CurTime() > weapon:GetNextSecondaryFire() and not weapon:HasFlag("MagInserted") then
+        local debugMag = getDebugMag()
+        if debugMag > 0 then
+            weapon:SetClip1(debugMag)
+        else
+            local needed = math.max(weapon:GetMaxClip1WithChamber() - weapon:Clip1(), 0)
+            local addAmount = (not curAnim.FillClip and magAmount < needed) and magAmount or needed
+            if not self:IsInfiniteReserve(weapon) then addAmount = math.min(addAmount, weapon:Ammo1()) end
+            weapon:SetClip1(weapon:Clip1() + addAmount)
+            weapon:GetOwner():SetAmmo(weapon:Ammo1() - addAmount, weapon:GetPrimaryAmmoType())
         end
-
-        local newClip = weapon:Clip1() + addAmount
-        if GetConVar("mgbase_debug_mag"):GetBool() then
-            newClip = math.min(newClip, 2)
-        end
-
-        weapon:SetClip1(newClip)
-        weapon:GetOwner():SetAmmo(weapon:Ammo1() - addAmount, weapon:GetPrimaryAmmoType())
 
         if curAnim.Rechamber then
             weapon:AddFlag("Rechambered")
@@ -116,7 +147,8 @@ function task:LoopReload(weapon)
     end
 
     if CurTime() > weapon:GetNextPrimaryFire() then
-        local bShouldFinish = weapon:Clip1() >= weapon:GetMaxClip1WithChamber() or (not self:IsInfiniteReserve(weapon) and weapon:GetOwner():GetAmmoCount(weapon:GetPrimaryAmmoType()) <= 0)
+        local debugMag = getDebugMag()
+        local bShouldFinish = weapon:Clip1() >= weapon:GetMaxClip1WithChamber() or (debugMag <= 0 and not self:IsInfiniteReserve(weapon) and weapon:GetOwner():GetAmmoCount(weapon:GetPrimaryAmmoType()) <= 0)
 		if bShouldFinish then
 			weapon:TrySetTask("ReloadEnd") --abort
 			return true
@@ -136,6 +168,7 @@ function task:LoopReload(weapon)
         end
 		
         weapon:SetNextPrimaryFire(CurTime() + primaryDelay)
+        ---@diagnostic disable-next-line: undefined-field
         weapon:SetReloadIndex(1)
         weapon:RemoveFlag("MagInserted")
     end
@@ -162,20 +195,18 @@ function task:Interrupted(weapon)
 end
 
 function task:MagazineReload(weapon)
-    if CurTime() > weapon:GetNextSecondaryFire() && !weapon:HasFlag("MagInserted") then
+    if CurTime() > weapon:GetNextSecondaryFire() and not weapon:HasFlag("MagInserted") then
         local seqIndex = weapon:GetNextReloadSeq()
-        local curAnim = weapon:GetAnimation(seqIndex)
+        local debugMag = getDebugMag()
         local maxClip = weapon:GetMaxClip1WithChamber()
-        local magAmount = self:IsInfiniteReserve(weapon) && (maxClip - weapon:Clip1()) || math.min(maxClip - weapon:Clip1(), weapon:Ammo1())
 
-        if GetConVar("mgbase_debug_mag"):GetBool() then
-            weapon:SetClip1(2)
-            magAmount = 2
+        if debugMag > 0 then
+            weapon:SetClip1(debugMag)
         else
+            local magAmount = self:IsInfiniteReserve(weapon) and (maxClip - weapon:Clip1()) or math.min(maxClip - weapon:Clip1(), weapon:Ammo1())
             weapon:SetClip1(weapon:Clip1() + magAmount)
+            weapon:GetOwner():SetAmmo(weapon:Ammo1() - magAmount, weapon:GetPrimaryAmmoType())
         end
-
-        weapon:GetOwner():SetAmmo(weapon:Ammo1() - magAmount, weapon:GetPrimaryAmmoType())
 
         if (seqIndex == "Reload_Empty" && weapon.EmptyReloadRechambers) || weapon.ReloadRechambers || !weapon:GetAnimation("Rechamber") then
             weapon:AddFlag("Rechambered")

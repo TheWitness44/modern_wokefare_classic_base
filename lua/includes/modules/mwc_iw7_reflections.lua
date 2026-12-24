@@ -87,7 +87,7 @@ local ROOM_SMALL, ROOM_MEDIUM = 256, 640
 -- the weapon categories' IW7 classes, from IW7's own guns of each kind (their WeaponSFXPackage
 -- szWeapSndReflectionClass): its machine pistol and magnum are "pistol", its DMR "sniper", its launchers "sniper"
 local CATEGORY_CLASS = {
-    ["Assault Rifles"] = "ar", ["Battle Rifles"] = "ar", ["Submachine Guns"] = "smg", ["Machine Pistols"] = "pistol",
+    ["Assault Rifles"] = "ar", ["Carbines"] = "ar", ["Battle Rifles"] = "ar", ["Submachine Guns"] = "smg", ["Machine Pistols"] = "pistol",
     ["Pistols"] = "pistol", ["Light Machine Guns"] = "lmg", ["Specials"] = "lmg", ["Shotguns"] = "shotgun",
     ["Sniper Rifles"] = "sniper", ["Marksman Rifles"] = "sniper", ["Launchers"] = "sniper"
 }
@@ -339,15 +339,29 @@ end
 
 local function suppressed(weapon)
     if not weapon.GetAllAttachmentsInUse then return false end
-    for _, att in pairs(weapon:GetAllAttachmentsInUse()) do
-        local cls = att
-        for _ = 1, MAX_BASE_DEPTH do
-            if not istable(cls) then break end
-            if SUPPRESSORS[cls.ClassName] then return true end
-            cls = cls.Base and MWC_ATTS and MWC_ATTS[cls.Base]
+    local rev = weapon.m_StatRevision or 0
+    if weapon.m_IW7ReflSupRev == rev then
+        return weapon.m_IW7ReflSup
+    end
+    local res = false
+    local inUse = weapon:GetAllAttachmentsInUse()
+    if inUse then
+        for _, att in pairs(inUse) do
+            local cls = att
+            for _ = 1, MAX_BASE_DEPTH do
+                if not istable(cls) then break end
+                if SUPPRESSORS[cls.ClassName] then
+                    res = true
+                    break
+                end
+                cls = cls.Base and MWC_ATTS and MWC_ATTS[cls.Base]
+            end
+            if res then break end
         end
     end
-    return false
+    weapon.m_IW7ReflSupRev = rev
+    weapon.m_IW7ReflSup = res
+    return res
 end
 
 local function classFor(weapon, secondary)

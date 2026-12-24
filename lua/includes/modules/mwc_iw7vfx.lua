@@ -76,14 +76,21 @@ end
 function WeaponParticle(weapon, name, left)
     if name ~= "MuzzleFlash" or not weapon.IW7MuzzleFX or weapon.IW7HideMuzzleFlash then return end
     if SERVER then
+        if weapon.m_MPShotBatch ~= nil and not game.SinglePlayer() then
+            weapon.m_MPShotBatch.flashKind = 2
+            weapon.m_MPShotBatch.flashLeft = (left == true)
+            return
+        end
         local filter = RecipientFilter()
         filter:AddPVS(weapon:GetPos())
         local owner = weapon:GetOwner()
         if not game.SinglePlayer() and IsValid(owner) and owner:IsPlayer() then filter:RemovePlayer(owner) end
-        net.Start(NET_FLASH, true)
-        net.WriteEntity(weapon)
-        net.WriteBool(left == true)
-        net.Send(filter)
+        if filter:GetCount() > 0 then
+            net.Start(NET_FLASH, true)
+            net.WriteEntity(weapon)
+            net.WriteBool(left == true)
+            net.Send(filter)
+        end
         return
     end
     if game.SinglePlayer() or not IsFirstTimePredicted() then return end
@@ -128,8 +135,10 @@ local CFG = {
 }
 
 -- passes drawn into these targets get no effects (water reflection and refraction)
-local SKIPPED_TARGETS = {_rt_WaterReflection = true, _rt_WaterRefraction = true}
+local SKIPPED_TARGETS = {_rt_waterreflection = true, _rt_waterrefraction = true}
 local DEPTH_TARGET = "_rt_resolvedfullframedepth"
+local IW7_LIGHT_INTERVAL = 1 / 60
+local nextIW7LightUpdate = 0
 
 -- emitter element kinds
 local EL_BILLBOARD, EL_ORIENTED, EL_TAIL, EL_LIGHT, EL_RUNNER, EL_DECAL = "B", "O", "T", "L", "R", "D"
@@ -1219,6 +1228,7 @@ hook.Add("PostDrawViewModel", "mwc_iw7vfx", function(vm, ply)
 end)
 
 local B1, B2, B3, B4 = Vector(), Vector(), Vector(), Vector()
+local tracerHeadScratch, tracerAcrossScratch, iw7LightPosScratch = Vector(), Vector(), Vector()
 
 -- the beam between two colour stops: fractions f0..f1 of the drawn span back from the head, facing the camera
 local function tracerSegment(head, dir, across, span, f0, f1, c0, c1)
@@ -1255,10 +1265,17 @@ local function drawTracers()
             local tailDist = max(travelled - def.len, 0)
             local span = headDist - tailDist
             if span > 0 then
-                local head = t.start + t.dir * headDist
-                local across = t.dir:Cross(head - eye)
-                across:Normalize()
-                across:Mul(def.width)
+                local dir, start = t.dir, t.start
+                local hx, hy, hz = start.x + dir.x * headDist, start.y + dir.y * headDist, start.z + dir.z * headDist
+                tracerHeadScratch:SetUnpacked(hx, hy, hz)
+                local ex, ey, ez = hx - eye.x, hy - eye.y, hz - eye.z
+                tracerAcrossScratch:SetUnpacked(
+                    dir.y * ez - dir.z * ey,
+                    dir.z * ex - dir.x * ez,
+                    dir.x * ey - dir.y * ex
+                )
+                tracerAcrossScratch:Normalize()
+                tracerAcrossScratch:Mul(def.width)
                 local colors = def.colors
                 local stops = #colors - 1
                 -- the stops spread head to tail over the whole beam; the part past the hit isn't drawn
@@ -1268,7 +1285,7 @@ local function drawTracers()
                 for s = 1, stops do
                     local f0 = math.Clamp(((s - 1) / stops * def.len - hidden) / span, 0, 1)
                     local f1 = math.Clamp((s / stops * def.len - hidden) / span, 0, 1)
-                    tracerSegment(head, t.dir, across, span, f0, f1, colors[s], colors[s + 1])
+                    tracerSegment(tracerHeadScratch, dir, tracerAcrossScratch, span, f0, f1, colors[s], colors[s + 1])
                 end
                 mesh.End()
             end
@@ -1290,7 +1307,7 @@ hook.Add("PostDrawTranslucentRenderables", "mwc_iw7vfx", function(depth, skybox,
     if #warmQueue > 0 then warmMaterials() end
     if #world == 0 and #tracers == 0 then return end
     local target = render.GetRenderTarget()
-    if target and SKIPPED_TARGETS[target:GetName()] then return end
+    if target and SKIPPED_TARGETS[string.lower(target:GetName())] then return end
     -- the squared half extent of a quad MIN_PIXELS wide, per unit of distance
     local setup = render.GetViewSetup()
     local half = tan(rad(setup.fov * 0.5)) / setup.width * CFG.MIN_PIXELS
@@ -1299,7 +1316,10 @@ hook.Add("PostDrawTranslucentRenderables", "mwc_iw7vfx", function(depth, skybox,
 end)
 
 local function updateLights(now)
+    if now < nextIW7LightUpdate then return end
+    nextIW7LightUpdate = now + IW7_LIGHT_INTERVAL
     local cap = cvLightRadius:GetFloat()
+    local curT = CurTime()
     for src, p in pairs(lights) do
         local u = max(now - p.born, 0) / p.life
         local fr = p.frame
@@ -1312,12 +1332,13 @@ local function updateLights(now)
             local dl = DynamicLight(p.lightId)
             if dl then
                 local peak = max(r, g, b, 1e-6)
-                dl.pos = Vector(x, y, z)
+                iw7LightPosScratch:SetUnpacked(x, y, z)
+                dl.pos = iw7LightPosScratch
                 dl.r, dl.g, dl.b = r / peak * 255, g / peak * 255, b / peak * 255
                 dl.brightness = min(peak * a * max(intensity, 0) * max(sy, 0.5), 8)
                 dl.size = min(sx, cap)
                 dl.decay = 0
-                dl.dietime = CurTime() + 0.05
+                dl.dietime = curT + 0.05
             end
         end
     end

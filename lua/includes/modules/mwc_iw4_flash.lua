@@ -21,15 +21,22 @@ function WeaponParticle(weapon, name)
     if name ~= "MuzzleFlash" or not weapon.IW4FlashEffect then return end
 
     if SERVER then
+        if weapon.m_MPShotBatch ~= nil and not game.SinglePlayer() then
+            weapon.m_MPShotBatch.flashKind = 1
+            weapon.m_MPShotBatch.flashLeft = false
+            return
+        end
         local filter = RecipientFilter()
         filter:AddPVS(weapon:GetPos())
         local owner = weapon:GetOwner()
         if not game.SinglePlayer() and IsValid(owner) and owner:IsPlayer() then
             filter:RemovePlayer(owner)
         end
-        net.Start(NET_FLASH, true)
-        net.WriteEntity(weapon)
-        net.Send(filter)
+        if filter:GetCount() > 0 then
+            net.Start(NET_FLASH, true)
+            net.WriteEntity(weapon)
+            net.Send(filter)
+        end
         return
     end
 

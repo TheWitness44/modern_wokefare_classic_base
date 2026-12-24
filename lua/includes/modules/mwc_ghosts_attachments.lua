@@ -151,7 +151,7 @@ local DMR_AUTO_DAMAGE = 40
 local FULL_AUTO_DAMAGE = 0.9
 -- the IA-2's full auto goes from 545 to 615 RPM; other DMRs get the same proportional increase
 local DMR_AUTO_RPM = 615 / 545
-local DMR_AUTO_RECOIL, DMR_BURST_RECOIL = 1.2, 1.1
+local DMR_AUTO_RECOIL, BURST_RECOIL = 1.2, 0.95
 local FLASH_SUPPRESSOR_HORIZONTAL = 0.9
 -- the ADS viewmodel FOV multiplier for magnified optics and for other sights
 local OPTIC_VIEWMODEL_FOV, SIGHT_VIEWMODEL_FOV = 0.55, 0.85
@@ -189,8 +189,16 @@ local function applyDamageEffect(family, weapon)
     elseif family == "firetypeauto" then
         -- any other gun made full-auto takes the conversion's body damage (its location table's 0.9) on its own hit
         -- table, head ratio kept: the M16's 37 to a 4-shot kill (USER 2026-10-20; the whole table had stacked its head)
-        scaleDamage(weapon, FULL_AUTO_DAMAGE)
-    elseif family == "firetypesingle" and (weapon.Primary.Automatic or (weapon.Primary.BurstRounds or 1) > 1) then
+        if weapon.GhostsFullAutoDamage then
+            local stock = weapon.GhostsBaseDamage or bullet.Damage
+            for i, damage in ipairs(bullet.Damage) do
+                bullet.Damage[i] = damage * ((weapon.GhostsFullAutoDamage[i] or damage) / (stock[i] or damage))
+            end
+        else
+            scaleDamage(weapon, FULL_AUTO_DAMAGE)
+        end
+    elseif family == "firetypesingle" and not weapon.GhostsSemiAutoKeepStats
+        and (weapon.Primary.Automatic or (weapon.Primary.BurstRounds or 1) > 1) then
         -- a full-auto or burst gun made semi-automatic (USER 2026-10-19: the M16's burst counts)
         scaleDamage(weapon, SEMI_AUTO_DAMAGE)
     elseif family == "firetypeburst" and weapon.GhostsAttachmentClass ~= "dmr" and weapon.Primary.Automatic then
@@ -208,9 +216,11 @@ local function applyDamageEffect(family, weapon)
     end
 end
 
+local SILENCED_CLASSES = {ar = true, smg = true, lmg = true, dmr = true, sniper = true, shotgun = true, pistol = true}
+
 local function applySilencer(weapon)
     local class = weapon.GhostsAttachmentClass
-    local soundClass = weapon.GhostsSuppressedSoundClass or (class == "sniper" or class == "dmr") and class or "ar"
+    local soundClass = weapon.GhostsSuppressedSoundClass or (SILENCED_CLASSES[class] and class) or "ar"
     -- a gun with its own game's suppressed shot (SWEP.SuppressedSound, SuppressedTrailingSound) keeps it
     weapon.Primary.Sound = weapon.SuppressedSound or "mwc_ghosts_attachment.silenced_" .. soundClass
     weapon.Primary.AdsSound = weapon.Primary.Sound
@@ -225,6 +235,34 @@ local LOWER_LIMB_GROUPS = {LowerArm = HITGROUP_LEFTARM, LowerLeg = HITGROUP_LEFT
 
 function ApplyStats(attachment, weapon)
     local family = attachment.GhostsFamily
+    if family == "ammoslug" then
+        -- Exact Ghosts patch_common_core_mp.ff.zone WeaponAttachment stats:
+        -- ammoslug (semi-auto: Bulldog/MTS-255): 100->32 over 280"->768"
+        -- ammoslugpump (pump-action: FP6/Tac 12): 100->34 over 400"->1024"
+        local isPump = resolve(weapon, family) == "ammoslugpump"
+        local bullet, zoom = weapon.Bullet, weapon.Zoom
+        local maxRange = isPump and 400 or 280
+        local minRange = isPump and 1024 or 768
+        bullet.NumBullets = 1
+        bullet.Damage = {100, isPump and 34 or 32}
+        bullet.DropOffStartRange = maxRange * 0.0254
+        bullet.EffectiveRange = (minRange - maxRange) * 0.0254
+        bullet.Range = 200
+        bullet.HeadshotMultiplier = 1.4 / 2
+        bullet.Penetration = {DamageMultiplier = 1, MaxCount = 2, Thickness = 16}
+        bullet.GhostsLocationDamage = {
+            [HITGROUP_GENERIC] = 1, [HITGROUP_HEAD] = 1.4,
+            [HITGROUP_CHEST] = 1.15, [HITGROUP_STOMACH] = 1.1,
+            [HITGROUP_LEFTARM] = 1, [HITGROUP_RIGHTARM] = 1,
+            [HITGROUP_LEFTLEG] = 1, [HITGROUP_RIGHTLEG] = 1,
+            LowerArm = 0.9, LowerLeg = 0.9
+        }
+        weapon.Cone.Ads = 0
+        if weapon.IWSpread then weapon.IWSpread.Ads = 0 end
+        if zoom then zoom.FovMultiplier = 50 / DEFAULT_FOV end
+        if weapon.GhostsCrosshair == "shotgun" then weapon.GhostsCrosshair = "shotgun_slug" end
+        return
+    end
     local record = records[resolve(weapon, family)]
     if not record then return end
     local h, p = record.header, record.parameters
@@ -247,10 +285,19 @@ function ApplyStats(attachment, weapon)
     if h.ammunitionScale and h.ammunitionScale > 0 then
         weapon.Primary.ClipSize = math.floor(weapon.Primary.ClipSize * h.ammunitionScale)
     end
-    weapon.Primary.RPM = weapon.Primary.RPM * (dmrAuto and DMR_AUTO_RPM or 1 / scale(h.fireTimersScale))
+    if family == "firetypeauto" and weapon.GhostsFullAutoRPM then
+        weapon.Primary.RPM = weapon.GhostsFullAutoRPM
+    elseif family == "firetypeburst" and weapon.GhostsBurstRPM then
+        weapon.Primary.RPM = weapon.GhostsBurstRPM
+    elseif not (family == "firetypesingle" and weapon.GhostsSemiAutoKeepStats) then
+        weapon.Primary.RPM = weapon.Primary.RPM * (dmrAuto and DMR_AUTO_RPM or 1 / scale(h.fireTimersScale))
+    end
 
-    mwc_recoil.ScaleViewKick(weapon,
-        dmrAuto and DMR_AUTO_RECOIL or dmrBurst and DMR_BURST_RECOIL or scale(h.viewKickScale))
+    local recoilScale = dmrAuto and DMR_AUTO_RECOIL
+        or family == "firetypeburst" and (weapon.GhostsBurstRecoil or BURST_RECOIL)
+        or (family == "firetypesingle" and weapon.GhostsSemiAutoKeepStats) and 1
+        or scale(h.viewKickScale)
+    mwc_recoil.ScaleViewKick(weapon, recoilScale)
     if family == "flashsuppress" then mwc_recoil.ScaleViewKick(weapon, 1, FLASH_SUPPRESSOR_HORIZONTAL) end
     if weapon.IWIdle then
         mwc_breath.ScaleAds(weapon.IWIdle, scale(h.idleSettingsScale))
@@ -272,8 +319,12 @@ function ApplyStats(attachment, weapon)
             zoom.GhostsADSFOV = ads.adsZoomFov
             zoom.FovMultiplier = ads.adsZoomFov / DEFAULT_FOV
             zoom.AdsViewBobMult = ads.adsViewBobMult
-            weapon.Cone.Ads = ads.adsSpread
-            if weapon.IWSpread then weapon.IWSpread.Ads = ads.adsSpread end
+            -- In IW6, reflexshotgun/eotechshotgun/acog carry adsSpread = 0 ("no override" on WEAPCLASS_SPREAD);
+            -- only slug conversions zero out a shotgun's ADS pellet spread.
+            if (bullet.NumBullets or 1) <= 1 or ads.adsSpread > 0 then
+                weapon.Cone.Ads = ads.adsSpread
+                if weapon.IWSpread then weapon.IWSpread.Ads = ads.adsSpread end
+            end
             if p.sight then zoom.CanHoldBreath = p.sight.canHoldBreath end
             -- a hybrid's flipped sight (the thermal hybrid's red dot) has its own FOV: adsSettings beside the main
             -- sight's adsSettingsMain, blended by the aim mode in mg_base's cl_calcview
@@ -321,6 +372,30 @@ function ApplyStats(attachment, weapon)
         weapon.GhostsHideMuzzleFlash = true
     elseif family == "silencer" then
         applySilencer(weapon)
+    elseif family == "rshieldspikes" then
+        if p.general then
+            if isnumber(p.general.moveSpeedScale) and p.general.moveSpeedScale > 0 then
+                weapon.MoveSpeedMultiplier = p.general.moveSpeedScale
+            end
+            if isnumber(p.general.adsMoveSpeedScale) and p.general.adsMoveSpeedScale > 0 then
+                weapon.AdsMoveSpeedMultiplier = p.general.adsMoveSpeedScale
+            end
+        end
+        local timerScale = scale(h.stateTimersScale)
+        if timerScale ~= 1 then
+            local speed = 1 / timerScale
+            weapon.MeleeSpeedMultiplier = (weapon.MeleeSpeedMultiplier or 1) * speed
+            for _, animName in ipairs({"Equip", "Draw", "Draw_Quick", "Holster", "Holster_Quick", "Melee_Own"}) do
+                local entry = weapon.Animations[animName]
+                if entry and entry.Fps then
+                    entry.Fps = entry.Fps * speed
+                end
+            end
+        end
+    elseif family == "rshieldradar" then
+        weapon.GhostsRShieldRadar = true
+    elseif family == "rshieldscrambler" then
+        weapon.GhostsRShieldScrambler = true
     end
 end
 
@@ -365,12 +440,12 @@ function ConfigureFireControl(weapon)
         if not ammo then return end
         local fireType = ammo.fireType
         local auto = fireType == 0
-        local burst = fireType >= 2 and fireType <= 4 and fireType or 1
+        local burst = fireType >= 2 and fireType <= 4 and (weapon.GhostsBurstRounds or fireType) or 1
         local name = auto and "Automatic" or burst > 1 and burst .. "-Round Burst" or "Semi-Automatic"
         weapon.Firemodes = {{Name = name, OnSet = function(self)
             self.Primary.Automatic = auto
             self.Primary.BurstRounds = burst
-            self.Primary.BurstDelay = burst > 1 and BURST_DELAY or 0
+            self.Primary.BurstDelay = burst > 1 and (self.GhostsBurstDelay or BURST_DELAY) or 0
             return auto and "Firemode_Auto" or "Firemode_Semi"
         end}}
         if weapon:GetFiremode() ~= 1 then weapon:SetFiremode(1) end
@@ -402,6 +477,8 @@ function ConfigureAnimations(weapon)
     for _, set in ipairs(pairsToApply) do
         for name, animation in pairs(set) do weapon.Animations[name] = table.Copy(animation) end
     end
+    local vm = weapon.GetViewModel and weapon:GetViewModel()
+    if IsValid(vm) then vm.m_AnimIDSource = nil end
 end
 
 -- Mounts
@@ -417,7 +494,9 @@ local function initMount(attachment, weapon)
     local sightMount = attachment.GhostsMount == "optic" and mwc_sight_mounts.Find(weapon, attachment)
     local mount = sightMount or mounts and (mounts[attachment.ClassName] or mounts[attachment.GhostsMount])
     if not mount then return end
-    if attachment.GhostsModels then
+    if mount.Model then
+        attachment.Model = mount.Model
+    elseif attachment.GhostsModels then
         attachment.Model = attachment.GhostsModels[weapon.GhostsAttachmentClass] or attachment.Model
     end
     -- {Bonemerge = true}: the gun carries the attachment's own tag (an MW2 gun's tag_silencer for MW2's silencer)
@@ -446,6 +525,14 @@ function MakeShared(attachment, family, mount)
     end
     function attachment:Stats(weapon)
         ApplyStats(self, weapon)
+    end
+    if family == "firetypesingle" then
+        function attachment:Description(weapon)
+            if weapon.GhostsSemiAutoKeepStats then
+                return "Converts fire to single shots with the same damage and fire rate."
+            end
+            return "Converts automatic fire to single shots with increased damage."
+        end
     end
 end
 
@@ -502,10 +589,13 @@ local SLOTS = {
         {"att_ghosts_flash_suppressor", "flashsuppress"}, {"att_iw4_silencer", "silencer"}},
     {"att_grip", {"att_ghosts_grip", "grip"}, {"att_iw4_grip", "grip"}},
     {"att_ghosts_magazines", {"att_ghosts_extended_mags", "xmags"}, {"att_iw4_xmags", "xmags"}},
-    {"att_ghosts_ammunition", {"att_ghosts_armor_piercing", "fmj"}, {"att_iw4_fmj", "fmj"}},
+    {"att_ghosts_ammunition", {"att_ghosts_armor_piercing", "fmj"}, {"att_iw4_fmj", "fmj"}, {"att_ghosts_slugs", "ammoslug"}},
     {"att_ghosts_fire_control", {"att_ghosts_rapid_fire", "rof"}, {"att_ghosts_burst_fire", "firetypeburst"},
         {"att_ghosts_semi_auto", "firetypesingle"}, {"att_ghosts_full_auto", "firetypeauto"}, {"att_iw4_rof", "rof"}},
-    {"att_ghosts_barrel", {"att_ghosts_chrome_lined", "barrelbored"}}
+    {"att_ghosts_barrel", {"att_ghosts_chrome_lined", "barrelbored"}},
+    {"att_ghosts_rshield_frame", {"att_ghosts_rshield_titanium", "rshieldspikes"}},
+    {"att_ghosts_rshield_tech", {"att_ghosts_rshield_radar", "rshieldradar"},
+        {"att_ghosts_rshield_scrambler", "rshieldscrambler"}}
 }
 
 local function copyMount(reference)
@@ -607,6 +697,142 @@ function AddDerivedOptics(weapon, reference, names, shifts)
     end
 end
 
+-- The Ghosts sniper and marksman scopes, which those rifles share (USER 2026-12-19); the SVU's scope stays on the
+-- SVU, its dovetail mount fitting no other gun. Each sits against the gun's ACOG as it sits against the ACOG on its own
+-- gun: {attachment, its offset from the ACOG there (Position axes: x side, y forward, z up; its tag_scope in
+-- tag_acog_2's frame on its own model), its eye's offset from the ACOG's eye there (the AimPos difference of the two
+-- mounts)}. The Variable Zoom Scope's and the CQ-T's are the L115's, placed by the OPTICS rows above from its CQ-T (the
+-- IA-2 sets its rail 0.1 above its CQ-T for the other optics, so its own pair isn't the plain one).
+local SHARED_SCOPES = {
+    {"att_ghosts_mk14_scope", Vector(-0.146, 2.0683, 0.2863), Vector(-0.0033, -2.8938, -0.6901)},
+    {"att_ghosts_g28_scope", Vector(0, 1.2063, -0.0856), Vector(0, -4.3204, -0.339)},
+    {"att_ghosts_gm6_scope", Vector(0, 2.5126, 0.1529), Vector(-0.003, -1.7823, -0.5895)},
+    {"att_ghosts_usr_scope", Vector(0, 1.6265, 0.1264), Vector(-0.0039, -2.7301, -0.0806)},
+    {"att_ghosts_vks_scope", Vector(0, 2.0055, 0.4959), Vector(-0.0025, -2.9719, -0.7389)},
+    {"att_ghosts_maverick_a2_scope", Vector(0, 4.1736, 0.0671), Vector(0.0087, -7.1966, -0.0411)},
+    {"att_ghosts_variable_zoom", Vector(0, 0, 1.4509), Vector(0, 2.7969, -0.0645)},
+    {"att_ghosts_cqt", Vector(-0.207574, 0, 0.6283), Vector(0, -1.1581, -0.3813)}
+}
+
+-- Where a rail differs from the scope's own gun's, the scope moved from that spot to sit on it: {[the gun's viewmodel] =
+-- {[attachment] = {forward, up}}}, the eye following. Fitted from the compiled meshes (CoDTools/scope_fit): the mount's
+-- feet on the rail's tooth tops (the flat top on the VKS), clear of the sights and blocks around them. false: no spot on
+-- that rail fits it, so the gun doesn't offer it (USER 2026-12-19) - the RM-22's scope with its hanging front box and
+-- cables, the Lynx's long mount and throw lever, ring spacings longer than the SVU's short rail, and scopes the VKS's
+-- sights stand in the way of.
+local SCOPE_FITS = {
+    c_iw6_mk14 = {att_ghosts_g28_scope = {0.48, 0.0358}, att_ghosts_usr_scope = {2.28, -0.0154},
+        att_ghosts_vks_scope = {0, 0.1874}, att_ghosts_variable_zoom = {3.72, 0.0013}, att_ghosts_cqt = {0, -0.0539},
+        att_ghosts_gm6_scope = false, att_ghosts_maverick_a2_scope = false},
+    c_iw6_svu = {att_ghosts_mk14_scope = {-1.04, -0.0167}, att_ghosts_vks_scope = {-0.92, 0.1707},
+        att_ghosts_cqt = {0, -0.1305}, att_ghosts_g28_scope = false, att_ghosts_gm6_scope = false,
+        att_ghosts_usr_scope = false, att_ghosts_maverick_a2_scope = false, att_ghosts_variable_zoom = false},
+    c_iw6_g28 = {att_ghosts_mk14_scope = {0, -0.0358}, att_ghosts_usr_scope = {0, -0.0512},
+        att_ghosts_vks_scope = {0, 0.1516}, att_ghosts_variable_zoom = {1.08, 0.0255}, att_ghosts_cqt = {0.2, -0.108},
+        att_ghosts_gm6_scope = false, att_ghosts_maverick_a2_scope = false},
+    c_iw6_gm6 = {att_ghosts_mk14_scope = {0, 0.1157}, att_ghosts_g28_scope = {0, 0.0167},
+        att_ghosts_usr_scope = {0, 0.1603}, att_ghosts_vks_scope = {0, 0.3031}, att_ghosts_variable_zoom = {1.2, 0.177},
+        att_ghosts_maverick_a2_scope = false},
+    c_iw6_usr = {att_ghosts_mk14_scope = {0, -0.0322}, att_ghosts_g28_scope = {-0.52, 0.0036},
+        att_ghosts_vks_scope = {0, 0.1552}, att_ghosts_variable_zoom = {0.04, -0.0309}, att_ghosts_cqt = {0, -0.1461},
+        att_ghosts_gm6_scope = false, att_ghosts_maverick_a2_scope = false},
+    c_iw6_vks = {att_ghosts_mk14_scope = {-0.24, -0.0264}, att_ghosts_g28_scope = {-0.48, 0.0089},
+        att_ghosts_cqt = {1, -0.2004}, att_ghosts_gm6_scope = false, att_ghosts_usr_scope = false,
+        att_ghosts_maverick_a2_scope = false, att_ghosts_variable_zoom = false},
+    c_iw6_maverick_a2 = {att_ghosts_g28_scope = {-0.36, 0.0395}, att_ghosts_gm6_scope = {0.32, -0.112},
+        att_ghosts_usr_scope = {0, 0.0483}, att_ghosts_vks_scope = {0, 0.1911}, att_ghosts_variable_zoom = {0.72, 0.0409},
+        att_ghosts_cqt = {0, -0.1102}},
+    c_ghosts_l115 = {att_ghosts_mk14_scope = {0, 0.1071}, att_ghosts_g28_scope = {0, 0.1429},
+        att_ghosts_gm6_scope = {-0.88, -0.0086}, att_ghosts_usr_scope = {0, 0.0917}, att_ghosts_vks_scope = {0, 0.2945},
+        att_ghosts_maverick_a2_scope = false},
+    c_ghosts_ia2 = {att_ghosts_mk14_scope = {0, 0.005}, att_ghosts_g28_scope = {0, 0.0407},
+        att_ghosts_gm6_scope = {0, -0.1108}, att_ghosts_usr_scope = {0, -0.0104}, att_ghosts_vks_scope = {0, 0.1923},
+        att_ghosts_maverick_a2_scope = false}
+}
+
+-- The Ghosts rail sights those rifles take as well (USER 2026-12-19): {attachment, family, offset from the ACOG, eye's
+-- offset from the ACOG's eye}, where the RM-22 SPR's own tags (tag_red_dot, tag_eotech, tag_variable_zoom_reflex,
+-- tag_target_finder) put them against its ACOG.
+local RAIL_SIGHTS = {
+    {"att_ghosts_reflex", "reflex", Vector(0, 0.0493, -0.0449), Vector(0, -2.5336, -0.1781)},
+    {"att_ghosts_eotech", "eotech", Vector(0, 0.6681, 0.1829), Vector(0, -2.2434, -0.0593)},
+    {"att_ghosts_vmr", "hybrid", Vector(0, 1.2578, -0.1107), Vector(0.0071, -3.7797, -0.3134)},
+    {"att_ghosts_tracker", "tracker", Vector(0, 0.1179, -0.265), Vector(0.0067, -3.7365, -0.1665)}
+}
+
+-- Their fits, as SCOPE_FITS: {forward, up} from the RM-22's spot, the base's clamps on the rail. A gun's own mount for
+-- one (its Ghosts tag, or the L115's and IA-2's OPTICS rows) moves by its fit instead: the G28's Tracker stood 0.08
+-- above its teeth, the L115's Red Dot and Holographic sank 0.11 and 0.16 into its rail, the IA-2's Holographic 0.06.
+-- Fitted as the scopes were (CoDTools/scope_fit), the height from the Ghosts tags that sit on their rails.
+local SIGHT_FITS = {
+    c_iw6_mk14 = {att_ghosts_vmr = {0.5222, -0.0037}, att_ghosts_tracker = {0.863, -0.0037}},
+    c_iw6_svu = {att_ghosts_vmr = {-0.5578, -0.0203}},
+    c_iw6_g28 = {att_ghosts_vmr = {0.32, -0.0395}, att_ghosts_tracker = {0, -0.0786}},
+    c_iw6_gm6 = {att_ghosts_reflex = {0, 0.112}, att_ghosts_eotech = {0, 0.0759}, att_ghosts_vmr = {0, 0.112},
+        att_ghosts_tracker = {0, 0.112}},
+    c_iw6_usr = {att_ghosts_reflex = {0, -0.0359}, att_ghosts_eotech = {0, -0.0359}, att_ghosts_vmr = {0, -0.0359},
+        att_ghosts_tracker = {0, 0.0241}},
+    c_iw6_vks = {att_ghosts_reflex = {0.24, -0.0637}, att_ghosts_eotech = {-0.28, -0.0902},
+        att_ghosts_vmr = {0, 0.0397}, att_ghosts_tracker = {0.84, -0.0114}},
+    c_ghosts_l115 = {att_ghosts_reflex = {0, 0.1122}, att_ghosts_eotech = {0, 0.1602}, att_ghosts_vmr = {0, 0.1034},
+        att_ghosts_tracker = {0, 0.1034}},
+    c_ghosts_ia2 = {att_ghosts_eotech = {0, 0.058}, att_ghosts_vmr = {0, 0.0013}, att_ghosts_tracker = {0, 0.0013}}
+}
+
+local function addRailSights(weapon, viewmodel)
+    local acog = weapon.UniversalSightMounts.att_ghosts_acog
+    local fits = SIGHT_FITS[viewmodel] or {}
+    for _, sight in ipairs(RAIL_SIGHTS) do
+        local name, family = sight[1], sight[2]
+        if not loaded(name) then continue end
+        local fit = fits[name]
+        local shift = fit and Vector(0, fit[1], fit[2]) or Vector()
+        local own = weapon.UniversalSightMounts[name]
+        local mount = copyMount(own or acog)
+        if own then
+            mount.Position = mount.Position + shift
+            if mount.WorldPosition then mount.WorldPosition = mount.WorldPosition + shift end
+            mount.AimPos = mount.AimPos - shift
+        else
+            local offset = sight[3] + shift
+            mount.Position = mount.Position + offset
+            if mount.WorldPosition then mount.WorldPosition = mount.WorldPosition + offset end
+            mount.AimPos = mount.AimPos + sight[4] - shift
+            mount.ReticleOffset = nil
+        end
+        weapon.UniversalSightMounts[name] = mount
+        weapon.GhostsAttachmentFamilies[family] = true
+        append(weapon.Customization[1], name)
+    end
+end
+
+-- For the sniper and marksman rifles: the other rifles' scopes that fit its rail and the rail sights, placed from the
+-- gun's ACOG mount and fitted to the rail, appended to the sight slot. A gun's own scope keeps its own mount.
+function AddSharedScopes(weapon)
+    local acog = weapon.UniversalSightMounts.att_ghosts_acog
+    local viewmodel = string.match(weapon.VModel, "([^/]+)%.mdl$")
+    addRailSights(weapon, viewmodel)
+    local fits = SCOPE_FITS[viewmodel] or {}
+    for _, scope in ipairs(SHARED_SCOPES) do
+        local name, offset, eye = scope[1], scope[2], scope[3]
+        local fit = fits[name]
+        if not loaded(name) or fit == false then continue end
+        if not weapon.UniversalSightMounts[name] then
+            if fit then
+                local shift = Vector(0, fit[1], fit[2])
+                offset, eye = offset + shift, eye - shift
+            end
+            local mount = copyMount(acog)
+            mount.Position = mount.Position + offset
+            if mount.WorldPosition then mount.WorldPosition = mount.WorldPosition + offset end
+            mount.AimPos = mount.AimPos + eye
+            mount.ReticleOffset = nil
+            weapon.UniversalSightMounts[name] = mount
+        end
+        append(weapon.Customization[1], name)
+    end
+end
+
 local function addSlots(weapon)
     for _, category in ipairs(SLOTS) do
         local names = {}
@@ -648,6 +874,11 @@ function ConfigureWeapon(weapon, game, class, options)
     end
     weapon.SourceGame, weapon.GhostsAttachmentClass = game, class
     weapon.GhostsAttachmentFamilies = table.Copy(options.Families or {})
+    if (game == "iw3" or game == "iw4" or game == "iw5") and weapon.Firemodes and #weapon.Firemodes > 1 then
+        for family in pairs(FIRE_FAMILIES) do
+            weapon.GhostsAttachmentFamilies[family] = nil
+        end
+    end
     weapon.GhostsAttachmentVariants = table.Copy(options.Variants or {})
     weapon.GhostsAttachmentMounts = table.Copy(options.Mounts or {})
     weapon.GhostsGripHidden = options.HiddenGrip or false
@@ -656,6 +887,9 @@ function ConfigureWeapon(weapon, game, class, options)
 
     -- explicit defaults (false rather than nil) for every field the attachments change, so each rebuild starts there
     weapon.GhostsHideMuzzleFlash = false
+    weapon.GhostsRShieldRadar = false
+    weapon.GhostsRShieldScrambler = false
+    weapon.MeleeSpeedMultiplier = weapon.MeleeSpeedMultiplier or 1
     weapon.Zoom.GhostsADSFOV = false
     weapon.Zoom.GhostsADSFOVAlt = false
     weapon.Zoom.GhostsADSSpeedMultiplier = 1
@@ -665,6 +899,7 @@ function ConfigureWeapon(weapon, game, class, options)
         and table.Copy(weapon.GhostsRelativeLocationDamage) or false
     weapon.Bullet.GhostsPenetrationMultiplier = 1
     weapon.Bullet.GhostsStreakDamageMultiplier = 1
+    weapon.GhostsBaseDamage = weapon.Bullet and weapon.Bullet.Damage and table.Copy(weapon.Bullet.Damage) or false
     weapon.GhostsFullAutoDamageScale = class == "dmr" and DMR_AUTO_DAMAGE / weapon.Bullet.Damage[1] or 1
     weapon.Primary.AdsSound = weapon.Primary.AdsSound or weapon.Primary.Sound
     weapon.Primary.TrailingSound = weapon.Primary.TrailingSound or false
@@ -677,8 +912,22 @@ function ConfigureWeapon(weapon, game, class, options)
     if options.Optics and loaded("att_ghosts_variable_lens") and not findSlot(weapon, "att_ghosts_scope_lens") then
         table.insert(weapon.Customization, {"att_ghosts_scope_lens", "att_ghosts_variable_lens"})
     end
-    if (game == "iw4" or game == "iw5") and not findSlot(weapon, "att_camo") then
-        local camos = {"att_camo"}
+    if game == "iw4" or game == "iw5" or game == "iw6" then
+        local iw6List = {
+            "att_iw6_camo_snow", "att_iw6_camo_brush", "att_iw6_camo_autumn", "att_iw6_camo_ocean",
+            "att_iw6_camo_tan", "att_iw6_camo_red", "att_iw6_camo_caustic", "att_iw6_camo_dark",
+            "att_iw6_camo_green", "att_iw6_camo_net", "att_iw6_camo_trail", "att_iw6_camo_winter",
+            "att_iw6_camo_gold",
+            "att_iw6_camo_camo01", "att_iw6_camo_camo02", "att_iw6_camo_camo03",
+            "att_iw6_camo_camo04", "att_iw6_camo_camo05", "att_iw6_camo_camo12",
+            "att_iw6_camo_camo06", "att_iw6_camo_camo07", "att_iw6_camo_camo08", "att_iw6_camo_camo09",
+            "att_iw6_camo_camo10", "att_iw6_camo_camo11", "att_iw6_camo_camo13", "att_iw6_camo_camo14",
+            "att_iw6_camo_camo15", "att_iw6_camo_camo16", "att_iw6_camo_camo17", "att_iw6_camo_camo18",
+            "att_iw6_camo_camo19", "att_iw6_camo_camo20", "att_iw6_camo_camo21", "att_iw6_camo_camo22",
+            "att_iw6_camo_camo23", "att_iw6_camo_camo24", "att_iw6_camo_camo25", "att_iw6_camo_camo26",
+            "att_iw6_camo_camo27", "att_iw6_camo_camo28", "att_iw6_camo_camo29", "att_iw6_camo_camo30",
+            "att_iw6_camo_camo31", "att_iw6_camo_camo32", "att_iw6_camo_camo33"
+        }
         local iw5List = {
             "att_iw5_camo_classic", "att_iw5_camo_snow", "att_iw5_camo_multi",
             "att_iw5_camo_d_urban", "att_iw5_camo_hex", "att_iw5_camo_choco",
@@ -691,19 +940,416 @@ function ConfigureWeapon(weapon, game, class, options)
             "att_iw4_camo_digital", "att_iw4_camo_urban", "att_iw4_camo_bluetiger",
             "att_iw4_camo_redtiger", "att_iw4_camo_fall"
         }
-        local first = game == "iw5" and iw5List or iw4List
-        local second = game == "iw5" and iw4List or iw5List
-        for _, att in ipairs(first) do
-            if loaded(att) then table.insert(camos, att) end
+        local iw3List = {
+            "att_iw3_camo_desert", "att_iw3_camo_woodland", "att_iw3_camo_digital",
+            "att_iw3_camo_bluetiger", "att_iw3_camo_redtiger", "att_iw3_camo_gold"
+        }
+        local ordered
+        if game == "iw6" then
+            ordered = {iw6List, iw5List, iw4List, iw3List}
+        elseif game == "iw5" then
+            ordered = {iw5List, iw4List, iw3List, iw6List}
+        else
+            ordered = {iw4List, iw5List, iw3List, iw6List}
         end
-        for _, att in ipairs(second) do
-            if loaded(att) then table.insert(camos, att) end
+        local existing = findSlot(weapon, "att_camo")
+        local camos = existing or {"att_camo"}
+        for _, grp in ipairs(ordered) do
+            for _, att in ipairs(grp) do
+                if loaded(att) and not table.HasValue(camos, att) then
+                    table.insert(camos, att)
+                end
+            end
         end
-        if #camos > 1 then
+        if not existing and #camos > 1 then
             table.insert(weapon.Customization, camos)
         end
     end
 end
+
+-- Ghosts VMR and Tracker rows (kept out of OPTICS so Ghosts/IW guns that place them via RAIL_SIGHTS stay untouched)
+local MW_EXTRA_OPTICS = {
+    {"att_ghosts_vmr", "hybrid", 1.728995, 1.816445, 3.9, 0.3151},
+    {"att_ghosts_tracker", "tracker", 0.628394, 1.789197, 1.7, 0.44}
+}
+
+local MW_GHOSTS_OPTICS = {
+    "att_ghosts_reflex",
+    "att_ghosts_eotech",
+    "att_ghosts_acog",
+    "att_ghosts_thermal_hybrid",
+    "att_ghosts_vmr",
+    "att_ghosts_tracker"
+}
+
+-- Per-weapon audited adjustments for Ghosts optics on CoD4/MW2/MW3 weapons:
+--   {[weaponClass] = {[attClass] = {forward, up, [Bodygroups = ...], [World = {wfwd, wup}]} | false}}
+-- forward/up move the sight along the rail and shift AimPos inversely to keep the reticle centered.
+-- false excludes an optic that cannot physically fit on that weapon's rail.
+local MW_OPTIC_FITS = {
+    -- CoD4 (iw3)
+    mg_iw3_ak47 = {att_ghosts_eotech = {-0.3, 0}, att_ghosts_tracker = false},
+    mg_iw3_ak74u = {att_ghosts_eotech = {-0.3, 0}, att_ghosts_tracker = false},
+    mg_iw3_barrett = {att_ghosts_tracker = false},
+    mg_iw3_dragunov = {att_ghosts_eotech = {-0.3, 0}, att_ghosts_tracker = false},
+    mg_iw3_g3 = {att_ghosts_tracker = false},
+    mg_iw3_m1014 = {att_ghosts_tracker = false},
+    mg_iw3_m14 = {att_ghosts_tracker = false},
+    mg_iw3_m21 = {att_ghosts_tracker = false},
+    mg_iw3_m249 = {att_ghosts_tracker = false},
+    mg_iw3_m40a3 = {att_ghosts_tracker = false},
+    mg_iw3_m60e4 = {att_ghosts_tracker = false},
+    mg_iw3_miniuzi = {att_ghosts_tracker = false},
+    mg_iw3_mp5 = {att_ghosts_tracker = false},
+    mg_iw3_p90 = {att_ghosts_tracker = false},
+    mg_iw3_r700 = {att_ghosts_tracker = false},
+    mg_iw3_rpd = {att_ghosts_tracker = false},
+    mg_iw3_skorpion = {att_ghosts_tracker = false},
+    mg_iw3_w1200 = {att_ghosts_tracker = false},
+    -- MW2 (iw4)
+    mg_ak47 = {att_ghosts_tracker = false},
+    mg_aug_hbar = {att_ghosts_tracker = false},
+    mg_barrett = {att_ghosts_tracker = false},
+    mg_g18 = {att_ghosts_eotech = {0.35, 0}, att_ghosts_tracker = false},
+    mg_m1014 = {att_ghosts_tracker = false},
+    mg_m93r = {att_ghosts_eotech = {0.35, 0}, att_ghosts_tracker = false},
+    mg_p90 = {att_ghosts_tracker = false},
+    mg_pp2000 = {att_ghosts_tracker = false},
+    mg_rpd = {att_ghosts_tracker = false},
+    mg_spas12 = {att_ghosts_tracker = false},
+    mg_striker = {att_ghosts_tracker = false},
+    mg_uzi = {att_ghosts_tracker = false},
+    -- MW3 (iw5)
+    mg_iw5_aa12 = {att_ghosts_tracker = false},
+    mg_iw5_ak47 = {att_ghosts_tracker = false},
+    mg_iw5_ak74u = {att_ghosts_tracker = false},
+    mg_iw5_dragunov = {att_ghosts_tracker = false},
+    mg_iw5_g18 = {att_ghosts_tracker = false},
+    mg_iw5_m60 = {att_ghosts_tracker = false},
+    mg_iw5_p90 = {att_ghosts_tracker = false},
+    mg_iw5_pecheneg = {att_ghosts_tracker = false},
+    mg_iw5_pp90m1 = {att_ghosts_tracker = false},
+    mg_iw5_skorpion = {att_ghosts_tracker = false},
+    mg_iw5_smaw = {att_ghosts_tracker = false},
+    mg_iw5_spas12 = {att_ghosts_tracker = false},
+    mg_iw5_type95 = {att_ghosts_eotech = {-0.3, 0}, att_ghosts_tracker = false},
+    mg_iw5_usas12 = {att_ghosts_eotech = {-0.4, 0}, att_ghosts_tracker = false},
+    mg_mk14 = {
+        att_ghosts_vmr = {-3.85, 0, World = {-0.2, 0}},
+        att_ghosts_tracker = {-0.3, -0.2939, Bodygroups = {}, World = {0, 0}}
+    },
+    mg_mk14_dmr = {
+        att_ghosts_vmr = {-3.85, 0, World = {-0.2, 0}},
+        att_ghosts_tracker = {-0.3, -0.2939, Bodygroups = {}, World = {0, 0}}
+    }
+}
+
+local function mwOpticRow(name)
+    local row = opticRow(name)
+    if row then return row end
+    for _, optic in ipairs(MW_EXTRA_OPTICS) do
+        if optic[1] == name then return optic end
+    end
+end
+
+local function aimDeltaFromCam(aimAng, camForward, camUp)
+    if not aimAng or (aimAng.p == 0 and aimAng.y == 0 and aimAng.r == 0) then
+        return Vector(0, camForward, camUp)
+    end
+    local dCam = Vector(camForward, 0, camUp)
+    return Vector(dCam:Dot(aimAng:Right()), dCam:Dot(aimAng:Forward()), dCam:Dot(aimAng:Up()))
+end
+
+local function applyMountShift(mount, forward, up, worldShift, bodygroups, aimAng)
+    if bodygroups then mount.Bodygroups = table.Copy(bodygroups) end
+    local wfwd = worldShift and worldShift[1] or forward
+    local wup = worldShift and worldShift[2] or up
+    if forward ~= 0 or up ~= 0 then
+        mount.Position.y = mount.Position.y + forward
+        mount.Position.z = mount.Position.z + up
+        if mount.AimPos then
+            mount.AimPos = mount.AimPos + aimDeltaFromCam(aimAng, -forward, -up)
+        end
+    end
+    if mount.WorldPosition and (wfwd ~= 0 or wup ~= 0) then
+        mount.WorldPosition.y = mount.WorldPosition.y + wfwd
+        mount.WorldPosition.z = mount.WorldPosition.z + wup
+    end
+end
+
+local function buildFromCQT(weapon, optic, aimAng)
+    local reference = weapon.UniversalSightMounts.att_ghosts_cqt
+    local rail = weapon.GhostsOpticRail
+    local name, reticleX, reticleZ, relief, clamp = optic[1], optic[3], optic[4], optic[5], optic[6]
+    local function pick(value)
+        if istable(value) then return value[name] or value.default end
+        return value
+    end
+    local mount = copyMount(reference)
+    local camFwd = -(reticleX + CQT_RETICLE_X) + relief
+    local camUp = -(reticleZ - CQT_RETICLE_Z)
+    mount.Position.x = mount.Position.x + OPTIC_SIDE_OFFSET
+    if mount.WorldPosition then mount.WorldPosition.x = mount.WorldPosition.x + OPTIC_SIDE_OFFSET end
+    if rail and rail.Bodygroups then mount.Bodygroups = table.Copy(pick(rail.Bodygroups) or {}) end
+    if clamp then
+        local originalZ = mount.Position.z
+        local lift = (pick(rail and rail.Height) or originalZ - CQT_CLAMP_HEIGHT) - clamp - originalZ
+        local along = optic[7] or 0
+        local forward = (pick(rail and rail.Forward) or 0) + along
+        local world = rail and rail.World
+        local worldHeight = pick(world and world.Height)
+        local worldLift = worldHeight and worldHeight - clamp - originalZ or lift
+        local worldForward = (pick(world and world.Forward) or pick(rail and rail.Forward) or 0) + along
+        mount.Position.y, mount.Position.z = mount.Position.y + forward, mount.Position.z + lift
+        if mount.WorldPosition then
+            mount.WorldPosition.y, mount.WorldPosition.z = mount.WorldPosition.y + worldForward, mount.WorldPosition.z + worldLift
+        end
+        camFwd = camFwd - forward
+        camUp = camUp - lift
+    end
+    mount.AimPos = mount.AimPos + aimDeltaFromCam(aimAng, camFwd, camUp)
+    mount.ReticleOffset = nil
+    return mount
+end
+
+local function buildFromRef(base, from, to, defaultBone, aimAng)
+    local mount = copyMount(base)
+    if not mount.Position then
+        mount.Bone = mount.Bone or defaultBone
+        mount.Position = Vector()
+        mount.WorldPosition = Vector()
+    end
+    local forward = (to[7] or 0) - (from[7] or 0)
+    local lift = from[6] - to[6]
+    mount.Position.y, mount.Position.z = mount.Position.y + forward, mount.Position.z + lift
+    if mount.WorldPosition then
+        mount.WorldPosition.y, mount.WorldPosition.z = mount.WorldPosition.y + forward, mount.WorldPosition.z + lift
+    end
+    local camFwd = -(to[3] - from[3]) + (to[5] - from[5]) - forward
+    local camUp = -(to[4] - from[4]) - lift
+    mount.AimPos = (mount.AimPos or Vector()) + aimDeltaFromCam(aimAng, camFwd, camUp)
+    mount.ReticleOffset = nil
+    return mount
+end
+
+local function removeFromSlot(slot, name)
+    for i = #slot, 2, -1 do
+        if slot[i] == name then table.remove(slot, i) end
+    end
+end
+
+local function wireSingleMWWeapon(cls, weapon, refAcog)
+    local game = weapon.SourceGame
+        or (string.find(cls, "^mg_iw3_") and "iw3")
+        or (string.find(cls, "^mg_iw5_") and "iw5")
+    if game ~= "iw3" and game ~= "iw4" and game ~= "iw5" then return end
+    local mounts = weapon.UniversalSightMounts
+    local slot1 = weapon.Customization and weapon.Customization[1]
+    if not mounts or not istable(slot1) then return end
+
+    local hasCqt = mounts.att_ghosts_cqt ~= nil
+    local refBase = mounts.att_iw4_acog
+    if not hasCqt and not refBase then return end
+
+    weapon.GhostsAttachmentFamilies = weapon.GhostsAttachmentFamilies or {}
+    local zoom = weapon.Zoom
+    if zoom then
+        for _, key in ipairs({"GhostsADSFOV", "GhostsADSFOVAlt"}) do
+            if zoom[key] == nil then zoom[key] = false end
+        end
+    end
+
+    local aimAng = weapon.ViewModelOffsets and weapon.ViewModelOffsets.Aim and weapon.ViewModelOffsets.Aim.Angles
+    local wired = weapon.m_MWWiredOptics or {}
+    weapon.m_MWWiredOptics = wired
+    local fits = MW_OPTIC_FITS[cls] or {}
+    for _, name in ipairs(MW_GHOSTS_OPTICS) do
+        local to = loaded(name) and mwOpticRow(name)
+        if to then
+            local fit = fits[name]
+            if fit == false then
+                mounts[name] = nil
+                wired[name] = nil
+                removeFromSlot(slot1, name)
+                if to[2] then weapon.GhostsAttachmentFamilies[to[2]] = nil end
+            else
+                if not mounts[name] or wired[name] then
+                    if hasCqt then
+                        mounts[name] = buildFromCQT(weapon, to, aimAng)
+                    else
+                        mounts[name] = buildFromRef(refBase, refAcog, to, "tag_acog_2", aimAng)
+                    end
+                    wired[name] = true
+                    if weapon.m_MWOpticBases then weapon.m_MWOpticBases[name] = nil end
+                end
+                if istable(fit) then
+                    weapon.m_MWOpticBases = weapon.m_MWOpticBases or {}
+                    if not weapon.m_MWOpticBases[name] then
+                        weapon.m_MWOpticBases[name] = copyMount(mounts[name])
+                    else
+                        mounts[name] = copyMount(weapon.m_MWOpticBases[name])
+                    end
+                    applyMountShift(mounts[name], fit[1] or 0, fit[2] or 0, fit.World, fit.Bodygroups, aimAng)
+                elseif weapon.m_MWOpticBases and weapon.m_MWOpticBases[name] then
+                    mounts[name] = copyMount(weapon.m_MWOpticBases[name])
+                end
+                if to[2] then weapon.GhostsAttachmentFamilies[to[2]] = true end
+                append(slot1, name)
+            end
+        end
+    end
+end
+
+-- Wires all 6 Ghosts optics (Reflex, Holo, ACOG, Thermal Hybrid, VMR, Tracker) onto every optic-capable
+-- CoD4 (iw3), MW2 (iw4), and MW3 (iw5) weapon. Safe to re-run after hot-reloads.
+function WireModernWarfareOptics()
+    local refAcog = opticRow("att_iw4_acog")
+    if not refAcog then return end
+    for _, info in ipairs(weapons.GetList()) do
+        local cls = info.ClassName
+        local weapon = weapons.GetStored(cls)
+        if weapon and weapons.IsBasedOn(cls, "mwc_base") then
+            wireSingleMWWeapon(cls, weapon, refAcog)
+        end
+    end
+end
+
+-- All 12 Modern Warfare (CoD4, MW2, MW3) shared rail sights for CoD Ghosts weapons:
+-- {attachment, nil, reticleX, reticleZ, eyeRelief, clampHeight, alongRail}
+local GHOSTS_MW_OPTICS = {
+    {"att_iw3_reddot", nil, 2.726812, 1.253158, 6.09091, 0.26615, -1.5632},
+    {"att_iw3_acog", nil, -0.337537, 1.093058, 4.50000, 0.01625, -1.5632},
+    {"att_iw4_reddot", nil, 1.343309, 1.065658, 4.79411, 0.15865, 0.2715},
+    {"att_iw4_eotech", nil, -0.594166, 1.424958, 3.89513, 0.19165, 0.3514},
+    {"att_iw4_acog", nil, -0.160579, 1.264058, 5.90782, 0.24725, 0.0000},
+    {"att_iw4_thermal", nil, -2.043750, 0.912558, 2.00000, 0.12625, 0.0026},
+    {"att_iw5_reddot", nil, 0.761324, 1.065758, 4.21222, 0.09845, 0.2913},
+    {"att_iw5_eotech", nil, -0.594166, 1.424958, 3.89513, 0.15315, 0.4272},
+    {"att_iw5_acog", nil, -0.160578, 1.264058, 5.90782, 0.23395, 0.1285},
+    {"att_iw5_thermal", nil, -1.987500, 0.912558, 2.00000, 0.19125, -0.2769},
+    {"att_iw5_hybrid", nil, 2.246985, 1.443258, 5.90000, 0.07455, -1.0163},
+    {"att_iw5_hamr", nil, 0.000000, 0.952258, 5.90700, 0.08125, 0.0478}
+}
+
+-- Per-weapon audited adjustments/exclusions for Modern Warfare sights on CoD Ghosts weapons:
+--   {[weaponClass] = {[attClass] = {forward, up, [Bodygroups = ...], [World = {wfwd, wup}]} | false}}
+local GHOSTS_MW_OPTIC_FITS = {
+    mg_iw6_ak12 = {att_iw5_hybrid = {0.6, 0}},
+    mg_iw6_aps = {
+        att_iw3_reddot = {-0.15, 0}, att_iw3_acog = {0.30, 0},
+        att_iw4_reddot = {-0.25, 0}, att_iw4_eotech = {-0.35, 0}, att_iw4_acog = {0.20, 0}, att_iw4_thermal = {0.10, 0},
+        att_iw5_reddot = {-0.20, 0}, att_iw5_eotech = {-0.45, 0}, att_iw5_acog = {0.10, 0}, att_iw5_thermal = {0.35, 0},
+        att_iw5_hybrid = false, att_iw5_hamr = false
+    },
+    mg_iw6_arx160 = {att_iw5_hybrid = {0.7, 0}},
+    mg_iw6_bren = {att_iw5_hybrid = {0.8, 0}},
+    mg_iw6_cbjms = {att_iw5_hybrid = {0.7, 0}},
+    mg_iw6_fads = {att_iw5_hybrid = {1.2, 0}, att_iw5_hamr = {0.4, 0}},
+    mg_iw6_fp6 = {att_iw5_hybrid = {1.6, 0}, att_iw5_hamr = {0.5, 0}},
+    mg_iw6_g28 = {att_iw5_hybrid = {0.7, 0}},
+    mg_iw6_gm6 = {att_iw5_hybrid = {0.7, 0}},
+    mg_iw6_honeybadger = {att_iw5_hybrid = {0.6, 0}},
+    mg_iw6_ia2 = {att_iw5_hybrid = {0.7, 0}},
+    mg_iw6_k7 = {att_iw3_acog = {0.5, 0}, att_iw4_acog = {0.5, 0}, att_iw5_acog = {0.5, 0},
+        att_iw4_thermal = {1.0, 0}, att_iw5_thermal = {1.3, 0}, att_iw5_hamr = {0.5, 0}, att_iw5_hybrid = {1.4, 0}},
+    mg_iw6_kriss = {att_iw5_hybrid = {0.7, 0}},
+    mg_iw6_l115 = {att_iw5_hybrid = {0.3, 0}},
+    mg_iw6_m27 = {att_iw5_hybrid = {0.7, 0}},
+    mg_iw6_magnum = {att_iw5_hybrid = false, att_iw5_hamr = {0.4, 0}},
+    mg_iw6_maul = {att_iw5_hybrid = {0.5, 0}},
+    mg_iw6_maverick = {att_iw5_hybrid = {0.7, 0}},
+    mg_iw6_maverick_a2 = {att_iw5_hybrid = {0.7, 0}},
+    mg_iw6_microtar = {att_iw5_hybrid = {0.7, 0}},
+    mg_iw6_mk14 = {att_iw3_acog = {0.6, 0}, att_iw4_acog = {0.8, 0}, att_iw5_acog = {0.8, 0},
+        att_iw4_thermal = {1.15, 0}, att_iw5_thermal = {1.45, 0}, att_iw5_hamr = {0.9, 0}, att_iw5_hybrid = {1.9, 0}},
+    mg_iw6_mk32 = {att_iw5_hybrid = false},
+    mg_iw6_msbs = {att_iw5_hybrid = {0.7, 0}},
+    mg_iw6_mts255 = {att_iw5_hybrid = {1.8, 0}, att_iw5_hamr = {0.6, 0}},
+    mg_iw6_pdw = {att_iw5_hybrid = {0.3, 0}},
+    mg_iw6_pdw_gold = {att_iw5_hybrid = {0.3, 0}},
+    mg_iw6_pp19 = {att_iw5_hybrid = {0.8, 0}},
+    mg_iw6_r5rgp = {att_iw5_hybrid = {0.8, 0}},
+    mg_iw6_ripper = {att_iw4_thermal = {0.3, 0}, att_iw5_thermal = {0.5, 0}, att_iw5_hybrid = {0.4, 0}},
+    mg_iw6_sc2010 = {att_iw5_hybrid = {1.3, 0}, att_iw5_hamr = {0.5, 0}},
+    mg_iw6_svu = {att_iw5_hybrid = false},
+    mg_iw6_usr = {att_iw5_hybrid = {0.8, 0}},
+    mg_iw6_uts15 = {att_iw5_hybrid = {0.6, 0}},
+    mg_iw6_vepr = {att_iw5_hybrid = {0.8, 0}},
+    mg_iw6_vks = {att_iw5_hybrid = {0.7, 0}}
+}
+
+local function wireSingleGhostsWeapon(cls, weapon, refReflex)
+    local isGhosts = weapon.SourceGame == "iw6" or string.find(cls, "^mg_iw6_") ~= nil
+    if not isGhosts then return end
+    local mounts = weapon.UniversalSightMounts
+    local slot1 = weapon.Customization and weapon.Customization[1]
+    if not mounts or not istable(slot1) then return end
+    local refBase = mounts.att_ghosts_reflex
+    if not refBase then return end
+
+    local zoom = weapon.Zoom
+    if zoom then
+        for _, key in ipairs({"GhostsADSFOV", "GhostsADSFOVAlt"}) do
+            if zoom[key] == nil then zoom[key] = false end
+        end
+    end
+
+    local baseAimAng = weapon.ViewModelOffsets and weapon.ViewModelOffsets.Aim and weapon.ViewModelOffsets.Aim.Angles
+    local aimAng = Angle()
+    if baseAimAng then aimAng = aimAng + baseAimAng end
+    if refBase.AimAng then aimAng = aimAng + refBase.AimAng end
+    local wired = weapon.m_GhostsMWWired or {}
+    weapon.m_GhostsMWWired = wired
+    local fits = GHOSTS_MW_OPTIC_FITS[cls] or {}
+    for _, to in ipairs(GHOSTS_MW_OPTICS) do
+        local name = to[1]
+        if loaded(name) then
+            local fit = fits[name]
+            if fit == false then
+                mounts[name] = nil
+                wired[name] = nil
+                removeFromSlot(slot1, name)
+            else
+                if not mounts[name] or wired[name] then
+                    mounts[name] = buildFromRef(refBase, refReflex, to, "tag_red_dot", aimAng)
+                    wired[name] = true
+                    if weapon.m_GhostsMWBases then weapon.m_GhostsMWBases[name] = nil end
+                end
+                if istable(fit) then
+                    weapon.m_GhostsMWBases = weapon.m_GhostsMWBases or {}
+                    if not weapon.m_GhostsMWBases[name] then
+                        weapon.m_GhostsMWBases[name] = copyMount(mounts[name])
+                    else
+                        mounts[name] = copyMount(weapon.m_GhostsMWBases[name])
+                    end
+                    applyMountShift(mounts[name], fit[1] or 0, fit[2] or 0, nil, nil, aimAng)
+                elseif weapon.m_GhostsMWBases and weapon.m_GhostsMWBases[name] then
+                    mounts[name] = copyMount(weapon.m_GhostsMWBases[name])
+                end
+                append(slot1, name)
+            end
+        end
+    end
+end
+
+-- Wires all 12 Modern Warfare (CoD4, MW2, MW3) rail sights onto every optic-capable CoD Ghosts weapon.
+-- Safe to re-run after hot-reloads.
+function WireGhostsModernWarfareOptics()
+    local refReflex = opticRow("att_ghosts_reflex")
+    if not refReflex then return end
+    for _, info in ipairs(weapons.GetList()) do
+        local cls = info.ClassName
+        local weapon = weapons.GetStored(cls)
+        if weapon and weapons.IsBasedOn(cls, "mwc_base") then
+            wireSingleGhostsWeapon(cls, weapon, refReflex)
+        end
+    end
+end
+
+hook.Add("PostGamemodeLoaded", "MWC_WireMWGhostsOptics", function()
+    WireModernWarfareOptics()
+    WireGhostsModernWarfareOptics()
+end)
 
 -- Icons
 
@@ -728,6 +1374,15 @@ local ICON_BOUNDS = {
     ["mwc/icons/ghosts_shared/weapon_attachment_thermal_360.png"] = {0, 7, 64, 57, 64, 64},
     ["mwc/icons/ghosts_shared/weapon_glauncher_360.png"] = {46, 26, 479, 231, 512, 256},
     ["mwc/icons/ghosts_shared/weapon_rapidfire_sm.png"] = {3, 4, 58, 60, 64, 64},
+    ["mwc/icons/ghosts_shared/sheild_radar_360.png"] = {128, 3, 359, 251, 512, 256},
+    ["mwc/icons/ghosts_shared/shield_scrambler_360.png"] = {120, 25, 369, 246, 512, 256},
+    ["mwc/icons/ghosts_shared/titanium_frame_360.png"] = {110, 24, 391, 253, 512, 256},
+    ["mwc/icons/ghosts_shared/mod_akimbo_360.png"] = {110, 29, 385, 248, 512, 256},
+    ["mwc/icons/ghosts_shared/weapon_tacknife_360.png"] = {32, 20, 491, 242, 512, 256},
+    ["mwc/icons/ghosts_shared/slug_round_360.png"] = {121, 66, 385, 206, 512, 256},
+    ["mwc/icons/ghosts_shared/scope_targetfinder_360.png"] = {108, 1, 410, 251, 512, 256},
+    ["mwc/icons/ghosts_shared/scope_vmr_360.png"] = {116, 3, 424, 250, 512, 256},
+    ["mwc/icons/ghosts_shared/iron_sight_360.png"] = {150, 21, 330, 237, 512, 256},
     ["mwc/icons/ghosts_l115/weapon"] = {2, 47, 511, 176, 512, 256},
     ["mwc/icons/mw2_shared/weapon_attachment_reflex.png"] = {8, 23, 122, 112, 128, 128},
     ["mwc/icons/mw3_shared/weapon_attachment_reflex_iw5.png"] = {3, 19, 125, 103, 128, 128},

@@ -120,7 +120,7 @@ local function drawBaseLaser(weapon, laser, origin, forward, inView)
     local tr, start = mwc_lasers.Trace(weapon, origin, forward, 1000, 10, inView)
     local color = laser.Color
 
-    if GetConVar("mgbase_fx_laser_weaponcolor", 0):GetBool() then
+    if GetConVar("mwc_fx_laser_weaponcolor", 0):GetBool() then
         local owner = weapon:GetOwner()
         if IsValid(owner) and owner:IsPlayer() then
             local c = owner:GetWeaponColor()

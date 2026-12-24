@@ -10,13 +10,17 @@ require("mwc_lean")
 require("mwc_quick_knife")
 
 local CV = {}
-local function getCV(name)
+local function getCVInt(name, default)
     local cv = CV[name]
     if cv == nil then
         cv = GetConVar(name)
-        CV[name] = cv
+        if cv ~= nil then
+            CV[name] = cv
+        else
+            return default
+        end
     end
-    return cv
+    return cv:GetInt()
 end
 
 local scratchVPos, scratchVAng = Vector(), Angle()
@@ -31,11 +35,11 @@ function SWEP:CalcView(ply, pos, ang, fov)
     --do vm first
     local vm = self:GetViewModel()
     
-    if (IsValid(vm) && getCV("mwc_debug_vmrender"):GetInt() >= 1) then
+    if IsValid(vm) and getCVInt("mwc_debug_vmrender", 1) >= 1 then
         scratchVPos:Set(pos)
         scratchVAng:Set(ang)
 
-        if (getCV("mwc_debug_freeview"):GetInt() <= 0) then
+        if getCVInt("mwc_debug_freeview", 0) <= 0 then
             vm:CalcViewModelView(scratchVPos, scratchVAng)
             --fork: Ghosts' quick knife: its arms take the gun's place, the gun drops under the view (mwc_quick_knife)
             mwc_quick_knife.UpdateViewModel(self, vm, scratchVPos, scratchVAng)
@@ -83,8 +87,12 @@ function SWEP:CalcView(ply, pos, ang, fov)
         
     --end breathing
 
-    if (shake > 0.0001) then
-        mwc_math.VectorAddAndMul(pos, ang:Forward(), -shake)
+    if shake > 0.0001 then
+        local pr, yr = math.rad(ang.p), math.rad(ang.y)
+        local cp = math.cos(pr)
+        pos.x = pos.x - cp * math.cos(yr) * shake
+        pos.y = pos.y - cp * math.sin(yr) * shake
+        pos.z = pos.z + math.sin(pr) * shake
     end
 
     if (self.Cone.DecreaseEveryShot != nil && self.Cone.MinDecreaseEveryShot != nil) then
@@ -101,11 +109,7 @@ function SWEP:CalcView(ply, pos, ang, fov)
     end
     self.Camera.AimModeDelta = mwc_math.SafeLerp(20 * ft, self.Camera.AimModeDelta || 0, self:GetAimModeDelta())
 
-    local diff = self:HasFlag("TacStance") && ((1 - self.Zoom.FovMultiplier) - 0.05) || 0
-    
-    if self:HasFlag("Reloading") then
-        diff = diff + 0.05
-    end
+    local diff = self:HasFlag("Reloading") && 0.05 || 0
 
     self.Camera.FovAdditive = mwc_math.SafeLerp(10 * ft, self.Camera.FovAdditive, diff)
     
@@ -152,8 +156,13 @@ function SWEP:CalcView(ply, pos, ang, fov)
     self.Camera.LerpCustomization = mwc_math.SafeLerp(5 * ft, self.Camera.LerpCustomization, mwc_math.btn(bCustomizing))
 
     local lerp = self.Camera.LerpCustomization
-    if (lerp > 0.0001) then
-        mwc_math.VectorAddAndMul(pos, ang:Forward(), lerp * -3)
+    if lerp > 0.0001 then
+        local dist = lerp * -3
+        local pr, yr = math.rad(ang.p), math.rad(ang.y)
+        local cp = math.cos(pr)
+        pos.x = pos.x + cp * math.cos(yr) * dist
+        pos.y = pos.y + cp * math.sin(yr) * dist
+        pos.z = pos.z - math.sin(pr) * dist
     end
 
     return pos, ang, fov

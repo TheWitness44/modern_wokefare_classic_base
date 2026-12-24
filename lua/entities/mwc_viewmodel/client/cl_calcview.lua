@@ -8,11 +8,64 @@ require("mwc_recoil")
 require("mwc_quick_knife")
 require("mwc_hybrid_tilt")
 require("mwc_iwmotion")
+require("mwc_prone_motion")
 
 local lerp = Lerp
 local clamp = math.Clamp
 local safeLerp = mwc_math.SafeLerp
 local realFrameTime = RealFrameTime
+local isSinglePlayer = game.SinglePlayer()
+local math_sin, math_cos, math_rad = math.sin, math.cos, math.rad
+
+local axisScratch = Vector()
+
+-- Adds (right * rx + forward * fy + up * uz) to `pos` from `ang` without allocating 3 temporary Vectors via ang:Right()/Forward()/Up()
+local function addLocalOffset(pos, ang, rx, fy, uz)
+    if rx == 0 and fy == 0 and uz == 0 then return end
+    local pr, yr, rr = math_rad(ang.p), math_rad(ang.y), math_rad(ang.r)
+    local sp, cp = math_sin(pr), math_cos(pr)
+    local sy, cy = math_sin(yr), math_cos(yr)
+    local sr, cr = math_sin(rr), math_cos(rr)
+
+    local fx, ffy, fz = cp * cy, cp * sy, -sp
+    local rrx = -1 * sr * sp * cy + -1 * cr * -sy
+    local rry = -1 * sr * sp * sy + -1 * cr * cy
+    local rrz = -1 * sr * cp
+    local ux = cr * sp * cy + -sr * -sy
+    local uy = cr * sp * sy + -sr * cy
+    local uzv = cr * cp
+
+    pos:SetUnpacked(
+        pos.x + rrx * rx + fx * fy + ux * uz,
+        pos.y + rry * rx + ffy * fy + uy * uz,
+        pos.z + rrz * rx + fz * fy + uzv * uz
+    )
+end
+
+local function rotatePYR(ang, dp, dy, dr)
+    if dp ~= 0 then
+        local pr, yr, rr = math_rad(ang.p), math_rad(ang.y), math_rad(ang.r)
+        local sp, cp = math_sin(pr), math_cos(pr)
+        local sy, cy = math_sin(yr), math_cos(yr)
+        local sr, cr = math_sin(rr), math_cos(rr)
+        axisScratch:SetUnpacked(-sr * sp * cy + cr * sy, -sr * sp * sy - cr * cy, -sr * cp)
+        ang:RotateAroundAxis(axisScratch, dp)
+    end
+    if dy ~= 0 then
+        local pr, yr, rr = math_rad(ang.p), math_rad(ang.y), math_rad(ang.r)
+        local sp, cp = math_sin(pr), math_cos(pr)
+        local sy, cy = math_sin(yr), math_cos(yr)
+        local sr, cr = math_sin(rr), math_cos(rr)
+        axisScratch:SetUnpacked(cr * sp * cy + sr * sy, cr * sp * sy - sr * cy, cr * cp)
+        ang:RotateAroundAxis(axisScratch, dy)
+    end
+    if dr ~= 0 then
+        local pr, yr = math_rad(ang.p), math_rad(ang.y)
+        local sp, cp = math_sin(pr), math_cos(pr)
+        axisScratch:SetUnpacked(cp * math_cos(yr), cp * math_sin(yr), -sp)
+        ang:RotateAroundAxis(axisScratch, dr)
+    end
+end
 
 local CACHE = {
     cv = {},
@@ -31,9 +84,22 @@ local function getCV(name)
     local cv = CACHE.cv[name]
     if cv == nil then
         cv = GetConVar(name)
-        CACHE.cv[name] = cv
+        if cv ~= nil then
+            CACHE.cv[name] = cv
+        end
     end
     return cv
+end
+
+local function getCVBool(name, default)
+    local cv = getCV(name)
+    if cv ~= nil then return cv:GetBool() end
+    return default
+end
+
+local function getCVFloat(name, default)
+    local cv = getCV(name)
+    return cv ~= nil and cv:GetFloat() or default
 end
 
 ENT.m_AimDelta = 0
@@ -50,22 +116,37 @@ function ENT:CalcView(origin, angles)
     --fork: MW2 turns the view by its guns' tag_camera too (reloads, raises, melees: the showcase footage follows the
     --clips' curves), its Glock's sprint loop included, which drifts the view 0.72 degrees left and back each loop. A
     --gun's IW4CameraStill clips leave the view still (USER 2026-10-19).
-    local own = self.m_CameraAttachment
     local w = self:GetOwner()
-    local still = IsValid(w) and w.IW4CameraStill
-    if still and still[self:GetSequenceName(self:GetSequence())] then own = nil end
-    local camera = (mwc_offhand && mwc_offhand.Camera(self)) || mwc_quick_knife.Camera(self) || own
-    if !self:GetRenderOrigin() || !camera then return end
+    mwc_prone_motion.ApplyCamera(self, w, angles)
+    if not self:GetRenderOrigin() then return end
 
-    local cameraPos, cameraAng = camera:GetTranslation(), camera:GetAngles()
-    
-    angles:RotateAroundAxis(angles:Forward(), cameraAng.r)
-    angles:RotateAroundAxis(angles:Up(), -cameraAng.y)
-    angles:RotateAroundAxis(angles:Right(), cameraAng.p)
+    local extCam = (mwc_offhand and mwc_offhand.Camera(self)) or mwc_quick_knife.Camera(self)
+    local camPos, camAng
+    if extCam then
+        camPos, camAng = extCam:GetTranslation(), extCam:GetAngles()
+    elseif self.m_CamHasOffset then
+        local still = IsValid(w) and w.IW4CameraStill
+        if still and still[self:GetSequenceName(self:GetSequence())] then return end
+        camPos, camAng = self.m_CamPos, self.m_CamAng
+    elseif self.m_CamHasOffset == nil and self.m_CameraAttachment then
+        local still = IsValid(w) and w.IW4CameraStill
+        if still and still[self:GetSequenceName(self:GetSequence())] then return end
+        camPos, camAng = self.m_CameraAttachment:GetTranslation(), self.m_CameraAttachment:GetAngles()
+    else
+        return
+    end
 
-    mwc_math.VectorAddAndMul(origin, angles:Forward(), -cameraPos.x)
-    mwc_math.VectorAddAndMul(origin, angles:Up(), -cameraPos.z)
-    mwc_math.VectorAddAndMul(origin, angles:Right(), cameraPos.y)
+    if camAng.r ~= 0 then
+        local pr, yr = math_rad(angles.p), math_rad(angles.y)
+        local cp = math_cos(pr)
+        axisScratch:SetUnpacked(cp * math_cos(yr), cp * math_sin(yr), -math_sin(pr))
+        angles:RotateAroundAxis(axisScratch, camAng.r)
+    end
+    if camAng.y ~= 0 or camAng.p ~= 0 then
+        rotatePYR(angles, camAng.p, -camAng.y, 0)
+    end
+
+    addLocalOffset(origin, angles, camPos.y, -camPos.x, -camPos.z)
 end
 
 ENT.m_LastZVel = 0
@@ -76,14 +157,8 @@ ENT.m_Movement = {
     z = mwc_math.CreateSpring(150, 0.9),
 }
 
-local function movementInertia(vm, pos, ang)
-    local w = vm:GetOwner()
-    if not IsValid(w) then return end
-    local p = w:GetOwner()
+local function movementInertia(vm, w, p, vel, onGround, eyeYaw, rft, clampedRft, pos, ang)
     if not IsValid(p) then return end
-
-    local vel = p:GetVelocity()
-    local onGround = p:IsOnGround()
 
     -- vertical movement
     if not onGround then
@@ -101,7 +176,7 @@ local function movementInertia(vm, pos, ang)
     end
 
     vm.m_Movement.z:SetTarget(vm.m_LastZVel + vm.m_LandTarget)
-    vm.m_Movement.z:Decay()
+    vm.m_Movement.z:Decay(nil, nil, clampedRft)
 
     -- horizontal movement
     local dotY = 0
@@ -109,16 +184,16 @@ local function movementInertia(vm, pos, ang)
     if (vel.x ~= 0 or vel.y ~= 0) and not w:HasFlag("Sprinting") then
         local invWalk = 1 / p:GetWalkSpeed()
         local vx, vy = vel.x * invWalk, vel.y * invWalk
-        local yawRad = math.rad(p:EyeAngles().y)
-        local cy, sy = math.cos(yawRad), math.sin(yawRad)
+        local yawRad = math_rad(eyeYaw)
+        local cy, sy = math_cos(yawRad), math_sin(yawRad)
         dotY = clamp(-(cy * vx + sy * vy), -1.25, 1.25)
         dotX = clamp(-(sy * vx - cy * vy), -1.25, 1.25)
     end
 
     vm.m_Movement.x:SetTarget(dotX)
     vm.m_Movement.y:SetTarget(dotY)
-    vm.m_Movement.x:Decay()
-    vm.m_Movement.y:Decay()
+    vm.m_Movement.x:Decay(nil, nil, clampedRft)
+    vm.m_Movement.y:Decay(nil, nil, clampedRft)
 
     local aimingMult = safeLerp(vm.m_AimDelta, 1, 0.1)
     local mvX = vm.m_Movement.x:GetValue()
@@ -144,15 +219,11 @@ local BOB_SPEED_SMOOTH = 12 -- /s: jumps and landings ease the amplitude instead
 
 ENT.m_BobSpeed = 0
 
-local function moveBob(vm, pos, ang)
-    local w = vm:GetOwner()
-    if not IsValid(w) or not w.ProceduralMoveBob then return end
+local function moveBob(vm, w, p, onGround, vel, rft, pos, ang)
+    if not w.ProceduralMoveBob or not IsValid(p) then return end
 
-    local p = w:GetOwner()
-    if not IsValid(p) then return end
-
-    local ft = math.min(realFrameTime(), 1 / 30)
-    local stance, sprinting, speed = mwc_bob.State(p, w)
+    local ft = math.min(rft, 1 / 30)
+    local stance, sprinting, speed = mwc_bob.State(p, w, onGround, vel)
     vm.m_BobSpeed = safeLerp(BOB_SPEED_SMOOTH * ft, vm.m_BobSpeed, speed)
     if vm.m_BobSpeed < 0.001 then
         vm.m_BobSpeed = 0
@@ -182,33 +253,32 @@ local HIP_IDLE_ROLL = 0.144
 
 ENT.m_IdleSwayTime = 0
 
-local function idleSway(vm, pos, ang)
-    local w = vm:GetWeaponOwner()
-    if !IsValid(w) || !w.ProceduralIdleSway then return end
-    if !getCV("mgbase_sv_breathing"):GetBool() then return end
+local function idleSway(vm, w, owner, rft, pos, ang)
+    if not w.ProceduralIdleSway then return end
+    if not getCVBool("mwc_sv_breathing", true) then return end
 
-    local ft = math.min(realFrameTime(), 1 / 30)
+    local ft = math.min(rft, 1 / 30)
     vm.m_IdleSwayTime = (vm.m_IdleSwayTime + ft * HIP_IDLE_SPEED) % HIP_IDLE_PERIOD
 
-    local amount = (1 - vm.m_AimDelta) * (w.IdleSwayScale || 1)
-    local owner = w:GetOwner()
-    if (w.IWIdle && IsValid(owner) && owner:IsPlayer()) then
+    local amount = (1 - vm.m_AimDelta) * (w.IdleSwayScale or 1)
+    if w.IWIdle and IsValid(owner) and owner:IsPlayer() then
         vm.m_IdleStance = mwc_breath.EaseStance(vm.m_IdleStance, owner, w.IWIdle, ft)
         amount = amount * vm.m_IdleStance
     end
     if amount <= 0.001 then return end
 
     local t = vm.m_IdleSwayTime
-    ang.p = ang.p + math.sin(t) * HIP_IDLE_PITCH * amount
-    ang.y = ang.y + math.sin(t * 0.7) * HIP_IDLE_YAW * amount
-    ang.r = ang.r + math.sin(t * 0.5) * HIP_IDLE_ROLL * amount
+    ang.p = ang.p + math_sin(t) * HIP_IDLE_PITCH * amount
+    ang.y = ang.y + math_sin(t * 0.7) * HIP_IDLE_YAW * amount
+    ang.r = ang.r + math_sin(t * 0.5) * HIP_IDLE_ROLL * amount
 end
 
 --fork: Ghosts' lean (mwc_lean): the camera's roll turns the gun with it, which counter-rolls a little and, short of full
 --ADS, shifts toward the lean
-local function leanGun(vm, pos, ang)
-    local w = vm:GetWeaponOwner()
-    if !IsValid(w) || !w.GetLeanFraction then return end
+local function leanGun(vm, w, pos, ang)
+    if not w.GetLeanFraction then return end
+    local frac = w:GetLeanFraction()
+    if frac == 0 then return end
     local roll, shift = mwc_lean.GunOffsets(w, vm.m_AimDelta)
     ang.r = ang.r + roll
     pos.x = pos.x + shift
@@ -253,34 +323,40 @@ end
 local iwSwayValues = {}
 
 local function iwSwayParams(sway, adsFrac, swayYaw)
-    local hip, ads = sway.Hip, sway.Ads || sway.Hip
+    local hip, ads = sway.Hip, sway.Ads or sway.Hip
     if ads.TransLerpSpeed then
         if adsFrac <= 0 then return hip end
 
-        for _, key in ipairs(IW_SWAY_KEYS) do
-            iwSwayValues[key] = ads[key]
-        end
-        local settled = adsFrac >= 1 && math.abs(swayYaw) <= ads.MaxAngle
-        iwSwayValues.LerpSpeed = settled && ads.LerpSpeed || ads.TransLerpSpeed
+        iwSwayValues.MaxAngle = ads.MaxAngle
+        iwSwayValues.PitchScale = ads.PitchScale
+        iwSwayValues.YawScale = ads.YawScale
+        iwSwayValues.HorizScale = ads.HorizScale
+        iwSwayValues.VertScale = ads.VertScale
+        local settled = adsFrac >= 1 and math.abs(swayYaw) <= ads.MaxAngle
+        iwSwayValues.LerpSpeed = settled and ads.LerpSpeed or ads.TransLerpSpeed
         return iwSwayValues
     end
 
-    for _, key in ipairs(IW_SWAY_KEYS) do
-        iwSwayValues[key] = lerp(adsFrac, hip[key], ads[key])
-    end
+    if adsFrac <= 0 then return hip end
+    if adsFrac >= 1 then return ads end
+
+    iwSwayValues.MaxAngle = lerp(adsFrac, hip.MaxAngle, ads.MaxAngle)
+    iwSwayValues.LerpSpeed = lerp(adsFrac, hip.LerpSpeed, ads.LerpSpeed)
+    iwSwayValues.PitchScale = lerp(adsFrac, hip.PitchScale, ads.PitchScale)
+    iwSwayValues.YawScale = lerp(adsFrac, hip.YawScale, ads.YawScale)
+    iwSwayValues.HorizScale = lerp(adsFrac, hip.HorizScale, ads.HorizScale)
+    iwSwayValues.VertScale = lerp(adsFrac, hip.VertScale, ads.VertScale)
     return iwSwayValues
 end
 
-local function advanceIWSway(vm, w, p)
-    local eye = p:EyeAngles()
-    if !vm.m_IWSwayLastEye then
+local function advanceIWSway(vm, w, eye, dt)
+    if not vm.m_IWSwayLastEye then
         vm.m_IWSwayLastEye = Angle(eye)
         vm.m_IWSwayAngles = Angle()
         vm.m_IWSwayShift = Vector()
         return
     end
 
-    local dt = realFrameTime()
     if dt <= 0 then return end
 
     local angles, shift = vm.m_IWSwayAngles, vm.m_IWSwayShift
@@ -299,19 +375,16 @@ local function advanceIWSway(vm, w, p)
     angles.y = diffTrackAngle(turnYaw * params.YawScale, angles.y, rate, dt)
 end
 
-local function iwLookSway(vm, pos, ang)
-    local w = vm:GetWeaponOwner()
-    if !IsValid(w) || !w.IWSway then return end
-
-    local p = vm:GetPlayerOwner()
-    if !IsValid(p) then return end
+local function iwLookSway(vm, w, p, eyeAngles, rft, pos, ang)
+    if not w.IWSway or not IsValid(p) then return end
 
     -- it advances once a frame, however often the viewmodel is placed
-    if vm.m_IWSwayFrame != FrameNumber() then
-        vm.m_IWSwayFrame = FrameNumber()
-        advanceIWSway(vm, w, p)
+    local fn = FrameNumber()
+    if vm.m_IWSwayFrame ~= fn then
+        vm.m_IWSwayFrame = fn
+        advanceIWSway(vm, w, eyeAngles, rft)
     end
-    if !vm.m_IWSwayAngles then return end
+    if not vm.m_IWSwayAngles then return end
 
     -- IW turns the gun by minus the angles (nose-down pitch, where cAng's is nose-up) and moves it left by minus the
     -- shift's x
@@ -333,20 +406,18 @@ ENT.m_Sway = {
     z = mwc_math.CreateSpring(150, 0.75)
 }
 
-local function sway(vm, pos, ang, originalAng)
-    local w = vm:GetOwner()
-    if !vm.m_SwayAngle then
+local function sway(vm, w, rft, clampedRft, pos, ang, originalAng)
+    if not vm.m_SwayAngle then
         vm.m_SwayAngle = Angle(originalAng)
     end
 
-    local diffY = math.AngleDifference(vm.m_SwayAngle.y, originalAng.y)
-    local diffP = math.AngleDifference(vm.m_SwayAngle.p, originalAng.p)
-    diffY = clamp(diffY / realFrameTime() * 0.01, -3, 3)
-    diffP = clamp(diffP / realFrameTime() * 0.01, -3, 3)
+    local invRft = rft > 0 and (0.01 / rft) or 0
+    local diffY = clamp(math.AngleDifference(vm.m_SwayAngle.y, originalAng.y) * invRft, -3, 3)
+    local diffP = clamp(math.AngleDifference(vm.m_SwayAngle.p, originalAng.p) * invRft, -3, 3)
 
     -- character turning animation
     slowWalkLerp = math.abs(diffY * 0.5)
-    vm.m_SlowWalkMin = safeLerp(5 * realFrameTime(), vm.m_SlowWalkMin, slowWalkLerp)
+    vm.m_SlowWalkMin = safeLerp(5 * rft, vm.m_SlowWalkMin, slowWalkLerp)
     vm.m_SwayAngle:Set(originalAng)
 
     --fork: a gun on IW's look sway (iwLookSway) gets only that one; the turning animation above still runs
@@ -355,16 +426,16 @@ local function sway(vm, pos, ang, originalAng)
     vm.m_Sway.z:SetTarget(diffP * 0.75)
     vm.m_Sway.x:SetTarget(diffY)
     vm.m_Sway.y:SetTarget(diffY)
-    vm.m_Sway.x:Decay()
-    vm.m_Sway.y:Decay()
-    vm.m_Sway.z:Decay()
+    vm.m_Sway.x:Decay(nil, nil, clampedRft)
+    vm.m_Sway.y:Decay(nil, nil, clampedRft)
+    vm.m_Sway.z:Decay(nil, nil, clampedRft)
 
     vm.m_Sway.p:SetTarget(diffP * 0.75)
     vm.m_Sway.ya:SetTarget(diffY)
     vm.m_Sway.r:SetTarget(diffY)
-    vm.m_Sway.p:Decay()
-    vm.m_Sway.ya:Decay()
-    vm.m_Sway.r:Decay()
+    vm.m_Sway.p:Decay(nil, nil, clampedRft)
+    vm.m_Sway.ya:Decay(nil, nil, clampedRft)
+    vm.m_Sway.r:Decay(nil, nil, clampedRft)
     
     local aimingMult = safeLerp(vm.m_AimDelta, 1, -0.1 * getSightCompensate(w))
     local p = vm.m_Sway.p:GetValue() * aimingMult
@@ -452,9 +523,7 @@ local function adsMotion(vm, w, motion)
         lerp(k, a.Angles.r, b.Angles.r) + (aimAng.r - aimed.Angles.r) * progress + idle.Angles.r * (1 - progress))
 end
 
-local function offsets(vm, pos, ang)
-    local w = vm:GetOwner()
-    local p = w:GetOwner()
+local function offsets(vm, w, p, eyePitchDeg, clampedRft, pos, ang)
     local flags = w:GetWeaponFlags()
     local nf = w.NetworkedFlags
     local aiming = nf.Aiming ~= nil and bit.band(flags, nf.Aiming) == nf.Aiming
@@ -469,7 +538,7 @@ local function offsets(vm, pos, ang)
     offsetsAng:SetUnpacked(0, 0, 0)
 
     -- aim offsets
-    local hybridMotion = w.GetAdsMotion and w:GetHybrid() and not w:HasFlag("TacStance")
+    local hybridMotion = w.GetAdsMotion and w:GetHybrid()
     local motion = w.GetAdsMotion and (aimMode == 0 or hybridMotion) and w:GetAdsMotion()
     if motion or (aiming and aimMode == 0) then
         aimPos:Set(vmOffsets.Aim.Pos)
@@ -511,7 +580,7 @@ local function offsets(vm, pos, ang)
     end
 
     -- canted aim offsets
-    if aiming and not (w.DisableCantedReload and reloading) and ((aimMode > 0 and not (motion and hybridMotion)) or w:HasFlag("TacStance")) then
+    if aiming and not (w.DisableCantedReload and reloading) and aimMode > 0 and not (motion and hybridMotion) then
         if w:GetHybrid() then
             alternateAimPos:Set(vmOffsets.Aim.Pos)
             alternateAimAng:Set(vmOffsets.Aim.Angles)
@@ -523,9 +592,6 @@ local function offsets(vm, pos, ang)
             if w:GetLaser() and w.LaserAimAngles and w.LaserAimPos then
                 tacpos = w.LaserAimPos
                 tacang = w.LaserAimAngles
-            elseif vmOffsets.TacStance then
-                tacpos = vmOffsets.TacStance.Pos
-                tacang = vmOffsets.TacStance.Angles
             end
 
             alternateAimPos:Set(tacpos)
@@ -543,7 +609,7 @@ local function offsets(vm, pos, ang)
     end
 
     -- sprinting offset
-    if sprinting and vm.m_LastSequenceIndex ~= "Super_Sprint_In" then
+    if sprinting then
         local sp = vmOffsets.Sprint
         if sp then
             offsetsAng:Add(sp.Angles or defaultSprintAngle)
@@ -556,7 +622,7 @@ local function offsets(vm, pos, ang)
 
     -- idle offset
     if not aiming then
-        local eyePitch = IsValid(p) and (p:EyeAngles().p / 90) or 0
+        local eyePitch = eyePitchDeg * (1 / 90)
 
         -- (an ADS path carries the idle offset itself)
         if not motion then
@@ -596,7 +662,7 @@ local function offsets(vm, pos, ang)
 
     -- crouching offset
     --fork: a gun with IW's stance offsets (SWEP.IWMotion, mwc_iwmotion) takes those instead
-    if not bipod and p:IsFlagSet(4) and w.IWMotion == nil then
+    if not bipod and IsValid(p) and p:IsFlagSet(4) and w.IWMotion == nil then
         local cr = vmOffsets.Crouch
         local cAng = (cr and cr.Angles) or defaultCrouchAngle
         local cPos = (cr and cr.Pos) or defaultCrouchPos
@@ -609,14 +675,21 @@ local function offsets(vm, pos, ang)
     end
 
     -- final result
+    local offAng = vm.m_OffsetAng
+    local sp, sya, sr = offAng.p, offAng.ya, offAng.r
+    if not sp or not sya or not sr then return end
     vm.m_OffsetPos:SetTarget(offsetsPos)
-    vm.m_OffsetAng.p:SetTarget(offsetsAng.p)
-    vm.m_OffsetAng.ya:SetTarget(offsetsAng.y)
-    vm.m_OffsetAng.r:SetTarget(offsetsAng.r)
-    mwc_math.DecaySprings(vm.m_OffsetAng.p, vm.m_OffsetAng.ya, vm.m_OffsetAng.r, vm.m_OffsetPos)
+    sp:SetTarget(offsetsAng.p)
+    sya:SetTarget(offsetsAng.y)
+    sr:SetTarget(offsetsAng.r)
+    sp:Decay(nil, nil, clampedRft)
+    sya:Decay(nil, nil, clampedRft)
+    sr:Decay(nil, nil, clampedRft)
+    vm.m_OffsetPos:Decay(nil, nil, clampedRft)
 
-    local x, y, z = vm.m_OffsetPos:GetValue().x, vm.m_OffsetPos:GetValue().y, vm.m_OffsetPos:GetValue().z
-    local pi, ya, r = vm.m_OffsetAng.p:GetValue(), vm.m_OffsetAng.ya:GetValue(), vm.m_OffsetAng.r:GetValue()
+    local offVal = vm.m_OffsetPos:GetValue()
+    local x, y, z = offVal.x, offVal.y, offVal.z
+    local pi, ya, r = sp:GetValue(), sya:GetValue(), sr:GetValue()
 
     if (motion) then
         x, y, z = x + adsMotionPos.x, y + adsMotionPos.y, z + adsMotionPos.z
@@ -650,54 +723,66 @@ ENT.m_BreathingAng = {
     ya = mwc_math.CreateSpring(100, 1)
 }
 
-local function breathingSway(vm, pos, ang)
-    local w = vm:GetOwner()
+local function breathingSway(vm, w, clampedRft, pos, ang)
     local lb = w.Camera.LerpBreathing
     local scale = 0.25 * (1 - vm.m_CamSwayLock)
 
     vm.m_BreathingAng.p:SetTarget(lb.p * scale)
     vm.m_BreathingAng.ya:SetTarget(lb.ya ~= nil and (lb.ya * scale) or 0)
-    vm.m_BreathingAng.p:Decay()
-    vm.m_BreathingAng.ya:Decay()
+    vm.m_BreathingAng.p:Decay(nil, nil, clampedRft)
+    vm.m_BreathingAng.ya:Decay(nil, nil, clampedRft)
 
     local x = vm.m_BreathingAng.ya:GetValue()
     local y = vm.m_BreathingAng.p:GetValue()
+    if x == 0 and y == 0 then return end
 
     pos.x = pos.x + x * 0.5
     pos.z = pos.z + y * 0.5
-    
+
     local sightComp = getSightCompensate(w)
     ang.p = ang.p - y * sightComp
     ang.ya = ang.ya + x * sightComp
 end
 
 function ENT:CalcViewModelView(pos, ang)
-    if game.SinglePlayer() and gui.IsGameUIVisible() then return end
-    
+    if isSinglePlayer and gui.IsGameUIVisible() then return end
+
     local w = self:GetOwner()
+    local p = w:GetOwner()
     local eyePos, eyeAng = CACHE.eyePos, CACHE.eyeAng
     local cPos, cAng = CACHE.cPos, CACHE.cAng
-    local hookPos, hookAng = CACHE.hookPos, CACHE.hookAng
     eyePos:Set(pos)
     eyeAng:Set(ang)
     cPos:SetUnpacked(0, 0, 0)
     cAng:SetUnpacked(0, 0, 0)
-    hookPos:Set(pos)
-    hookAng:Set(ang)
 
-    local lpos, lang = hook.Run("CalcViewModelView", w, self, pos, ang, hookPos, hookAng)
-    pos:Set(lpos)
-    ang:Set(lang)
+    local cvmvHooks = hook.GetTable().CalcViewModelView
+    if (cvmvHooks and next(cvmvHooks) ~= nil) or w.GetViewModelPosition ~= nil or w.CalcViewModelView ~= nil then
+        local hookPos, hookAng = CACHE.hookPos, CACHE.hookAng
+        hookPos:Set(pos)
+        hookAng:Set(ang)
+        local lpos, lang = hook.Run("CalcViewModelView", w, self, pos, ang, hookPos, hookAng)
+        if lpos then pos:Set(lpos) end
+        if lang then ang:Set(lang) end
+    end
 
     local rft = realFrameTime()
+    local clampedRft = clamp(rft, 0, 0.034)
+    local bValidP = IsValid(p)
+    local vel = bValidP and p:GetVelocity() or mwc_math.ZeroVector
+    local pEye = bValidP and p:EyeAngles() or mwc_math.ZeroAngle
+    local onGround = bValidP and p:IsOnGround() or true
+
     local sight = w:GetSight()
-    local aimModeDelta = w:HasFlag("TacStance") and w:GetTacStanceDelta() or w:GetAimModeDelta()
-    self.m_AimDelta = safeLerp(18 * rft, self.m_AimDelta, w:GetAimDelta())
+    local aimDeltaRaw = w:GetAimDelta()
+    local zoomDeltaRaw = w:GetZoomDelta()
+    local aimModeDelta = w:GetAimModeDelta()
+    self.m_AimDelta = safeLerp(18 * rft, self.m_AimDelta, aimDeltaRaw)
     --fork: the IW engines draw the gun at the view's zoom, so the gun FOV follows the zoom fraction
-    self.m_ZoomDelta = safeLerp(18 * rft, self.m_ZoomDelta, w:GetZoomDelta())
+    self.m_ZoomDelta = safeLerp(18 * rft, self.m_ZoomDelta, zoomDeltaRaw)
     --a 2D overlay scope's zoom is instant (mwc_scopes, Javelin CLU): the gun comes back at the unzoomed FOV
     local scope2D = w.IW4AdsOverlay == true or (mwc_scopes.Is2DSight ~= nil and mwc_scopes.Is2DSight(sight))
-    if scope2D then self.m_ZoomDelta = w:GetZoomDelta() end
+    if scope2D then self.m_ZoomDelta = zoomDeltaRaw end
     self.m_AimModeDelta = safeLerp(18 * rft, self.m_AimModeDelta, aimModeDelta)
 
     --fork: when the sight carries the sway (mwc_scopes), the camera sway spring is locked and the whole assembly turns
@@ -710,54 +795,48 @@ function ENT:CalcViewModelView(pos, ang)
     self.m_CamSwayLock = self.m_AimDelta * ((cameraSway or dualRender) and 1 or scopedWeight)
     -- follow the camera's breathing, which carries no roll (mg_base CalcView)
     local camBreath = dualRender and mwc_scopes.CameraBreathScale(w) or (1 - scopedWeight) * (1 - self.m_CamSwayLock)
-    ang.p = ang.p + w.Camera.LerpBreathing.p * camBreath
-    ang.y = ang.y + w.Camera.LerpBreathing.y * camBreath
+    local lb = w.Camera.LerpBreathing
+    ang.p = ang.p + lb.p * camBreath
+    ang.y = ang.y + lb.y * camBreath
 
     -- do all the stuff
-    movementInertia(self, cPos, cAng)
-    moveBob(self, cPos, cAng)
-    sway(self, cPos, cAng, ang)
-    iwLookSway(self, cPos, cAng)
+    movementInertia(self, w, p, vel, onGround, pEye.y, rft, clampedRft, cPos, cAng)
+    moveBob(self, w, p, onGround, vel, rft, cPos, cAng)
+    sway(self, w, rft, clampedRft, cPos, cAng, ang)
+    iwLookSway(self, w, p, pEye, rft, cPos, cAng)
     gunKick(self, cAng)
-    breathingSway(self, cPos, cAng)
-    idleSway(self, cPos, cAng)
-    leanGun(self, cPos, cAng)
+    breathingSway(self, w, clampedRft, cPos, cAng)
+    idleSway(self, w, p, rft, cPos, cAng)
+    leanGun(self, w, cPos, cAng)
     --fork: IW's stance and move weapon position, from each gun's WeaponDef (mwc_iwmotion)
-    mwc_iwmotion.Apply(self, self:GetWeaponOwner(), cPos, cAng)
+    mwc_iwmotion.Apply(self, w, cPos, cAng, p, vel, pEye.y, rft)
 
-    if 1 / rft >= 14 then
-        if cPos.x ~= 0 then mwc_math.VectorAddAndMul(pos, ang:Right(), cPos.x) end
-        if cPos.y ~= 0 then mwc_math.VectorAddAndMul(pos, ang:Forward(), cPos.y) end
-        if cPos.z ~= 0 then mwc_math.VectorAddAndMul(pos, ang:Up(), cPos.z) end
-
-        if cAng.p ~= 0 then ang:RotateAroundAxis(ang:Right(), cAng.p) end
-        if cAng.y ~= 0 then ang:RotateAroundAxis(ang:Up(), cAng.y) end
-        if cAng.r ~= 0 then ang:RotateAroundAxis(ang:Forward(), cAng.r) end
+    if rft <= (1 / 14) then
+        addLocalOffset(pos, ang, cPos.x, cPos.y, cPos.z)
+        rotatePYR(ang, cAng.p, cAng.y, cAng.r)
     end
 
     --we calculate offsets at the end so movements are aligned to original axis
     --regardless of offset
     cPos:SetUnpacked(0, 0, 0)
     cAng:SetUnpacked(0, 0, 0)
-    offsets(self, cPos, cAng)
+    offsets(self, w, p, pEye.p, clampedRft, cPos, cAng)
 
-    if cAng.p ~= 0 then ang:RotateAroundAxis(ang:Right(), cAng.p) end
-    if cAng.y ~= 0 then ang:RotateAroundAxis(ang:Up(), cAng.y) end
-    if cAng.r ~= 0 then ang:RotateAroundAxis(ang:Forward(), cAng.r) end
-    
-    if cPos.x ~= 0 then mwc_math.VectorAddAndMul(pos, ang:Right(), cPos.x) end
-    if cPos.y ~= 0 then mwc_math.VectorAddAndMul(pos, ang:Forward(), cPos.y) end
-    if cPos.z ~= 0 then mwc_math.VectorAddAndMul(pos, ang:Up(), cPos.z) end
+    rotatePYR(ang, cAng.p, cAng.y, cAng.r)
+    addLocalOffset(pos, ang, cPos.x, cPos.y, cPos.z)
+
+    --fork: CoD Ghosts prone drop & crawl viewmodel motions (mwc_prone_motion)
+    mwc_prone_motion.ApplyViewModel(self, w, pos, ang)
 
     -- viewmodel Offset setting
-    local aimingMult = safeLerp(self.m_AimDelta, 1, 0)
-    if aimingMult ~= 0 then
-        local xVar = getCV("mgbase_fx_vmposx"):GetFloat() * aimingMult
-        local yVar = getCV("mgbase_fx_vmposy"):GetFloat() * aimingMult
-        local zVar = getCV("mgbase_fx_vmposz"):GetFloat() * aimingMult
-        if xVar ~= 0 then mwc_math.VectorAddAndMul(pos, ang:Right(), xVar) end
-        if yVar ~= 0 then mwc_math.VectorAddAndMul(pos, ang:Up(), yVar) end
-        if zVar ~= 0 then mwc_math.VectorAddAndMul(pos, ang:Forward(), zVar) end
+    local aimingMult = 1 - self.m_AimDelta
+    if aimingMult > 1e-5 then
+        local xRaw = getCVFloat("mwc_fx_vmposx", 0)
+        local yRaw = getCVFloat("mwc_fx_vmposy", 0)
+        local zRaw = getCVFloat("mwc_fx_vmposz", 0)
+        if xRaw ~= 0 or yRaw ~= 0 or zRaw ~= 0 then
+            addLocalOffset(pos, ang, xRaw * aimingMult, zRaw * aimingMult, yRaw * aimingMult)
+        end
     end
 
     -- viewmodel fov setting
@@ -772,8 +851,8 @@ function ENT:CalcViewModelView(pos, ang)
         originalFov = CACHE.baseVmFov
     end
     local aimedFov = w.AimViewModelFOV or originalFov
-    local hipFovMul = getCV("mgbase_fx_vmfov"):GetFloat()
-    self.m_AdsFovMult = getCV("mgbase_fx_vmfov_ads"):GetFloat()
+    local hipFovMul = getCVFloat("mwc_fx_vmfov", 1)
+    self.m_AdsFovMult = getCVFloat("mwc_fx_vmfov_ads", 1)
     if sight and sight.Optic then
         self.m_AdsFovMult = math.max(self.m_AdsFovMult, lerp(self.m_AimModeDelta, 1, self.m_AdsFovMult))
     end
@@ -783,8 +862,8 @@ function ENT:CalcViewModelView(pos, ang)
     w.ViewModelFOV = safeLerp(self.m_ZoomDelta, originalFov, aimedFov * lerp(self.m_AimModeDelta, w.Zoom.ViewModelFovMultiplier, alternateFovMul))
     w.ViewModelFOV = w.ViewModelFOV * lerp(self.m_ZoomDelta, hipFovMul, self.m_AdsFovMult)
 
-    --fork: Ghosts' additive tilt while a hybrid sight flips (mwc_hybrid_tilt), in the viewmodel's own frame
-    mwc_hybrid_tilt.Apply(w, pos, ang)
+    --fork: Ghosts' additive tilt while a hybrid sight flips (mwc_hybrid_tilt), in eye space
+    mwc_hybrid_tilt.Apply(w, pos, ang, eyePos, eyeAng)
 
     mwc_scopes.ApplyViewModelSway(self, pos, ang, eyePos, eyeAng)
 

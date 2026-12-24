@@ -45,7 +45,7 @@ How to use:
 
 Notes:
 - Cosmetic attachments: set ATTACHMENT.CosmeticChange = true so the attachment
-  does not count against server attachment limits (mgbase_sv_customization_limit).
+  does not count against server attachment limits (mwc_sv_customization_limit).
 - Exclusions: use ATTACHMENT.ExcludedAttachments = { "att_other" } or
   ATTACHMENT.ExcludedByCategories = { "Fire Control" } to block conflicting combos.
 - Sights on guns with rails: MWC weapons store rail fits in SWEP.UniversalSightMounts

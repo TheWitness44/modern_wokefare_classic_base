@@ -120,7 +120,7 @@ function SWEP:GetNPCBulletSpread(proficiency)
     elseif self.HoldType == "BoltAction" then
         base = base * 0.55
     end
-    cvNpcSpread = cvNpcSpread or GetConVar("mgbase_sv_npc_spread")
+    cvNpcSpread = cvNpcSpread or GetConVar("mwc_sv_npc_spread")
     local mult = cvNpcSpread and cvNpcSpread:GetFloat() or 1
     return base * math.max(mult, 0.1)
 end
@@ -134,7 +134,7 @@ local function getNPCDamage(self)
     end
     local pellets = self.Bullet and (self.Bullet.NumBullets or 1) or 1
     local perPellet = raw / math.max(pellets, 1)
-    cvNpcDamage = cvNpcDamage or GetConVar("mgbase_sv_npc_damage")
+    cvNpcDamage = cvNpcDamage or GetConVar("mwc_sv_npc_damage")
     local mult = cvNpcDamage and cvNpcDamage:GetFloat() or 1
     local catMult = MWC_NPCWeapons and MWC_NPCWeapons.GetDamageMultiplier
         and MWC_NPCWeapons.GetDamageMultiplier(self) or 1
@@ -199,17 +199,13 @@ function SWEP:NPCShoot_Primary(shootPos, shootDir)
         local silenced, _, _, lvl = MWC_Stealth.GetWeaponSilence(self)
         if silenced then stealthLvl = lvl end
     end
-    if self.Primary and self.Primary.Sound and self.Primary.Sound ~= "" then
-        if stealthLvl then
-            self:EmitSound(self.Primary.Sound, stealthLvl)
-        else
+    if self.Primary and self.Primary.NPCSound and self.Primary.NPCSound ~= "" then
+        self:EmitSound(self.Primary.NPCSound)
+    else
+        if self.Primary and self.Primary.Sound and self.Primary.Sound ~= "" then
             self:EmitSound(self.Primary.Sound)
         end
-    end
-    if self.Primary and self.Primary.TrailingSound and self.Primary.TrailingSound ~= "" then
-        if stealthLvl then
-            self:EmitSound(self.Primary.TrailingSound, stealthLvl)
-        else
+        if self.Primary and self.Primary.TrailingSound and self.Primary.TrailingSound ~= "" then
             self:EmitSound(self.Primary.TrailingSound)
         end
     end

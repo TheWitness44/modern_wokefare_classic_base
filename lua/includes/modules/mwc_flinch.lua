@@ -12,7 +12,7 @@
 -- - The server adds it to the angles it fires along (0x550440), so the bullets follow it. Here the client turns its
 --   view by the offset in CreateMove, as the recoil's view kick does (mwc_recoil), and the server gets it with the
 --   aim; the roll is only drawn (mg_base's CalcView).
--- Players flinch while holding a gun from this base. mgbase_sv_flinch scales the kick, as Ghosts' per-player scale
+-- Players flinch while holding a gun from this base. mwc_sv_flinch scales the kick, as Ghosts' per-player scale
 -- does; 0 turns it off.
 AddCSLuaFile()
 require("mwc_spread")
@@ -23,7 +23,7 @@ local MESSAGE = "mwc_flinch"
 local MAX_PERCENT = 127
 local PERCENT_BITS = 7
 
-local flinchScale = CreateConVar("mgbase_sv_flinch", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED},
+local flinchScale = CreateConVar("mwc_sv_flinch", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED},
     "Flinch multiplier: how far getting hurt knocks the aim (IW's damage view kick); 0 turns it off", 0, 10)
 
 local function isClassicWeapon(weapon)
@@ -72,7 +72,7 @@ if SERVER then
         mwc_spread.DamageAdd(weapon, percent)
         if ply:IsBot() then return end
 
-        net.Start(MESSAGE)
+        net.Start(MESSAGE, true)
         net.WriteUInt(percent, PERCENT_BITS)
         net.WriteBool(hit.direction ~= nil)
         if hit.direction then net.WriteNormal(hit.direction) end

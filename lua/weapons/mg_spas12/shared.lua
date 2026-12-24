@@ -67,6 +67,14 @@ SWEP.Firemodes = {
             self.Primary.Automatic = false
             self.Primary.RPM = 60 / 0.469
             self.RoundsUntilRechamber = 1
+            self.Bullet.Damage = {320, 160}
+            self.Bullet.GhostsLocationDamage = {
+                [HITGROUP_GENERIC] = 1, [HITGROUP_HEAD] = 1,
+                [HITGROUP_CHEST] = 1, [HITGROUP_STOMACH] = 1,
+                [HITGROUP_LEFTARM] = 1, [HITGROUP_RIGHTARM] = 1,
+                [HITGROUP_LEFTLEG] = 1, [HITGROUP_RIGHTLEG] = 1,
+                LowerArm = 0.8, LowerLeg = 0.8
+            }
             return "Firemode_Semi"
         end
     },
@@ -93,7 +101,7 @@ SWEP.Firemodes = {
 SWEP.IWSpread = {Stand = {5, 5}, Ducked = {5, 5}, Prone = {5, 5},
     DecayRate = 5, FireAdd = 0, TurnAdd = 0, MoveAdd = 0.1, DuckedDecay = 1, ProneDecay = 1,
     Ads = 5.5}
-SWEP.Cone = {Hip = 0.6, Ads = 0, Increase = 0.012, AdsMultiplier = 0, Max = 1.4, DecaySpeed = 0.8}
+SWEP.Cone = {Hip = 1.0, Ads = 1.1, Increase = 0.012, AdsMultiplier = 0, Max = 1.4, DecaySpeed = 0.8}
 
 SWEP.Recoil = {
     ViewKick = {

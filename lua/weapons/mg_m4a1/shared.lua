@@ -10,7 +10,7 @@ SWEP.Base = "mwc_base"
 
 SWEP.PrintName = "M4A1"
 SWEP.Category = "Classic CoD"
-SWEP.SubCategory = "Assault Rifles"
+SWEP.SubCategory = "Carbines"
 SWEP.Slot = 2
 SWEP.Spawnable = true
 SWEP.AdminSpawnable = true
@@ -234,7 +234,7 @@ require("mwc_ghosts_attachments")
 mwc_ghosts_attachments.ConfigureWeapon(SWEP, "iw4", "ar", {
     Optics = true,
     OpticRail = {Height = 0.2518, Forward = 0, Bodygroups = {default = {sight_off = 1, sight_on = 1}}},
-    Families = {barrelrange = true, firetypeburst = true, firetypesingle = true, flashsuppress = true, fmj = true, silencer = true, xmags = true},
+    Families = {barrelrange = true, flashsuppress = true, fmj = true, silencer = true, xmags = true},
     Mounts = {muzzle = {Bone = "tag_silencer", Position = Vector(), Angles = Angle()},
         att_iw4_silencer = {Bonemerge = true}}
 })

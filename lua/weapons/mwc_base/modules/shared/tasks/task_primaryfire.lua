@@ -37,8 +37,16 @@ function task:HasReachedMaxBurstRounds(weapon)
 end
 
 function task:CanContinueFire(weapon)
+    local check = weapon["CanFireNow"]
+    if check and not check(weapon) then return false end
+    local due
+    if self:ShouldAutoFire(weapon) then
+        due = weapon:GetNextPrimaryFire() <= CurTime() + FrameTime()
+    else
+        due = CurTime() >= weapon:GetNextPrimaryFire()
+    end
     return !weapon:IsEmpty()
-    && CurTime() > weapon:GetNextPrimaryFire()
+    && due
     && weapon:HasFlag("Rechambered")
     && (!weapon.UseLauncherLogic || weapon:GetAimDelta() > 0.95)
 end
@@ -91,6 +99,10 @@ function task:OnSet(weapon)
         seqIndex = "Fire_Last"
     end
 
+    if SERVER and not game.SinglePlayer() and weapon.BeginMPShotBatch ~= nil then
+        weapon:BeginMPShotBatch()
+    end
+
     weapon:PlayViewModelAnimation(seqIndex)
     weapon:PlayerGesture(GESTURE_SLOT_ATTACK_AND_RELOAD, weapon.HoldTypes[weapon:GetCurrentHoldType()].Attack)
 
@@ -124,20 +136,15 @@ function task:OnSet(weapon)
         if silenced then stealthLvl = lvl end
     end
     if weapon.Primary.Sound ~= nil and weapon.Primary.Sound ~= "" then
-        local snd = (weapon:GetAimDelta() > 0.5 and weapon.Primary.AdsSound ~= nil) and weapon.Primary.AdsSound or weapon.Primary.Sound
-        if stealthLvl then
-            weapon:EmitSound(snd, stealthLvl)
-        else
-            weapon:EmitSound(snd)
-        end
+        local snd = (weapon:GetAimDelta() > 0.5 and weapon.Primary.AdsSound and weapon.Primary.AdsSound ~= "") and weapon.Primary.AdsSound or weapon.Primary.Sound
+        -- Do not pass stealthLvl as the 2nd arg: EmitSound(script, level) overrides the script's channel,
+        -- causing Primary.TrailingSound to collide with and cut off Primary.Sound. mwc_stealth.lua caps
+        -- SoundLevel via EntityEmitSound without disturbing CHAN_WEAPON / CHAN_STATIC.
+        weapon:EmitSound(snd)
     end
     
     if weapon.Primary.TrailingSound then
-        if stealthLvl then
-            weapon:EmitSound(weapon.Primary.TrailingSound, stealthLvl)
-        else
-            weapon:EmitSound(weapon.Primary.TrailingSound)
-        end
+        weapon:EmitSound(weapon.Primary.TrailingSound)
     end
 
     if SERVER and stealthLvl and MWC_Stealth and MWC_Stealth.OnWeaponFired then
@@ -155,11 +162,14 @@ function task:OnSet(weapon)
         end
     end
 
+    if SERVER and not game.SinglePlayer() and weapon.FlushMPShotBatch ~= nil then
+        weapon:FlushMPShotBatch()
+    end
+
     if weapon:ShouldSuppressConeIncrease() then
         weapon:SetCone(weapon:GetConeMin())
     else
-        local coneMult = weapon:HasFlag("TacStance") and (weapon.Cone.TacStanceMultiplier or 1) or weapon.Cone.AdsMultiplier
-        weapon:SetCone(math.min(weapon:GetCone() + weapon.Cone.Increase * Lerp(weapon:GetAimDelta(), 10, 10 * coneMult), weapon:GetConeMax()))
+        weapon:SetCone(math.min(weapon:GetCone() + weapon.Cone.Increase * Lerp(weapon:GetAimDelta(), 10, 10 * weapon.Cone.AdsMultiplier), weapon:GetConeMax()))
     end
     --fork: IW's bloom, a shot at a time short of full ADS (mwc_spread)
     mwc_spread.FireAdd(weapon, bulletsFired)
@@ -174,8 +184,13 @@ function task:OnSet(weapon)
         weapon:ShakeCamera()
         weapon:KickRecoil(weapon:GetSprayRounds())
     elseif SERVER and game.SinglePlayer() then
-        weapon:CallOnClient("ShakeCamera")
-        weapon:CallOnClient("KickRecoil", tostring(weapon:GetSprayRounds()))
+        local owner = weapon:GetOwner()
+        if IsValid(owner) and owner:IsPlayer() then
+            net.Start("mwc_sp_shotfeedback", true)
+            net.WriteEntity(weapon)
+            net.WriteUInt(math.min(weapon:GetSprayRounds(), 1023), 10)
+            net.Send(owner)
+        end
     end
 end
 
@@ -191,7 +206,7 @@ function task:Think(weapon)
         weapon:TrySetTask("PrimaryFire")
     end
 
-    if CurTime() > weapon:GetNextPrimaryFire() then
+    if CurTime() >= weapon:GetNextPrimaryFire() then
         weapon:SetSprayRounds(0)
         weapon:SetBurstRounds(0)
         return true

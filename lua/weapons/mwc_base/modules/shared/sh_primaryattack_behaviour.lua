@@ -13,7 +13,7 @@ function SWEP:CanRechamber()
         return false
     end
 
-    if self:GetOwner():GetInfoNum("mgbase_manualrechamber", 0) > 0 && self:GetOwner():KeyDown(IN_ATTACK) then
+    if self:GetOwner():GetInfoNum("mwc_manualrechamber", 0) > 0 && self:GetOwner():KeyDown(IN_ATTACK) then
         return false
     end
 
@@ -67,6 +67,7 @@ local CLASS_MIN_RANGE_METERS = {
     ["Battle Rifles"] = 450,
     ["Light Machine Guns"] = 400,
     ["Assault Rifles"] = 350,
+    ["Carbines"] = 350,
     ["Submachine Guns"] = 200,
     ["Machine Pistols"] = 150,
     ["Pistols"] = 150,
@@ -74,9 +75,12 @@ local CLASS_MIN_RANGE_METERS = {
     ["Shotguns"] = 90
 }
 
+local cvRange, cvAccuracy, cvAimAssist, cvPlayersHurt
+
 function SWEP:GetBulletMaxRange(tbl)
     tbl = tbl or self.Bullet
-    local scale = GetConVar("mgbase_sv_range") and GetConVar("mgbase_sv_range"):GetFloat() or 1
+    cvRange = cvRange or GetConVar("mwc_sv_range")
+    local scale = cvRange and cvRange:GetFloat() or 1
     if scale <= 0 then return 0 end
 
     local sub = self.SubCategory
@@ -132,25 +136,27 @@ function SWEP:MakeLight(pos, color, brightness, dieTime)
     end
 end
 
-local function drawHitDebug(self, tr, damage, dist, effectiveRange, dropoffStart)
-    RunConsoleCommand("clear_debug_overlays")
+local cvDebugRange, cvDebugProj
 
-    timer.Simple(0, function()
-        local original = weapons.Get(self:GetClass())
-        local ang = tr.HitNormal:Angle()
-        debugoverlay.EntityTextAtPosition(tr.HitPos, 0, "°", 5, Color(0, 255, 0, 255))
+local function drawHitDebug(self, tbl, tr, rawDamage, finalDamage, dist, effectiveRange, dropoffStart)
+    local dropEnd = dropoffStart + effectiveRange
+    if tbl.DamageSteps and #tbl.DamageSteps >= 2 then
+        local scale = tbl.DamageStepRangeScale or 1
+        dropoffStart = (tbl.DamageSteps[1].Range or 0) * scale
+        dropEnd = (tbl.DamageSteps[#tbl.DamageSteps - 1].Range or 0) * scale
+    end
 
-        --check if we have any atts that change range
-        if (self.Bullet.EffectiveRange != original.Bullet.EffectiveRange
-            || self.Bullet.DropOffStartRange != original.Bullet.DropOffStartRange
-            || self.Bullet.Damage[1] != original.Bullet.Damage[1]
-            || self.Bullet.Damage[2] != original.Bullet.Damage[2]) then
-            debugoverlay.ScreenText(0.55, 0.51, "You have attachments that modify range values!", 5, Color(255, 100, 50, 255))
-        end
+    local original = weapons.GetStored(self:GetClass())
+    local ob = original and original.Bullet
+    local modified = ob ~= nil and (
+        tbl.EffectiveRange ~= ob.EffectiveRange
+        or tbl.DropOffStartRange ~= ob.DropOffStartRange
+        or (tbl.Damage and ob.Damage and (tbl.Damage[1] ~= ob.Damage[1] or tbl.Damage[2] ~= ob.Damage[2]))
+    )
 
-        debugoverlay.ScreenText(0.55, 0.52, math.Round(dist - dropoffStart).." / "..math.Round(effectiveRange).." units ("..self.Bullet.EffectiveRange.."m)", 5, Color(0, 200, 50, 255))
-        debugoverlay.ScreenText(0.55, 0.53, math.floor(damage).." damage (raw)", 5, Color(255, 200, 0, 255))
-    end)
+    local hitEnt = tr.Entity
+    local hitLiving = IsValid(hitEnt) and (hitEnt:IsPlayer() or hitEnt:IsNPC() or hitEnt:IsNextBot())
+    mwc_debug_draw.SendRangeHit(self:GetOwner(), tr.HitPos, dist, dropoffStart, dropEnd, rawDamage, finalDamage, tr.HitGroup or 0, modified, hitLiving)
 end
 
 --fork: Infinite Warfare's damage profile, stepped (iw7 0x140746A10): the damage of the first range the distance is
@@ -167,7 +173,9 @@ end
 
 function SWEP:BulletCallbackInternal(tbl, attacker, tr, dmgInfo)
     tbl = tbl || self.Bullet
-    local dist = tr.MWCGhostsDistance or tr.HitPos:Distance(self:GetOwner():GetShootPos())
+    local owner = self:GetOwner()
+    local shootOrigin = (IsValid(owner) and owner.GetShootPos and owner:GetShootPos()) or (IsValid(attacker) and attacker.GetShootPos and attacker:GetShootPos()) or (IsValid(owner) and owner:EyePos()) or tr.StartPos or self:GetPos()
+    local dist = tr.MWCGhostsDistance or tr.HitPos:Distance(shootOrigin)
     local effectiveRange = self:MetersToHU(tbl.EffectiveRange)
     local dropoffStart = tbl.DropOffStartRange && self:MetersToHU(tbl.DropOffStartRange) || 0
 
@@ -182,20 +190,20 @@ function SWEP:BulletCallbackInternal(tbl, attacker, tr, dmgInfo)
         damage = tbl.Damage[1] / self.Explosive.ImpactBlastRatio
     end
 
-    if (SERVER && GetConVar("mgbase_debug_range"):GetInt() > 0) then
-        drawHitDebug(self, tr, damage, dist, effectiveRange, dropoffStart)
-    end
+    local rawDamage = damage
+    local hitEnt = tr.Entity
+    local validHit = IsValid(hitEnt)
 
-    if (tr.Entity:IsPlayer()) then
-        damage = damage * GetConVar("mgbase_sv_pvpdamage"):GetFloat()
-    elseif (tr.Entity:IsNPC() || tr.Entity:IsNextBot()) then
-        damage = damage * GetConVar("mgbase_sv_pvedamage"):GetFloat()
+    if validHit and hitEnt:IsPlayer() then
+        damage = damage * GetConVar("mwc_sv_pvpdamage"):GetFloat()
+    elseif validHit and (hitEnt:IsNPC() or hitEnt:IsNextBot()) then
+        damage = damage * GetConVar("mwc_sv_pvedamage"):GetFloat()
     end
 
     local hsDmg = (tbl.HeadshotMultiplier || 1) * 2
     local leDmg = (tbl.LimbMultiplier || 1) * 0.75
 
-    local bGenericButHead = tr.Entity:EyePos() != tr.Entity:GetPos() && tr.HitGroup == HITGROUP_GENERIC && tr.HitPos.z > tr.Entity:EyePos().z
+    local bGenericButHead = validHit and hitEnt:EyePos() ~= hitEnt:GetPos() and tr.HitGroup == HITGROUP_GENERIC and tr.HitPos.z > hitEnt:EyePos().z
     --fork: Ghosts' per-zone damage (GhostsLocationDamage) replaces the stock multipliers, with Source's own hit group
     --scaling cancelled out
     local ghostGroups = tbl.GhostsLocationDamage
@@ -220,7 +228,21 @@ function SWEP:BulletCallbackInternal(tbl, attacker, tr, dmgInfo)
         damage = damage * (tbl.TorsoMultiplier || 1)
     end
 
-    dmgInfo:SetDamage(damage * (tr.MWCGhostsEnergy or 1))
+    local finalDamage = damage * (tr.MWCGhostsEnergy or 1)
+    dmgInfo:SetDamage(finalDamage)
+
+    if SERVER then
+        cvDebugRange = cvDebugRange or GetConVar("mwc_debug_range")
+        if cvDebugRange and cvDebugRange:GetInt() > 0 then
+            drawHitDebug(self, tbl, tr, rawDamage, finalDamage, dist, effectiveRange, dropoffStart)
+        end
+
+        cvDebugProj = cvDebugProj or GetConVar("mwc_debug_projectiles")
+        if cvDebugProj and cvDebugProj:GetInt() > 0 and (self.Projectile == nil or tr.MWCGhosts) and tr.StartPos then
+            local kind = (tr.bFromRicochet or (tr.MWCGhostsEnergy and tr.MWCGhostsEnergy < 0.999)) and 3 or 2
+            mwc_debug_draw.SendProjectileSegment(self:GetOwner(), tr.StartPos, tr.HitPos, kind, 0, 0)
+        end
+    end
 
     if (self.Projectile == nil || tr.MWCGhosts) then
         dmgInfo:SetDamageType(DMG_BULLET)
@@ -230,10 +252,27 @@ function SWEP:BulletCallbackInternal(tbl, attacker, tr, dmgInfo)
 
     local bInWater = bit.band(util.PointContents(tr.HitPos), CONTENTS_WATER) == CONTENTS_WATER
 
-    if (!bInWater) then
-        for _, att in pairs(self:GetAllAttachmentsInUse()) do
-            if (att.OnImpact != nil) then
-                att:OnImpact(self, dmgInfo, tr)
+    if (not bInWater) then
+        local rev = self.m_StatRevision or 0
+        local impactAtts = self.m_ImpactAtts
+        if self.m_ImpactAttsRev ~= rev then
+            impactAtts = nil
+            local inUse = self:GetAllAttachmentsInUse()
+            if inUse then
+                for _, att in pairs(inUse) do
+                    if att.OnImpact ~= nil then
+                        impactAtts = impactAtts or {}
+                        impactAtts[#impactAtts + 1] = att
+                    end
+                end
+            end
+            impactAtts = impactAtts or false
+            self.m_ImpactAtts = impactAtts
+            self.m_ImpactAttsRev = rev
+        end
+        if impactAtts then
+            for i = 1, #impactAtts do
+                impactAtts[i]:OnImpact(self, dmgInfo, tr)
             end
         end
     end
@@ -279,8 +318,9 @@ function SWEP:BulletCallbackInternal(tbl, attacker, tr, dmgInfo)
                     continue
                 end
 
-                local bCanTarget = (e:IsNPC() || e:IsNextBot()) 
-                    || (e:IsPlayer() && (GetConVar("sbox_playershurtplayers"):GetInt() > 0  || e:Team() != self:GetOwner():Team()))
+                cvPlayersHurt = cvPlayersHurt or GetConVar("sbox_playershurtplayers")
+                local bCanTarget = (e:IsNPC() or e:IsNextBot())
+                    or (e:IsPlayer() and ((cvPlayersHurt and cvPlayersHurt:GetInt() > 0) or e:Team() ~= self:GetOwner():Team()))
 
                 if (bCanTarget) then
                     finalDir = dir + (VectorRand() * 0.01)
@@ -362,8 +402,9 @@ function SWEP:IWRicochet(tbl, tr)
     if (count >= tbl.IWRicochet.Max || !tr.Hit || tr.HitSky || tr.HitNoDraw || tr.StartSolid) then return end
     if (IsValid(ent) && (ent:IsPlayer() || ent:IsNPC() || ent:IsNextBot())) then return end
 
-    local travelled = (tr.MWCRicochetStart || 0) + tr.HitPos:Distance(tr.StartPos)
-    local remaining = self:MetersToHU(tbl.Range) * GetConVar("mgbase_sv_range"):GetFloat() - travelled
+    local travelled = (tr.MWCRicochetStart or 0) + tr.HitPos:Distance(tr.StartPos)
+    cvRange = cvRange or GetConVar("mwc_sv_range")
+    local remaining = self:MetersToHU(tbl.Range) * (cvRange and cvRange:GetFloat() or 1) - travelled
     if (remaining <= RICOCHET_LIFT) then return end
 
     local normal = tr.HitNormal
@@ -425,9 +466,14 @@ function SWEP:Bullets(hitpos, shotIndex)
         spread = Vector()
     end
     
-    local bCanAssist = self:GetAimDelta() > 0.5 && self:GetOwner():GetInfoNum("mgbase_aimassist", 1) > 0 && GetConVar("mgbase_sv_aimassist"):GetInt() > 0
+    cvAimAssist = cvAimAssist or GetConVar("mwc_sv_aimassist")
+    local bCanAssist = self:GetAimDelta() > 0.5 and self:GetOwner():GetInfoNum("mwc_aimassist", 1) > 0 and (cvAimAssist ~= nil and cvAimAssist:GetInt() > 0)
     bCanAssist = tbl.NumBullets > 1 || bCanAssist
     
+    local tracerHits = tbl.Tracer and {} or nil
+    local wantTracer = IsFirstTimePredicted() or game.SinglePlayer()
+    mwc_bullet_fx.BeginBatch()
+
     self:GetOwner():FireBullets({
         Attacker = self:GetOwner(),
         Inflictor = self,
@@ -436,20 +482,25 @@ function SWEP:Bullets(hitpos, shotIndex)
         Spread = spread,
         Num = tbl.NumBullets,
         Damage = tbl.Damage[1], --for some fucking bullet mod or something idk
-        HullSize = bCanAssist && 1 || 0,
+        HullSize = bCanAssist and 1 or 0,
         --Force = (tbl.Damage[1] * tbl.PhysicsMultiplier) * 0.01,
         Distance = self:GetBulletMaxRange(tbl),
-        Tracer = tbl.Tracer && 1 || 0,
+        Tracer = tbl.Tracer and 1 or 0,
         Callback = function(attacker, tr, dmgInfo)
             self:BulletCallback(attacker, tr, dmgInfo, bFromServer)
 
-            if (IsFirstTimePredicted() || game.SinglePlayer()) then
-                self:FireTracer(tr.HitPos)
+            if tracerHits and wantTracer then
+                tracerHits[#tracerHits + 1] = tr.HitPos
             end
 
             return mwc_bullet_fx.BulletCallback(self, self:GetOwner(), tr)
         end
     })
+
+    mwc_bullet_fx.FlushBatch()
+    if tracerHits and #tracerHits > 0 then
+        self:FireTracers(tracerHits)
+    end
 end
 
 local function tracerAttachmentPosition(ent, name, children)
@@ -501,8 +552,9 @@ function SWEP:GetConeDecreaseEveryShotMultiplier()
 end
 
 function SWEP:GetConeMax()
-    local max = (self:HasFlag("UsingUnderbarrel") && self.Secondary.Cone != nil) && self.Secondary.Cone.Max || self.Cone.Max
-    local cone = (max * self:GetConeDecreaseEveryShotMultiplier()) / GetConVar("mgbase_sv_accuracy"):GetFloat() 
+    cvAccuracy = cvAccuracy or GetConVar("mwc_sv_accuracy")
+    local max = (self:HasFlag("UsingUnderbarrel") and self.Secondary.Cone ~= nil) and self.Secondary.Cone.Max or self.Cone.Max
+    local cone = (max * self:GetConeDecreaseEveryShotMultiplier()) / (cvAccuracy and cvAccuracy:GetFloat() or 1)
 
     if self:HasFlag("BipodDeployed") then
         cone = cone * 0.25
@@ -512,8 +564,9 @@ function SWEP:GetConeMax()
 end
 
 function SWEP:GetConeMin()
-    local min = (self:HasFlag("UsingUnderbarrel") && self.Secondary.Cone != nil) && self.Secondary.Cone.Hip || self.Cone.Hip
-    local tacMultiplier = Lerp(self:GetTacStanceDelta(), self.Cone.Ads, self.Cone.TacStance || 1)
+    local useSec = self:HasFlag("UsingUnderbarrel") and self.Secondary.Cone ~= nil
+    local min = useSec and self.Secondary.Cone.Hip or self.Cone.Hip
+    local ads = useSec and (self.Secondary.Cone.Ads ~= nil and self.Secondary.Cone.Ads or min) or self.Cone.Ads
 
     --fork: Cone.AdsTightenPoint finishes the hip to ADS accuracy blend early in the raise (0.85: full ADS accuracy just
     --before an optic's lens opens at 0.9) instead of across all of it
@@ -523,7 +576,8 @@ function SWEP:GetConeMin()
         aimDelta = math.min(aimDelta / self.Cone.AdsTightenPoint, 1)
     end
 
-    local cone = (Lerp(aimDelta, min, tacMultiplier) * self:GetConeDecreaseEveryShotMultiplier()) / GetConVar("mgbase_sv_accuracy"):GetFloat()
+    cvAccuracy = cvAccuracy or GetConVar("mwc_sv_accuracy")
+    local cone = (Lerp(aimDelta, min, ads) * self:GetConeDecreaseEveryShotMultiplier()) / (cvAccuracy and cvAccuracy:GetFloat() or 1)
 
     if self:HasFlag("BipodDeployed") then
         cone = cone * 0.25
@@ -596,7 +650,7 @@ function SWEP:Projectiles(shotIndex)
 
         local proj = ents.Create(tbl.Class)
         proj.Weapon = self
-        proj.Projectile = table.Copy(tbl)
+        proj.Projectile = tbl.Class == "mwc_bullet" and tbl or table.Copy(tbl)
 
         proj:SetPos(src)
         proj:SetAngles(angles)
@@ -632,39 +686,112 @@ local function doTracer(wep, hitpos)
     end
 end
 
-function SWEP:FireTracer(pos, confirmed, excludeOwner) 
-    if (self.Projectile != nil && !confirmed) then 
-        return 
-    end
+function SWEP:PlayTracerHit(hitpos)
+    doTracer(self, hitpos)
+end
 
-    if (CLIENT) then
-        doTracer(self, pos)
+function SWEP:FireTracers(hits, confirmed, excludeOwner)
+    if self.Projectile ~= nil and not confirmed then
+        return
+    end
+    local count = istable(hits) and #hits or 0
+    if count <= 0 then return end
+
+    if CLIENT then
+        for i = 1, count do
+            doTracer(self, hits[i])
+        end
         return
     end
 
-    --fork: one message per client, with the hit in that client's frame on InfMap maps (mwc_infmap). Confirmed
-    --tracers go to everyone unless the shooter drew its own; singleplayer's only client is the shooter.
     local owner = self:GetOwner()
-    local everyone = confirmed && !excludeOwner
-    for _, ply in player.Iterator() do
-        local clientPos = (everyone || game.SinglePlayer() || ply != owner) && mwc_infmap.ClientPosition(pos, ply)
-        if (clientPos) then
-            net.Start("mwc_fire_tracer", false)
+    local everyone = confirmed and not excludeOwner
+    local ownerNeedsTracer = everyone and IsValid(owner) and owner:IsPlayer() and not owner:IsBot()
+    local left = self.m_AkimboLeftShot == true
+    local sendCount = math.min(count, 63)
+
+    if self.m_MPShotBatch ~= nil and not ownerNeedsTracer and not game.SinglePlayer() then
+        local b = self.m_MPShotBatch
+        local list = b.tracers
+        if not list then
+            list = {}
+            b.tracers = list
+        end
+        b.tracerLeft = left
+        for i = 1, sendCount do
+            if #list >= 63 then break end
+            list[#list + 1] = hits[i]
+        end
+        return
+    end
+
+    if not _G.InfMap then
+        local filter = RecipientFilter()
+        local pos = self:GetPos()
+        filter:AddPVS(pos)
+        if hits[1] and hits[1]:DistToSqr(pos) > 65536 then
+            filter:AddPVS(hits[1])
+        end
+        if not everyone and not game.SinglePlayer() and IsValid(owner) and owner:IsPlayer() then
+            filter:RemovePlayer(owner)
+        end
+        local targets = filter:GetPlayers()
+        local humans = 0
+        for i = 1, #targets do
+            local ply = targets[i]
+            if IsValid(ply) and ply:IsBot() then
+                filter:RemovePlayer(ply)
+            elseif IsValid(ply) then
+                humans = humans + 1
+            end
+        end
+        if humans > 0 then
+            net.Start("mwc_fire_tracer", true)
                 net.WriteEntity(self)
-                net.WriteVector(clientPos)
-                --fork: an akimbo weapon's left gun shot (mg_emc), so the client starts the tracer at that muzzle
-                net.WriteBool(self.m_AkimboLeftShot == true)
-            net.Send(ply)
+                net.WriteBool(left)
+                net.WriteUInt(sendCount, 6)
+                for i = 1, sendCount do
+                    net.WriteVector(hits[i])
+                end
+            net.Send(filter)
+        end
+        return
+    end
+
+    for _, ply in player.Iterator() do
+        if not ply:IsBot() and (everyone or game.SinglePlayer() or ply ~= owner) then
+            local pts = {}
+            for i = 1, sendCount do
+                local cp = mwc_infmap.ClientPosition(hits[i], ply)
+                if cp then pts[#pts + 1] = cp end
+            end
+            if #pts > 0 then
+                net.Start("mwc_fire_tracer", true)
+                    net.WriteEntity(self)
+                    net.WriteBool(left)
+                    net.WriteUInt(#pts, 6)
+                    for i = 1, #pts do
+                        net.WriteVector(pts[i])
+                    end
+                net.Send(ply)
+            end
         end
     end
 end
 
+function SWEP:FireTracer(pos, confirmed, excludeOwner)
+    self:FireTracers({pos}, confirmed, excludeOwner)
+end
+
 net.Receive("mwc_fire_tracer", function()
     local wep = net.ReadEntity()
-    local hitpos = net.ReadVector()
     local left = net.ReadBool()
-    if (!IsValid(wep)) then return end
-    wep.m_AkimboLeftTracer = left
-    doTracer(wep, hitpos)
-    wep.m_AkimboLeftTracer = nil
+    local count = net.ReadUInt(6)
+    local valid = IsValid(wep)
+    if valid then wep.m_AkimboLeftTracer = left end
+    for _ = 1, count do
+        local hitpos = net.ReadVector()
+        if valid then doTracer(wep, hitpos) end
+    end
+    if valid then wep.m_AkimboLeftTracer = nil end
 end)

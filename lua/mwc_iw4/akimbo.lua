@@ -17,12 +17,12 @@ AddCSLuaFile()
 --   case out at the action's open note, the trigger free again at the gate.
 -- * PM_Weapon_CheckForReload (0x4777B0) reloads a hand on the reload key when it has room and rounds to take
 --   (0x475520). It also reloads a hand whose magazine is dry once that hand isn't firing or sprinting
---   (mgbase_autoreload, as for the right gun). The rounds go in at reloadAddTime (0x4749C0), and the hand is free at
+--   (mwc_autoreload, as for the right gun). The rounds go in at reloadAddTime (0x4749C0), and the hand is free at
 --   reloadTime, or reloadEmptyTime when its magazine is empty (0x474AE0); a segmented reload (the 1887's) loads a shell
 --   a phase, as the right hand's (mwc_iw4/gun.lua). Sleight of Hand speeds both up (mwc_perks).
 -- * A sprint sends both hands to the sprint raise (0x476C90). A weapon change or an offhand throw gives the left hand
 --   its drop timer (0x474D40, 0x477F10). Each of these ends a left reload, the sprint unless mg_base's sprint reloads
---   are on (mgbase_sv_sprintreloads, as for the right gun). The right hand's reload is mg_base's own Reload task.
+--   are on (mwc_sv_sprintreloads, as for the right gun). The right hand's reload is mg_base's own Reload task.
 -- * MW2's pmove reads both hands' weapon states: SWEP:GetLeftHandTask gives IW4 Player Mechanics the left one's.
 -- * The second world gun is the right one mirrored onto the left hand (holdtype duel).
 --
@@ -36,7 +36,7 @@ SWEP.Akimbo = false
 local BLOCKING_FLAGS = {"Sprinting", "Drawing", "Holstering", "Customizing", "Inspecting", "Meleeing", "Lowered",
     "Offhanding"}
 -- what ends a left reload that's running
-local CANCELLING_FLAGS = {"Sprinting", "Drawing", "Holstering", "Offhanding"}
+local CANCELLING_FLAGS = {"Sprinting", "Drawing", "Holstering", "Offhanding", "Meleeing"}
 -- IW's dry fire (mwc_dryfire): a pull on an empty magazine that won't be reloaded clicks, and the hand waits this long
 local DRY_FIRE_REPEAT = 0.5
 -- the clips' frame rate
@@ -80,7 +80,7 @@ function SWEP:UpdateAkimbo()
         local silenced = self.Primary.Sound == self.SuppressedSound
             or self.Primary.Sound == self.AkimboSuppressedSound
         self.Primary.Sound = silenced and self.AkimboSuppressedSound or self.AkimboSound
-        self.Primary.TrailingSound = nil
+        if self.SourceGame ~= "iw6" then self.Primary.TrailingSound = nil end
     end
     if SERVER and akimbo and not self.m_bAkimboLoaded then
         self.m_bAkimboLoaded = true
@@ -89,7 +89,7 @@ function SWEP:UpdateAkimbo()
 end
 
 local function sprintReloads()
-    local cv = GetConVar("mgbase_sv_sprintreloads")
+    local cv = GetConVar("mwc_sv_sprintreloads")
     return cv ~= nil and cv:GetBool()
 end
 
@@ -118,7 +118,7 @@ local function wantsLeftReload(self, owner)
     if self:GetAkimboReloading() or blocked(self, BLOCKING_FLAGS, true) or not canReloadLeft(self) then return false end
     if owner:KeyDown(IN_RELOAD) then return true end
     return self:GetAkimboClip() <= 0 and CurTime() >= self:GetAkimboNextFire()
-        and owner:GetInfoNum("mgbase_autoreload", 1) >= 1
+        and owner:GetInfoNum("mwc_autoreload", 1) >= 1
 end
 
 -- the left reload running: its clip data ({Clip, Frames, Time, Add, Marks}) and the animation whose perk rate it runs at
@@ -232,14 +232,21 @@ end
 
 -- an empty left magazine with nothing the hand will reload from (mwc_dryfire's rule for the right gun)
 local function leftDry(self, owner)
-    return self:GetAkimboClip() <= 0 and (self:Ammo1() <= 0 or owner:GetInfoNum("mgbase_autoreload", 1) < 1)
+    return self:GetAkimboClip() <= 0 and (self:Ammo1() <= 0 or owner:GetInfoNum("mwc_autoreload", 1) < 1)
 end
 
--- The left trigger's timer, run as mg_base's PrimaryFire task runs the right one's: a shot due within this tick fires
--- now, and the next one counts from when this one was due, so a held trigger or a burst keeps the gun's rate whatever
--- the tick rate.
+-- The left trigger's timer, run as mg_base's PrimaryFire task runs the right one's: for automatic/burst fire, a shot
+-- due within this tick fires now and the next one counts from when this one was due, so a held trigger or a burst
+-- keeps the gun's rate whatever the tick rate; semi-auto waits until CurTime() >= nextFire and counts from CurTime().
+local function leftAutoFire(self)
+    return self.Primary.Automatic or (self.Primary.BurstRounds or 1) > 1
+end
+
 local function leftDue(self)
-    return math.max(self:GetAkimboNextFire(), CurTime()) <= CurTime() + FrameTime()
+    if leftAutoFire(self) then
+        return math.max(self:GetAkimboNextFire(), CurTime()) <= CurTime() + FrameTime()
+    end
+    return CurTime() >= self:GetAkimboNextFire()
 end
 
 -- One shot from the left gun, the way mg_base's PrimaryFire task fires the right one. A burst gun's pull fires its
@@ -251,7 +258,8 @@ local function fireLeft(self, owner)
     local rechamber = self.AkimboLeft.Rechamber
     local worked = rechamber ~= nil and clip > 0
     local delay = self:GetPrimaryDelay()
-    local nextFire = math.max(self:GetAkimboNextFire(), CurTime()) + delay + (worked and rechamber.Gate or 0)
+    local baseTime = leftAutoFire(self) and math.max(self:GetAkimboNextFire(), CurTime()) or CurTime()
+    local nextFire = baseTime + delay + (worked and rechamber.Gate or 0)
     local burst, fired = self.Primary.BurstRounds or 1, 0
     if burst > 1 then
         fired = self:GetAkimboBurst() + 1
@@ -266,6 +274,9 @@ local function fireLeft(self, owner)
     self:SetAkimboShotTime(CurTime())
     -- the reload waits 0.2 s after either gun's shot
     self:SetLastShootTime(CurTime())
+    if SERVER and not game.SinglePlayer() and self.BeginMPShotBatch ~= nil then
+        self:BeginMPShotBatch()
+    end
     self:PlayerGesture(GESTURE_SLOT_ATTACK_AND_RELOAD, self.HoldTypes[self:GetCurrentHoldType()].Attack)
 
     if self.Primary.Sound ~= nil and self.Primary.Sound ~= "" then
@@ -283,6 +294,12 @@ local function fireLeft(self, owner)
         playLeftMarks(self, rechamber.Marks, 1 / CLIP_FPS, delay, rechamber.Eject)
     elseif rechamber == nil and self.Shell then
         self:DoEjection("eject_le")
+    end
+    if SERVER and not game.SinglePlayer() and self.FlushMPShotBatch ~= nil then
+        self:FlushMPShotBatch()
+    end
+    if clip > 0 and self.AkimboLeft.FireMarks then
+        playLeftMarks(self, self.AkimboLeft.FireMarks, 1 / CLIP_FPS, 0)
     end
 
     self:SetCone(math.min(self:GetCone() + self.Cone.Increase * 10, self:GetConeMax()))
@@ -679,7 +696,7 @@ function SWEP:DrawAkimboViewModelParts(vm)
     end
 end
 
-local cvWorldModel = GetConVar("mgbase_debug_wmrender")
+local cvWorldModel = GetConVar("mwc_debug_wmrender")
 
 function SWEP:DrawAkimboWorldModel(flags)
     -- as mg_base draws the right one

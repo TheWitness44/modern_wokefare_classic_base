@@ -16,11 +16,131 @@ module("mwc_bullet_fx", package.seeall)
 local WHIZBY_MIN_TRAVEL = 64
 local WHIZBY_NEAR, WHIZBY_MEDIUM, WHIZBY_FAR = 40, 80, 160
 local WHIZBY_MESSAGE = "mwc_bullet_fx_whizby"
+local IMPACT_MESSAGE = "mwc_bullet_impacts"
+local MAX_BATCH_IMPACTS = 32
 -- the takes sit hundreds of units either side of the listener, so they barely attenuate
 local WHIZBY_LEVEL = 110
 -- Ghosts picks bullet_small_* for pistols and SMGs, bullet_large_* for the rest
 local SMALL_SUBCATEGORIES = {["Pistols"] = true, ["Submachine Guns"] = true, ["Machine Pistols"] = true}
 local FAMILY_SMALL, FAMILY_LARGE, FAMILY_ENERGY = 1, 2, 3
+
+if SERVER then
+    util.AddNetworkString(IMPACT_MESSAGE)
+end
+
+local batchState = {depth = 0, list = {}}
+local playImpactEntry
+
+function BeginBatch()
+    batchState.depth = batchState.depth + 1
+end
+
+local function writeImpactListRaw(list, count, target, shooter)
+    net.Start(IMPACT_MESSAGE, true)
+    net.WriteUInt(count, 6)
+    net.WriteEntity(IsValid(shooter) and shooter or NULL)
+    for i = 1, count do
+        local item = list[i]
+        net.WriteVector(item.pos)
+        net.WriteNormal(item.dir)
+        net.WriteNormal(item.normal)
+        net.WriteInt(item.surf, 12)
+        net.WriteUInt(item.hitbox, 8)
+        net.WriteEntity(item.ent)
+        net.WriteUInt(item.family, 2)
+        net.WriteBool(item.primary)
+    end
+    net.Send(target)
+end
+
+local function writeImpactList(list, count, ply, shooter)
+    local out = {}
+    for i = 1, count do
+        local item = list[i]
+        local pos = mwc_infmap.ClientPosition(item.pos, ply)
+        if pos then
+            out[#out + 1] = {item, pos}
+        end
+    end
+    if #out == 0 then return end
+    net.Start(IMPACT_MESSAGE, true)
+    net.WriteUInt(#out, 6)
+    net.WriteEntity(IsValid(shooter) and shooter or NULL)
+    for i = 1, #out do
+        local item, pos = out[i][1], out[i][2]
+        net.WriteVector(pos)
+        net.WriteNormal(item.dir)
+        net.WriteNormal(item.normal)
+        net.WriteInt(item.surf, 12)
+        net.WriteUInt(item.hitbox, 8)
+        net.WriteEntity(item.ent)
+        net.WriteUInt(item.family, 2)
+        net.WriteBool(item.primary)
+    end
+    net.Send(ply)
+end
+
+local function dispatchImpactBatch(list, count)
+    if count <= 0 then return end
+    -- Group by excludeOwner and shooter (all pellets in a shot share both)
+    local firstEx = list[1].exclude
+    local firstShooter = list[1].shooter
+    local uniform = true
+    for i = 2, count do
+        if list[i].exclude ~= firstEx or list[i].shooter ~= firstShooter then uniform = false break end
+    end
+    if not uniform then
+        for i = 1, count do
+            dispatchImpactBatch({list[i]}, 1)
+        end
+        return
+    end
+    if _G.InfMap then
+        for _, ply in player.Iterator() do
+            if IsValid(ply) and ply ~= firstEx and not ply:IsBot() then
+                writeImpactList(list, count, ply, firstShooter)
+            end
+        end
+        return
+    end
+
+    local filter = RecipientFilter()
+    filter:AddPVS(list[1].pos)
+    if count > 1 then
+        local lastItem = list[count]
+        local lastPos = lastItem and lastItem.pos
+        if lastPos and lastPos:DistToSqr(list[1].pos) > 65536 then filter:AddPVS(lastPos) end
+    end
+    if IsValid(firstEx) then filter:RemovePlayer(firstEx) end
+
+    -- Strip bots so we never build or send impact packets when no human observers are in PVS,
+    -- and broadcast once via RecipientFilter instead of one net.Start per player.
+    local targets = filter:GetPlayers()
+    local humans = 0
+    for i = 1, #targets do
+        local ply = targets[i]
+        if IsValid(ply) and ply:IsBot() then
+            filter:RemovePlayer(ply)
+        elseif IsValid(ply) then
+            humans = humans + 1
+        end
+    end
+    if humans <= 0 then return end
+    writeImpactListRaw(list, count, filter, firstShooter)
+end
+
+function FlushBatch()
+    if batchState.depth <= 0 then return end
+    batchState.depth = batchState.depth - 1
+    if batchState.depth > 0 then return end
+    local count = #batchState.list
+    if count > 0 then
+        if SERVER then
+            dispatchImpactBatch(batchState.list, count)
+        end
+        for i = 1, count do batchState.list[i] = nil end
+    end
+end
 
 function Family(weapon)
     if not IsValid(weapon) then return FAMILY_LARGE end
@@ -28,43 +148,66 @@ function Family(weapon)
     return SMALL_SUBCATEGORIES[weapon.SubCategory] and FAMILY_SMALL or FAMILY_LARGE
 end
 
--- The shooter's client draws its own impacts (prediction); the server sends them to everyone else
-function ExcludedShooter(owner)
-    return SERVER and not game.SinglePlayer() and IsValid(owner) and owner:IsPlayer() and not owner:IsBot() and owner
-        or nil
+local function clientPredictsImpacts(weapon)
+    if not IsValid(weapon) then return true end
+    if mwc_hitreg and mwc_hitreg.CanUse and mwc_hitreg.CanUse(weapon) then return true end
+    local proj = (weapon.HasFlag and weapon:HasFlag("UsingUnderbarrel"))
+        and (weapon.Secondary and weapon.Secondary.Projectile)
+        or weapon.Projectile
+    return proj == nil
 end
 
-function Impact(tr, weapon, excludeOwner)
-    if not tr.Hit or tr.HitSky or tr.StartSolid then return end
-    local effect = EffectData()
-    effect:SetOrigin(tr.HitPos)
-    -- The start only aims Source's impact trace: a point just back along the round aims it the same and stays in the
-    -- hit's own coordinates. On InfMap maps tr.StartPos is a world position far outside the network range ("DataTable
-    -- warning ... m_vStart, clamping" spam on gm_infmap_rockport, 2026-10-05).
-    local direction = tr.Normal or (tr.HitPos - tr.StartPos):GetNormalized()
-    effect:SetStart(tr.HitPos - direction * 32)
-    effect:SetNormal(tr.HitNormal)
-    effect:SetSurfaceProp(tr.SurfaceProps or 0)
-    effect:SetDamageType(DMG_BULLET)
-    effect:SetHitBox(tr.HitBox or 0)
-    effect:SetEntity(tr.Entity)
-    effect:SetFlags(Family(weapon))
-    local recipients = true
-    if SERVER and IsValid(excludeOwner) then
-        recipients = RecipientFilter()
-        recipients:AddPVS(tr.HitPos)
-        recipients:RemovePlayer(excludeOwner)
+-- The shooter's client draws its own impacts when client prediction traces the shot; server-only projectiles
+-- (mwc_bullet when mwc_sv_hitreg is 0) are sent to the shooter as well.
+function ExcludedShooter(owner, weapon)
+    if not (SERVER and not game.SinglePlayer() and IsValid(owner) and owner:IsPlayer() and not owner:IsBot()) then
+        return nil
     end
-    util.Effect("mwc_impact", effect, true, recipients)
+    if weapon ~= nil and not clientPredictsImpacts(weapon) then
+        return nil
+    end
+    return owner
+end
+
+function Impact(tr, weapon, excludeOwner, pass)
+    if not tr.Hit or tr.HitSky or tr.StartSolid then return end
+    local direction = tr.Normal or (tr.HitPos - tr.StartPos):GetNormalized()
+    local normal = tr.HitNormal or vector_up
+    local surf = tr.SurfaceProps or 0
+    local hitbox = math.Clamp(tr.HitBox or 0, 0, 255)
+    local ent = IsValid(tr.Entity) and tr.Entity or game.GetWorld()
+    local family = Family(weapon)
+    local primary = (pass or 0) == 0
+
+    if CLIENT then
+        playImpactEntry(tr.HitPos, direction, normal, surf, hitbox, ent, family, primary, false)
+        return
+    end
+
+    local shooter = IsValid(weapon) and weapon:GetOwner() or nil
+    local entry = {
+        pos = tr.HitPos, dir = direction, normal = normal, surf = surf,
+        hitbox = hitbox, ent = ent, family = family, primary = primary,
+        exclude = excludeOwner, shooter = shooter
+    }
+    if batchState.depth > 0 then
+        local list = batchState.list
+        if #list < MAX_BATCH_IMPACTS then
+            list[#list + 1] = entry
+        end
+        return
+    end
+    dispatchImpactBatch({entry}, 1)
 end
 
 -- A FireBullets callback: Ghosts' impact instead of Source's, and the server's whizbys for the round
 function BulletCallback(weapon, owner, tr)
+    local pass = tr.MWCPenetrations or 0
     if SERVER then
-        Impact(tr, weapon, ExcludedShooter(owner))
+        Impact(tr, weapon, ExcludedShooter(owner, weapon), pass)
         Whizby(owner, tr.StartPos, tr.HitPos, weapon)
     elseif IsFirstTimePredicted() then
-        Impact(tr, weapon)
+        Impact(tr, weapon, nil, pass)
     end
     return {effects = false}
 end
@@ -111,6 +254,8 @@ end
 
 if SERVER then
     util.AddNetworkString(WHIZBY_MESSAGE)
+    local whizbyCooldown = setmetatable({}, {__mode = "k"})
+    local WHIZBY_VICTIM_INTERVAL = 0.04
 
     -- weapon: the round's, for its family (energy rounds play IW7's takes)
     function Whizby(shooter, start, finish, weapon)
@@ -119,8 +264,9 @@ if SERVER then
         if length <= WHIZBY_MIN_TRAVEL then return end
         local dir = delta / length
         local energy = Family(weapon) == FAMILY_ENERGY
+        local now = CurTime()
         for _, ply in player.Iterator() do
-            if ply ~= shooter and ply:Alive() and not ply:IsBot() then
+            if ply ~= shooter and ply:Alive() and not ply:IsBot() and now >= (whizbyCooldown[ply] or 0) then
                 local eye = ply:EyePos()
                 local along = (eye - start):Dot(dir)
                 if along >= WHIZBY_MIN_TRAVEL and along <= length then
@@ -128,7 +274,8 @@ if SERVER then
                     local dist = eye:Distance(closest)
                     local clientClosest = dist <= WHIZBY_FAR and mwc_infmap.ClientPosition(closest, ply)
                     if clientClosest then
-                        net.Start(WHIZBY_MESSAGE)
+                        whizbyCooldown[ply] = now + WHIZBY_VICTIM_INTERVAL
+                        net.Start(WHIZBY_MESSAGE, true)
                         net.WriteVector(clientClosest)
                         net.WriteNormal(dir)
                         net.WriteFloat(dist)
@@ -209,6 +356,42 @@ local function resolveImpactSound(family, name)
     return false
 end
 
+local soundThrottle = {
+    frame = -1, count = 0, byKey = {},
+    fxFrame = -1, fxCount = 0,
+    remoteFxFrame = -1, remoteFxCount = 0, nextRemoteFx = 0,
+    localFxFrame = -1, localFxCount = 0,
+}
+local MAX_SOUNDS_PER_FRAME = 3
+local SOUND_KEY_COOLDOWN = 0.025
+local MAX_SECONDARY_IMPACT_FX_PER_FRAME = 16
+local MAX_LOCAL_PRIMARY_IMPACT_FX_PER_FRAME = 24
+local MAX_REMOTE_PRIMARY_IMPACT_FX_PER_FRAME = 16
+local REMOTE_IMPACT_FX_INTERVAL = 0.028
+local REMOTE_IMPACT_FX_RANGE_SQR = 2048 * 2048
+local blockingSourceSound = false
+
+hook.Add("EntityEmitSound", "MWCBulletFX_BlockSourceImpactSoundDirect", function(data)
+    if not blockingSourceSound then return end
+    local name = data.OriginalSoundName or data.SoundName or ""
+    if string.find(name, "BulletImpact", 1, true) or string.find(name, "impact_bullet", 1, true) then return false end
+end)
+
+local function shouldPlayImpactSound(key)
+    local fn = FrameNumber()
+    if soundThrottle.frame ~= fn then
+        soundThrottle.frame = fn
+        soundThrottle.count = 0
+    end
+    if soundThrottle.count >= MAX_SOUNDS_PER_FRAME then return false end
+    local now = UnPredictedCurTime()
+    local last = soundThrottle.byKey[key]
+    if last and now - last < SOUND_KEY_COOLDOWN then return false end
+    soundThrottle.byKey[key] = now
+    soundThrottle.count = soundThrottle.count + 1
+    return true
+end
+
 -- Plays a round's impact; true when it drew its own visuals (energy rounds), so Source's must stay off
 function PlayImpact(data)
     local surface = util.GetSurfaceData(data:GetSurfaceProp())
@@ -220,8 +403,81 @@ function PlayImpact(data)
     local name = SURFACES[surface and surface.material] or "default"
     local family = data:GetFlags() == FAMILY_SMALL and "small" or "large"
     local snd = resolveImpactSound(family, name)
-    if snd then PlayAt(snd, data:GetOrigin()) end
+    if snd and shouldPlayImpactSound(snd) then PlayAt(snd, data:GetOrigin()) end
 end
+
+playImpactEntry = function(pos, dir, normal, surf, hitbox, ent, family, primary, isRemote)
+    local ed = EffectData()
+    ed:SetOrigin(pos)
+    ed:SetStart(pos - dir * 32)
+    ed:SetNormal(normal)
+    ed:SetSurfaceProp(surf)
+    ed:SetDamageType(DMG_BULLET)
+    ed:SetHitBox(hitbox)
+    ed:SetEntity(ent)
+    ed:SetFlags(family)
+    if PlayImpact(ed) then return end
+
+    local fn = FrameNumber()
+    if not primary then
+        if soundThrottle.fxFrame ~= fn then
+            soundThrottle.fxFrame = fn
+            soundThrottle.fxCount = 0
+        end
+        soundThrottle.fxCount = soundThrottle.fxCount + 1
+        if soundThrottle.fxCount > MAX_SECONDARY_IMPACT_FX_PER_FRAME then return end
+    elseif isRemote then
+        -- Cap remote bullet impact dust clouds across frames so large full-auto firefights don't flood Source's
+        -- particle renderer, while allowing every pellet of a shotgun blast arriving in the same frame to land.
+        local eye = EyePos()
+        local dx, dy, dz = pos.x - eye.x, pos.y - eye.y, pos.z - eye.z
+        local distSqr = dx * dx + dy * dy + dz * dz
+        if distSqr > REMOTE_IMPACT_FX_RANGE_SQR then return end
+        if distSqr > 16384 then
+            local fwd = EyeAngles():Forward()
+            if dx * fwd.x + dy * fwd.y + dz * fwd.z < -64 then return end
+        end
+        if soundThrottle.remoteFxFrame ~= fn then
+            local now = UnPredictedCurTime()
+            if now < soundThrottle.nextRemoteFx then return end
+            soundThrottle.remoteFxFrame = fn
+            soundThrottle.remoteFxCount = 0
+            soundThrottle.nextRemoteFx = now + REMOTE_IMPACT_FX_INTERVAL
+        end
+        if soundThrottle.remoteFxCount >= MAX_REMOTE_PRIMARY_IMPACT_FX_PER_FRAME then return end
+        soundThrottle.remoteFxCount = soundThrottle.remoteFxCount + 1
+    else
+        if soundThrottle.localFxFrame ~= fn then
+            soundThrottle.localFxFrame = fn
+            soundThrottle.localFxCount = 0
+        end
+        soundThrottle.localFxCount = soundThrottle.localFxCount + 1
+        if soundThrottle.localFxCount > MAX_LOCAL_PRIMARY_IMPACT_FX_PER_FRAME then return end
+    end
+
+    ed:SetFlags(0)
+    blockingSourceSound = true
+    util.Effect("Impact", ed, false)
+    blockingSourceSound = false
+end
+
+net.Receive(IMPACT_MESSAGE, function()
+    local count = net.ReadUInt(6)
+    local shooter = net.ReadEntity()
+    local lp = LocalPlayer()
+    local isRemote = (IsValid(shooter) and shooter ~= lp) or (not IsValid(shooter) and not game.SinglePlayer())
+    for _ = 1, count do
+        local pos = net.ReadVector()
+        local dir = net.ReadNormal()
+        local normal = net.ReadNormal()
+        local surf = net.ReadInt(12)
+        local hitbox = net.ReadUInt(8)
+        local ent = net.ReadEntity()
+        local family = net.ReadUInt(2)
+        local primary = net.ReadBool()
+        playImpactEntry(pos, dir, normal, surf, hitbox, ent, family, primary, isRemote)
+    end
+end)
 
 -- whizby takes per set and category, and a shuffle bag each so no take repeats until all have played
 local WHIZBY_SETS = {[false] = "MWC_Ghosts.Whizby.", [true] = "MWC_IW7.EnergyWhizby."}

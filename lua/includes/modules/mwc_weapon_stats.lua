@@ -128,7 +128,7 @@ function Snapshot(weapon)
 
     local bullet, primary, projectile = weapon.Bullet, weapon.Primary or {}, weapon.Projectile
     local modifiers = weapon.GetStatPrimaryModifiers and weapon:GetStatPrimaryModifiers() or {}
-    local pvp, pve = convar("mgbase_sv_pvpdamage", 1), convar("mgbase_sv_pvedamage", 1)
+    local pvp, pve = convar("mwc_sv_pvpdamage", 1), convar("mwc_sv_pvedamage", 1)
     local ghosts = usesGhosts(weapon)
 
     if bullet and bullet.Damage and not weapon.Explosive then
@@ -161,7 +161,7 @@ function Snapshot(weapon)
         -- Bullet.Range limits how far a traced round travels, not the damage curve; physical rounds have their own
         -- lifetime instead
         if not projectile or ghosts then
-            add("TraceRange", "Maximum bullet travel", b.Range and b.Range * convar("mgbase_sv_range", 1), " m", true)
+            add("TraceRange", "Maximum bullet travel", b.Range and b.Range * convar("mwc_sv_range", 1), " m", true)
         end
         add("StreakBonus", "Damage vs streaks bonus", ((b.GhostsStreakDamageMultiplier or 1) - 1) * 100, "%", true)
         -- MW2 / Ghosts / IW7 penetration (mwc_penetration): how much concrete and how much body a round gets through
@@ -192,7 +192,7 @@ function Snapshot(weapon)
     add("ProjectileSpeed", "Projectile launch speed", speed and speed * INCHES_TO_METERS, " m/s", true)
 
     local cone, recoil = weapon.Cone or {}, weapon.Recoil or {}
-    local accuracy = convar("mgbase_sv_accuracy", 1)
+    local accuracy = convar("mwc_sv_accuracy", 1)
     local iw = weapon.IWSpread
     if accuracy > 0 and iw then
         -- IW's hip spread (mwc_spread), standing: its range, the aimed floor and one shot's bloom
@@ -217,7 +217,7 @@ function Snapshot(weapon)
         end
     end
     -- the menu's recoil rows are the aimed kick, or the hip one on guns that can't aim
-    local viewKick, recoilScale = recoil.ViewKick, convar("mgbase_sv_recoil", 1)
+    local viewKick, recoilScale = recoil.ViewKick, convar("mwc_sv_recoil", 1)
     if viewKick then
         local kicks = {{"", viewKick.Ads and "Aimed view kick" or "View kick", viewKick.Ads or viewKick.Hip}}
         if viewKick.Ads then kicks[2] = {"Hip", "Hip view kick", viewKick.Hip} end

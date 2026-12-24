@@ -242,7 +242,7 @@ require("mwc_ghosts_attachments")
 mwc_ghosts_attachments.ConfigureWeapon(SWEP, "iw4", "ar", {
     Optics = true,
     OpticRail = {Height = 0.1637, Forward = 0},
-    Families = {barrelrange = true, firetypeburst = true, firetypesingle = true, flashsuppress = true, fmj = true, silencer = true, xmags = true},
+    Families = {barrelrange = true, flashsuppress = true, fmj = true, silencer = true, xmags = true},
     Mounts = {muzzle = {Bone = "tag_silencer", Position = Vector(), Angles = Angle()},
         att_iw4_silencer = {Bonemerge = true}}
 })

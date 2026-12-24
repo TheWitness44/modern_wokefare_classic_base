@@ -10,24 +10,24 @@ ENT.ExplosionRadius = 256
 ENT.Damage = 150
 ENT.ImpactDamage = 100
 ENT.Sounds = {
-    Default = Sound("MW_Physics.Frag.Concrete"),
-    [MAT_DIRT] = Sound("MW_Physics.Frag.Dirt"),
+    Default = Sound("MWC_Physics.Frag.Concrete"),
+    [MAT_DIRT] = Sound("MWC_Physics.Frag.Dirt"),
     [MAT_GLASS] = Sound("MW_Physics.Frag.Glass"),
     [MAT_TILE] = Sound("MW_Physics.Frag.Glass"),
-    [MAT_GRASS] = Sound("MW_Physics.Frag.Grass"),
-    [MAT_FOLIAGE] = Sound("MW_Physics.Frag.Grass"),
-    [MAT_SLOSH] = Sound("MW_Physics.Frag.Mud"),
-    [MAT_FLESH] = Sound("MW_Physics.Frag.Mud"),
-    [MAT_BLOODYFLESH] = Sound("MW_Physics.Frag.Mud"),
-    [MAT_ALIENFLESH] = Sound("MW_Physics.Frag.Mud"),
-    [MAT_EGGSHELL] = Sound("MW_Physics.Frag.Mud"),
-    [MAT_METAL] = Sound("MW_Physics.Frag.Metal"),
-    [MAT_COMPUTER] = Sound("MW_Physics.Frag.Metal"),
-    [MAT_GRATE] = Sound("MW_Physics.Frag.MetalGrate"),
-    [MAT_SAND] = Sound("MW_Physics.Frag.Grass"),
-    [MAT_SNOW] = Sound("MW_Physics.Frag.Grass"),
-    [MAT_VENT] = Sound("MW_Physics.Frag.Metal"),
-    [MAT_WOOD] = Sound("MW_Physics.Frag.Wood")
+    [MAT_GRASS] = Sound("MWC_Physics.Frag.Grass"),
+    [MAT_FOLIAGE] = Sound("MWC_Physics.Frag.Grass"),
+    [MAT_SLOSH] = Sound("MWC_Physics.Frag.Mud"),
+    [MAT_FLESH] = Sound("MWC_Physics.Frag.Mud"),
+    [MAT_BLOODYFLESH] = Sound("MWC_Physics.Frag.Mud"),
+    [MAT_ALIENFLESH] = Sound("MWC_Physics.Frag.Mud"),
+    [MAT_EGGSHELL] = Sound("MWC_Physics.Frag.Mud"),
+    [MAT_METAL] = Sound("MWC_Physics.Frag.Metal"),
+    [MAT_COMPUTER] = Sound("MWC_Physics.Frag.Metal"),
+    [MAT_GRATE] = Sound("MWC_Physics.Frag.MetalGrate"),
+    [MAT_SAND] = Sound("MWC_Physics.Frag.Grass"),
+    [MAT_SNOW] = Sound("MWC_Physics.Frag.Grass"),
+    [MAT_VENT] = Sound("MWC_Physics.Frag.Metal"),
+    [MAT_WOOD] = Sound("MWC_Physics.Frag.Wood")
 }
 --game.AddDecal("mw40mmpunt", {"decals/bigshot2model", "decals/bigshot4model", "decals/bigshot5model"})
 
@@ -60,8 +60,9 @@ function ENT:Initialize()
 end
 
 function ENT:Explode(colData)
+    local attacker = IsValid(self:GetOwner()) and self:GetOwner() or self
     local dmgInfo = DamageInfo()
-    dmgInfo:SetAttacker(self:GetOwner())
+    dmgInfo:SetAttacker(attacker)
     dmgInfo:SetDamage(self.Damage)
     dmgInfo:SetDamageType(DMG_BLAST + DMG_AIRBOAT)
     dmgInfo:SetInflictor(IsValid(self.Weapon) and self.Weapon or self)
@@ -76,7 +77,7 @@ function ENT:Explode(colData)
                 local dist = origin:Distance(point)
                 if (dist < radius) then
                     local si = DamageInfo()
-                    si:SetAttacker(self:GetOwner())
+                    si:SetAttacker(attacker)
                     si:SetInflictor(IsValid(self.Weapon) and self.Weapon or self)
                     si:SetDamage(Lerp(dist / radius, self.Damage, 0))
                     si:SetDamageType(DMG_GENERIC)
@@ -93,10 +94,11 @@ function ENT:Explode(colData)
 		filter = self
 	} )
 
-	tr.Entity = colData.HitEntity
+	tr.Entity = colData.HitEntity or game.GetWorld()
 
 	if (IsValid(self.Weapon)) then
-		self.Weapon:BulletCallback(self.Weapon:GetOwner(), tr, dmgInfo)
+		local wepOwner = self.Weapon:GetOwner()
+		self.Weapon:BulletCallback(IsValid(wepOwner) and wepOwner or self:GetOwner(), tr, dmgInfo)
 	end
 
 	self:ExplosionEvent(colData)
@@ -107,7 +109,7 @@ end
 --fork: the explosion's sound and effect, overridden by grenades with their game's own (MW Base's MW19 explosion
 --particles are gone)
 function ENT:ExplosionEvent(colData)
-	sound.Play("MW.ExplosionGrenade", self:GetPos())
+	sound.Play("MWC.ExplosionGrenade", self:GetPos())
 end
 
 function ENT:PhysicsCollide(colData, collider)
@@ -124,7 +126,7 @@ function ENT:PhysicsCollide(colData, collider)
 		end
 
 		dmgInfo = DamageInfo()
-		dmgInfo:SetAttacker(self:GetOwner())
+		dmgInfo:SetAttacker(IsValid(self:GetOwner()) and self:GetOwner() or self)
 		dmgInfo:SetDamage(self.ImpactDamage)
 		dmgInfo:SetDamageType(DMG_CLUB + DMG_DIRECT)
 		dmgInfo:SetInflictor(IsValid(self.Weapon) and self.Weapon or self)

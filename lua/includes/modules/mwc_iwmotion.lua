@@ -30,8 +30,7 @@ local function stanceOf(p)
     return p:Crouching() and CROUCH or STAND, p:GetMoveType() == MOVETYPE_LADDER
 end
 
-local function bobSpeed(p, ladder)
-    local vel = p:GetVelocity()
+local function bobSpeed(p, vel, ladder)
     if not ladder then return math.sqrt(vel.x * vel.x + vel.y * vel.y) end
     if IW4 ~= nil and IW4.STATE_INT ~= nil and CurTime() * 1000 - p:GetDTInt(IW4.STATE_INT.jumpTime) < LADDER_DELAY then
         return 0
@@ -59,10 +58,9 @@ local function reloading(w)
     return w:HasFlag("Reloading") or w.GetLeftHandTask ~= nil and w:GetLeftHandTask() == "Reload"
 end
 
-local function targets(p, w, motion, stance, ladder)
+local function targets(p, w, motion, stance, ladder, vel, eyeYaw, ads)
     target:SetUnpacked(0, 0, 0)
     targetAng:SetUnpacked(0, 0, 0)
-    local ads = w:GetAimDelta()
 
     if stance ~= STAND then
         addScaled(target, stance == PRONE and motion.ProneOfs or motion.DuckedOfs, 1)
@@ -72,37 +70,51 @@ local function targets(p, w, motion, stance, ladder)
     end
 
     local minSpeed, move, rot = stanceFields(motion, stance)
-    local bob = bobSpeed(p, ladder)
-    local speed = p:GetNW2Float("IW4Speed", p:GetWalkSpeed())
-    if not (minSpeed < bob and speed > minSpeed) or ladder or reloading(w) then return end
+    local bob = bobSpeed(p, vel, ladder)
+    if bob <= minSpeed or ladder or reloading(w) then return end
+    local walkSpeed = p:GetWalkSpeed()
+    local iw4 = rawget(_G, "IW4")
+    local speed = (iw4 ~= nil and iw4.ShouldSimulate ~= nil and iw4.ShouldSimulate(p))
+        and p:GetNW2Float("IW4Speed", walkSpeed) or walkSpeed
+    if speed <= minSpeed then return end
 
     local f = math.min((bob - minSpeed) / (speed - minSpeed), 1)
     local unaimed = 1 - ads
     addScaled(target, move, f)
     addScaled(targetAng, rot, f * unaimed)
 
-    local right = p:EyeAngles():Right()
-    local vel = p:GetVelocity()
-    local sideways = (vel.y * right.y + right.x * vel.x) * f / bob
+    local yawRad = math.rad(eyeYaw or p:EyeAngles().y)
+    -- Source Right = (sin(yaw), -cos(yaw), 0)
+    local rx, ry = math.sin(yawRad), -math.cos(yawRad)
+    local sideways = (vel.y * ry + rx * vel.x) * f / bob
     addScaled(target, motion.StrafeMove, sideways)
     addScaled(targetAng, motion.StrafeRot, sideways * unaimed)
 end
 
 -- Adds the gun's offset to mg_viewmodel's movement pass: pos is (right, forward, up), ang (pitch up, yaw, roll).
-function Apply(vm, w, pos, ang)
+function Apply(vm, w, pos, ang, pOverride, velOverride, eyeYawOverride, rftOverride)
     local motion = IsValid(w) and w.IWMotion
     if not motion then return end
-    local p = vm:GetPlayerOwner()
+    local p = pOverride or vm:GetPlayerOwner()
     if not IsValid(p) then return end
 
     vm.m_IWMotionPos = vm.m_IWMotionPos or Vector()
     vm.m_IWMotionAng = vm.m_IWMotionAng or Vector()
     local cur, curAng = vm.m_IWMotionPos, vm.m_IWMotionAng
 
+    local ads = w:GetAimDelta()
     local stance, ladder = stanceOf(p)
-    targets(p, w, motion, stance, ladder)
+    local vel = velOverride or p:GetVelocity()
+    targets(p, w, motion, stance, ladder, vel, eyeYawOverride, ads)
 
-    local dt = math.max(RealFrameTime(), 0)
+    if target.x == 0 and target.y == 0 and target.z == 0
+        and targetAng.x == 0 and targetAng.y == 0 and targetAng.z == 0
+        and math.abs(cur.x) < 1e-5 and math.abs(cur.y) < 1e-5 and math.abs(cur.z) < 1e-5
+        and math.abs(curAng.x) < 1e-5 and math.abs(curAng.y) < 1e-5 and math.abs(curAng.z) < 1e-5 then
+        return
+    end
+
+    local dt = math.max(rftOverride or RealFrameTime(), 0)
     local posRate = math.min(dt * (stance == PRONE and motion.PosProneMoveRate or motion.PosMoveRate), 1)
     local rotRate = math.min(dt * (stance == PRONE and motion.PosProneRotRate or motion.PosRotRate), 1)
     cur:SetUnpacked((target.x - cur.x) * posRate + cur.x, (target.y - cur.y) * posRate + cur.y,
@@ -110,7 +122,7 @@ function Apply(vm, w, pos, ang)
     curAng:SetUnpacked((targetAng.x - curAng.x) * rotRate + curAng.x, (targetAng.y - curAng.y) * rotRate + curAng.y,
         (targetAng.z - curAng.z) * rotRate + curAng.z)
 
-    local fade = 1 - (w:GetAimDelta() + w:GetAimDelta())
+    local fade = 1 - (ads + ads)
     if fade <= 0 then return end
     -- IW's offset is (forward, left, up) and (pitch down, yaw left, roll clockwise)
     local scale = fade * SCALE

@@ -64,5 +64,5 @@ if (CLIENT) then
             loadPresetsFromData(dir..v) 
         end 
     end
-    loadPresetsFromData("mwbase/presets")
+    loadPresetsFromData("mwc/presets")
 end

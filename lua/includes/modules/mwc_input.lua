@@ -5,8 +5,28 @@ local registeredBinds = {}
 local delegates = {}
 local pressCallbacks = {}
 
+local cvarNames = {}
+local clientBindCVars = {}
+
 local function cvar(bindName)
-    return "mgbase_binds_" .. bindName
+    local n = cvarNames[bindName]
+    if not n then
+        n = "mwc_binds_" .. bindName
+        cvarNames[bindName] = n
+    end
+    return n
+end
+
+local function readPackedBindInt(ply, bindName)
+    if CLIENT and ply == LocalPlayer() then
+        local cv = clientBindCVars[bindName]
+        if cv == nil then
+            cv = GetConVar(cvar(bindName)) or false
+            clientBindCVars[bindName] = cv
+        end
+        if cv then return cv:GetInt() end
+    end
+    return ply:GetInfoNum(cvar(bindName), 0)
 end
 
 function RegisterBind(bindName, sourceCmd)
@@ -26,16 +46,17 @@ function RegisterBind(bindName, sourceCmd)
 end
 
 function GetUnpackedInputs(ply, bindName)
-    local inputs = ply:GetInfoNum(cvar(bindName), 0)
-    local inputPack = { math.floor(inputs / 65536) % 256, math.floor(inputs / 256) % 256 }
-    
-    for i = #inputPack, 1, -1 do
-        if (inputPack[i] == 0) then
-            table.remove(inputPack, i)
-        end
+    local inputs = readPackedBindInt(ply, bindName)
+    local k1 = math.floor(inputs / 65536) % 256
+    local k2 = math.floor(inputs / 256) % 256
+    if k1 ~= 0 and k2 ~= 0 then
+        return { k1, k2 }
+    elseif k1 ~= 0 then
+        return { k1 }
+    elseif k2 ~= 0 then
+        return { k2 }
     end
-
-    return inputPack
+    return {}
 end
 
 if (CLIENT) then
@@ -45,21 +66,21 @@ if (CLIENT) then
 end
 
 local function packButtons(ply, buttons)
-    if (!IsValid(ply:GetActiveWeapon()) || ply:GetActiveWeapon().SetButtons == nil) then
+    if (!IsValid(ply:GetActiveWeapon()) || ply:GetActiveWeapon().SetMWCButtons == nil) then
         return
     end
 
-    ply:GetActiveWeapon():SetButtons(buttons[1] * 256^3 + buttons[2] * 256^2 + buttons[3] * 256 + buttons[4])
+    ply:GetActiveWeapon():SetMWCButtons(buttons[1] * 256^3 + buttons[2] * 256^2 + buttons[3] * 256 + buttons[4])
 end
 
 local function unpackButtons(ply)
     local buttonsPack = { 0, 0, 0, 0 }
 
-    if (!IsValid(ply:GetActiveWeapon()) || ply:GetActiveWeapon().GetButtons == nil) then
+    if (!IsValid(ply:GetActiveWeapon()) || ply:GetActiveWeapon().GetMWCButtons == nil) then
         return buttonsPack
     end
 
-    local buttons = ply:GetActiveWeapon():GetButtons()
+    local buttons = ply:GetActiveWeapon():GetMWCButtons()
 
     buttonsPack[1] = buttons % 256
     buttons = math.floor(buttons / 256)
@@ -73,19 +94,19 @@ local function unpackButtons(ply)
 end
 
 local function setPressTime(ply, time)
-    if (!IsValid(ply:GetActiveWeapon()) || ply:GetActiveWeapon().SetButtonPressTime == nil) then
+    if (!IsValid(ply:GetActiveWeapon()) || ply:GetActiveWeapon().SetMWCButtonPressTime == nil) then
         return
     end
 
-    ply:GetActiveWeapon():SetButtonPressTime(time)
+    ply:GetActiveWeapon():SetMWCButtonPressTime(time)
 end
 
 local function getPressTime(ply)
-    if (!IsValid(ply:GetActiveWeapon()) || ply:GetActiveWeapon().GetButtonPressTime == nil) then
+    if (!IsValid(ply:GetActiveWeapon()) || ply:GetActiveWeapon().GetMWCButtonPressTime == nil) then
         return 0
     end
 
-    return ply:GetActiveWeapon():GetButtonPressTime()
+    return ply:GetActiveWeapon():GetMWCButtonPressTime()
 end
 
 local function getPressCallbacksResult(ply, bind)
@@ -108,7 +129,7 @@ local function fireDelegates(ply)
     table.sort(sortedBinds, function(a, b) return a[2] < b[2] end)
 
     local bindForDelegate = nil
-    local dtDelay = ply:GetInfoNum("mgbase_binds_doubletap_delay", 0.3)
+    local dtDelay = ply:GetInfoNum("mwc_binds_doubletap_delay", 0.3)
 
     if (CurTime() > getPressTime(ply) + dtDelay * 2) then
         setPressTime(ply, 0)
@@ -187,28 +208,52 @@ function ButtonUp(ply, button)
     --fireDelegates(ply)
 end
 
+local function buttonInPacked(packed, key)
+    if key == 0 or packed == 0 then return false end
+    local b1 = packed % 256
+    if b1 == key then return true end
+    packed = math.floor(packed / 256)
+    local b2 = packed % 256
+    if b2 == key then return true end
+    packed = math.floor(packed / 256)
+    local b3 = packed % 256
+    if b3 == key then return true end
+    local b4 = math.floor(packed / 256)
+    return b4 == key
+end
+
 function IsBindPressed(ply, bindName)
     --fork: another input holding the bind (the CoD controller's pad: hold breath, melee)
-    if (hook.Run("MWInput_BindHeld", ply, bindName) == true) then
+    local bindHooks = hook.GetTable().MWInput_BindHeld
+    if bindHooks and next(bindHooks) ~= nil and hook.Run("MWInput_BindHeld", ply, bindName) == true then
         return true
     end
 
-    local unpacked = GetUnpackedInputs(ply, bindName)
-    local buttons = unpackButtons(ply)
+    local inputs = readPackedBindInt(ply, bindName)
+    if inputs == 0 then return false end
+    local k1 = math.floor(inputs / 65536) % 256
+    local k2 = math.floor(inputs / 256) % 256
+    if k1 == 0 and k2 == 0 then return false end
 
-    for _, input in pairs(unpacked) do
-        if (!table.HasValue(buttons, input)) then
-            return false
-        end 
-    end
+    local w = ply:GetActiveWeapon()
+    if not IsValid(w) or w.GetMWCButtons == nil then return false end
+    local buttons = w:GetMWCButtons()
+    if buttons == 0 then return false end
 
-    return #unpacked > 0
+    if k1 ~= 0 and not buttonInPacked(buttons, k1) then return false end
+    if k2 ~= 0 and not buttonInPacked(buttons, k2) then return false end
+    return true
 end
 
 function IsButtonTakenByAnyBind(ply, button)
-    for _, bindName in pairs(registeredBinds) do
-        if (table.HasValue(GetUnpackedInputs(ply, bindName), button)) then
-            return true
+    if button == 0 then return false end
+    for i = 1, #registeredBinds do
+        local inputs = readPackedBindInt(ply, registeredBinds[i])
+        if inputs ~= 0 then
+            local k1 = math.floor(inputs / 65536) % 256
+            if k1 == button then return true end
+            local k2 = math.floor(inputs / 256) % 256
+            if k2 == button then return true end
         end
     end
 
@@ -216,20 +261,34 @@ function IsButtonTakenByAnyBind(ply, button)
 end
 
 if (CLIENT) then
-    --todo: probably cache this
-    function GetBindKeyString(bindName)
-        local inputs = GetUnpackedInputs(LocalPlayer(), bindName)
+    local cachedBindVal = {}
+    local cachedBindStr = {}
 
-        if (#inputs == 0) then
+    function GetBindKeyString(bindName)
+        local packed = readPackedBindInt(LocalPlayer(), bindName)
+        if cachedBindVal[bindName] == packed then
+            return cachedBindStr[bindName]
+        end
+
+        cachedBindVal[bindName] = packed
+        local k1 = math.floor(packed / 65536) % 256
+        local k2 = math.floor(packed / 256) % 256
+        if k1 == 0 then
+            k1, k2 = k2, 0
+        end
+        if k1 == 0 then
+            cachedBindStr[bindName] = nil
             return nil
         end
 
-        local key = language.GetPhrase(input.GetKeyName(inputs[1]))
-
-        if (inputs[2] != nil) then
-            key = key .. " + " .. language.GetPhrase(input.GetKeyName(inputs[2]))
+        local keyName1 = input.GetKeyName(k1)
+        local key = keyName1 and language.GetPhrase(keyName1) or "?"
+        if k2 ~= 0 then
+            local keyName2 = input.GetKeyName(k2)
+            key = key .. " + " .. (keyName2 and language.GetPhrase(keyName2) or "?")
         end
 
+        cachedBindStr[bindName] = key
         return key
     end
 end

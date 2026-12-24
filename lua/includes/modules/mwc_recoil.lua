@@ -92,7 +92,7 @@ function Kick(weapon, recoil, shot)
     if not viewKick then return end
     local aim = weapon:GetAimDelta()
     local gunKick = recoil.GunKick
-    local scale = GetConVar("mgbase_sv_recoil"):GetFloat() * weapon:GetRecoilMultiplier()
+    local scale = GetConVar("mwc_sv_recoil"):GetFloat() * weapon:GetRecoilMultiplier()
     local reduced = gunKick and (aim >= 1 and gunKick.Ads or gunKick.Hip).ReducedKick
     if reduced and shot <= reduced.Bullets then scale = scale * reduced.Percent * 0.01 end
 

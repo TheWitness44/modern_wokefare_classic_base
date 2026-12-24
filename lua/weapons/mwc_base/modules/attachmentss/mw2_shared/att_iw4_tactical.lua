@@ -14,6 +14,7 @@ local BaseClass = MWC_GetAttachmentBaseClass(ATTACHMENT.Base)
 function ATTACHMENT:Stats(weapon)
     BaseClass.Stats(self, weapon)
     weapon.Tactical = true
+    weapon.GhostsTactical = self.ClassName == "att_ghosts_tactical"
     local tactical = weapon.TacticalStats
     if not tactical then return end
     if tactical.Aim then

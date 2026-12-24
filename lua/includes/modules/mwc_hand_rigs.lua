@@ -61,7 +61,7 @@ local cvRig
 local cvRigSkin
 
 function Active()
-    cvRig = cvRig or GetConVar("mgbase_rig")
+    cvRig = cvRig or GetConVar("mwc_rig")
     return cvRig and BY_ID[cvRig:GetString()] or nil
 end
 
@@ -87,23 +87,45 @@ end
 function Dress(ent, source)
     local rig = Active()
     if rig then
-        if ent:GetModel() ~= rig.Model then ent:SetModel(rig.Model) end
         local skin = 0
         if rig.Skins and #rig.Skins > 0 then
-            cvRigSkin = cvRigSkin or GetConVar("mgbase_rig_skin")
+            cvRigSkin = cvRigSkin or GetConVar("mwc_rig_skin")
             if cvRigSkin then
                 skin = math.Clamp(cvRigSkin:GetInt(), 0, #rig.Skins - 1)
             end
         end
+        if ent.m_DressedRig == rig and ent.m_DressedSkin == skin and ent.m_DressedModel == rig.Model then
+            return
+        end
+        if ent:GetModel() ~= rig.Model then ent:SetModel(rig.Model) end
         if ent:GetSkin() ~= skin then ent:SetSkin(skin) end
         applyBodygroups(ent, rig.Bodygroups)
+        ent.m_DressedRig = rig
+        ent.m_DressedSkin = skin
+        ent.m_DressedModel = rig.Model
+        ent.m_DressedSource = nil
         return
     end
 
+    if not IsValid(source) then return end
+    local now = RealTime()
+    if ent.m_DressedRig == nil and ent.m_DressedSource == source and now < (ent.m_DressedNextSync or 0) then
+        return
+    end
+    ent.m_DressedRig = nil
+    ent.m_DressedSource = source
+    ent.m_DressedNextSync = now + 0.25
+
     local srcModel = source:GetModel()
-    if ent:GetModel() ~= srcModel then ent:SetModel(srcModel) end
+    if ent.m_DressedModel ~= srcModel or ent:GetModel() ~= srcModel then
+        ent:SetModel(srcModel)
+        ent.m_DressedModel = srcModel
+    end
     local srcSkin = source:GetSkin()
-    if ent:GetSkin() ~= srcSkin then ent:SetSkin(srcSkin) end
+    if ent.m_DressedSkin ~= srcSkin or ent:GetSkin() ~= srcSkin then
+        ent:SetSkin(srcSkin)
+        ent.m_DressedSkin = srcSkin
+    end
     for b = 0, source:GetNumBodyGroups() - 1 do
         local bg = source:GetBodygroup(b)
         if ent:GetBodygroup(b) ~= bg then

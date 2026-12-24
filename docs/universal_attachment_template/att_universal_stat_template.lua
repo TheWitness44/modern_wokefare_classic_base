@@ -10,7 +10,7 @@ ATTACHMENT.Description = "Short description shown in the customization menu."
 ATTACHMENT.Icon = Material("mg/genericattachment") -- replace with your icon PNG/VMT
 
 -- Optional: set true for purely cosmetic attachments (e.g. camos, charms) so they
--- do NOT count toward server attachment limits (mgbase_sv_customization_limit).
+-- do NOT count toward server attachment limits (mwc_sv_customization_limit).
 ATTACHMENT.CosmeticChange = false
 
 -- Optional: mutual exclusions with specific attachments or entire categories.

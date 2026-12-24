@@ -158,7 +158,7 @@ function ENT:ExplosionEvent(colData)
     end
     local prefix = self.ExplosionAliasPrefix
     if not playAlias(prefix .. surface, pos, self) and not playAlias(prefix .. "default", pos, self) then
-        sound.Play("MW.ExplosionGrenade", self:GetPos())
+        sound.Play("MWC.ExplosionGrenade", self:GetPos())
     end
 end
 

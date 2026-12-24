@@ -622,14 +622,14 @@ if CLIENT then
             return
         end
         if IsValid(vm.m_Gloves) and vm.m_Gloves:CanDraw() then
-            local rigDef = MWC_RIGS[GetConVar("mgbase_rig"):GetString()]
-            local gloves = MWC_GLOVES[GetConVar("mgbase_gloves"):GetString()]
+            local rigDef = MWC_RIGS[GetConVar("mwc_rig"):GetString()]
+            local gloves = MWC_GLOVES[GetConVar("mwc_gloves"):GetString()]
             local arms = IsValid(rig.Rig) and rig.Rig or bonemerged(rigDef.Model, model)
             local hands = IsValid(rig.Gloves) and rig.Gloves or bonemerged(gloves.Model, arms)
             rig.Rig, rig.Gloves = arms, hands
             if arms:GetModel() ~= rigDef.Model then arms:SetModel(rigDef.Model) end
             if hands:GetModel() ~= gloves.Model then hands:SetModel(gloves.Model) end
-            hands:SetSkin(GetConVar("mgbase_gloves_skin"):GetInt())
+            hands:SetSkin(GetConVar("mwc_gloves_skin"):GetInt())
             arms:SetupBones()
             hands:DrawModel(flags)
         end

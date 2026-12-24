@@ -7,7 +7,7 @@ task.Flag = "Customizing"
 
 function task:CanBeSet(weapon)
     return weapon.Customization != nil
-        && GetConVar("mgbase_sv_customization"):GetBool()
+        && GetConVar("mwc_sv_customization"):GetBool()
         && weapon:CanCustomize()
 end
 

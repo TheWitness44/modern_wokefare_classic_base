@@ -43,13 +43,15 @@ if SERVER then
         local filter = RecipientFilter()
         filter:AddPVS(pos)
         for _, ply in ipairs(filter:GetPlayers()) do
-            local clientPos = mwc_infmap.ClientPosition(pos, ply)
-            if clientPos then
-                net.Start(NET_WORLD)
-                net.WriteString(name)
-                net.WriteVector(clientPos)
-                net.WriteAngle(ang or angle_zero)
-                net.Send(ply)
+            if not ply:IsBot() then
+                local clientPos = mwc_infmap.ClientPosition(pos, ply)
+                if clientPos then
+                    net.Start(NET_WORLD, true)
+                    net.WriteString(name)
+                    net.WriteVector(clientPos)
+                    net.WriteAngle(ang or angle_zero)
+                    net.Send(ply)
+                end
             end
         end
     end
@@ -68,10 +70,23 @@ end
 local function isSuppressed(weapon)
     if weapon.GhostsMuzzleFX.Suppressed then return true end
     if not weapon.GetAllAttachmentsInUse then return false end
-    for _, att in pairs(weapon:GetAllAttachmentsInUse()) do
-        if isSuppressor(att) then return true end
+    local rev = weapon.m_StatRevision or 0
+    if weapon.m_GhostsSuppressedRev == rev then
+        return weapon.m_GhostsSuppressed
     end
-    return false
+    local res = false
+    local inUse = weapon:GetAllAttachmentsInUse()
+    if inUse then
+        for _, att in pairs(inUse) do
+            if isSuppressor(att) then
+                res = true
+                break
+            end
+        end
+    end
+    weapon.m_GhostsSuppressedRev = rev
+    weapon.m_GhostsSuppressed = res
+    return res
 end
 
 -- the effect for a weapon, first-person (view) or world
@@ -94,16 +109,23 @@ function WeaponParticle(weapon, name, att, left)
     if name ~= "MuzzleFlash" or not weapon.GhostsMuzzleFX or weapon.GhostsHideMuzzleFlash then return end
 
     if SERVER then
+        if weapon.m_MPShotBatch ~= nil and not game.SinglePlayer() then
+            weapon.m_MPShotBatch.flashKind = 0
+            weapon.m_MPShotBatch.flashLeft = (left == true)
+            return
+        end
         local filter = RecipientFilter()
         filter:AddPVS(weapon:GetPos())
         local owner = weapon:GetOwner()
         if not game.SinglePlayer() and IsValid(owner) and owner:IsPlayer() then
             filter:RemovePlayer(owner)
         end
-        net.Start(NET_FLASH, true)
-        net.WriteEntity(weapon)
-        net.WriteBool(left == true)
-        net.Send(filter)
+        if filter:GetCount() > 0 then
+            net.Start(NET_FLASH, true)
+            net.WriteEntity(weapon)
+            net.WriteBool(left == true)
+            net.Send(filter)
+        end
         return
     end
 
@@ -131,7 +153,7 @@ local INHERIT_SPEED_MAX = math.sqrt(2 * GRAVITY * 64)
 local SURFACES = {[MAT_DIRT] = "dirt", [MAT_GRASS] = "grass", [MAT_FOLIAGE] = "grass", [MAT_METAL] = "metalthick",
     [MAT_GRATE] = "metalthin", [MAT_VENT] = "metalthin", [MAT_WOOD] = "wood", [MAT_SAND] = "sand", [MAT_SNOW] = "snow",
     [MAT_SLOSH] = "mud"}
-local EXTRA_DATA = {"sentry.json", "shells_iw4.json", "shells_iw6.json", "shells_iw7.json"}
+local EXTRA_DATA = {"sentry.json", "shells_iw4.json", "shells_iw6.json", "shells_iw7.json", "strobe_iw6.json", "minigun_iw6.json"}
 -- one-shot sounds in an effect
 local SOUND_LEVEL, SOUND_VOLUME = 55, 0.35
 
@@ -195,15 +217,48 @@ local cvSmokeShots = CreateClientConVar("mwc_ghostsfx_smoke_shots", "4", true, f
     "Smoke kept from this many recent shots per weapon (0 = all, as in Ghosts)")
 local cvShells = CreateClientConVar("mwc_ghostsfx_shells", "1", true, false,
     "Draw the games' spent shells (MW2's, Ghosts', Infinite Warfare's)")
-local cvMaxShells = CreateClientConVar("mwc_ghostsfx_max_shells", "48", true, false,
-    "Maximum active spent shell models drawn at once", 0, 512)
+local cvMaxShells = CreateClientConVar("mwc_ghostsfx_max_shells", "32", true, false,
+    "Maximum active spent shell models drawn at once", 0, 128)
 local cvShellBlur = CreateClientConVar("mwc_ghostsfx_shell_blur", "0", true, false,
     "Draw MW2's 5x motion-blur duplicate shell models in first person (expensive)", 0, 1)
 local cvMaxLights = CreateClientConVar("mwc_ghostsfx_max_lights", "1", true, false,
     "Maximum simultaneous muzzle dynamic lights (0 = unlimited, 1 = fastest)", 0, 8)
 
-local SKIPPED_TARGETS = {_rt_WaterReflection = true, _rt_WaterRefraction = true}
-local SHELL_DRAW_RANGE_SQR = 1024 * 1024
+local SKIPPED_TARGETS = {_rt_waterreflection = true, _rt_waterrefraction = true}
+local SHELL_DRAW_RANGE_SQR = 450 * 450
+local SHELL_STEP_INTERVAL = 1 / 60
+local LIGHT_UPDATE_INTERVAL = 1 / 60
+local nextLightUpdate = 0
+local shellOpt = {
+    remoteRangeSqr = 500 * 500,
+    remoteInterval = 0.075,
+    maxRemote = 12,
+    maxResting = 24,
+    remoteCount = 0,
+    resting = {},
+    remoteNext = setmetatable({}, {__mode = "k"}),
+    list = {},
+    pool = {},
+    count = 0,
+    -- Native C++ VPhysics shell pool (C_PhysPropClientside)
+    physActive = {},
+    physRemoteCount = 0,
+    specs = {},
+    defaultStartAng = Angle(0, 180, 0),
+    nextSound = 0,
+    nextCleanup = 0,
+    soundRangeSqr = 260 * 260,
+    shellLife = 4.5,
+    -- Global world-smoke budget and distance LOD across all remote shooters
+    worldSmoke = {},
+    maxWorldSmoke = 6,
+    smokeRange = 1024,
+}
+
+local meshPos, meshNrm, meshTanS, meshTanT, meshUV, meshCol, meshAdv =
+    mesh.Position, mesh.Normal, mesh.TangentS, mesh.TangentT, mesh.TexCoord, mesh.Color, mesh.AdvanceVertex
+local meshBegin, meshEnd, renderSetMat = mesh.Begin, mesh.End, render.SetMaterial
+local getUnPredTime, getCurTime, getFrameNum = UnPredictedCurTime, CurTime, FrameNumber
 
 local floor, min, max, sqrt, random = math.floor, math.min, math.max, math.sqrt, math.random
 local band = bit.band
@@ -291,7 +346,7 @@ local function loadDefs()
     defs = raw and util.JSONToTable(raw) or {fx = {}}
     if not raw then ErrorNoHalt("[mwc_ghostsfx] missing " .. DATA_PATH .. "\n") end
     defs.models, defs.sounds = {}, {}
-    -- the sentry's effects and the games' shells, each from whichever add-on ships it
+    -- the sentry's effects, the games' shells and the Ghosts Vector's strobe, each from whichever add-on ships it
     for _, name in ipairs(EXTRA_DATA) do
         local extra = file.Read("data_static/mwc_ghostsfx/" .. name, "GAME")
         extra = extra and util.JSONToTable(extra)
@@ -420,23 +475,38 @@ local function viewToWorld(x, y, z)
     return vmOx + dx + (rx - dx) * k, vmOy + dy + (ry - dy) * k, vmOz + dz + (rz - dz) * k
 end
 
+local vmToWorldScratch, worldToVmScratch = Vector(), Vector()
+
 -- a point on the viewmodel -> the world point that shows at the same spot and at the same size next to the gun: depth
 -- and offsets divided by the viewmodel's scale, the depth also by the ratio of the FOVs (the gun's is narrower)
 local function viewmodelToWorld(pos)
-    local origin, forward = Vector(vmOx, vmOy, vmOz), Vector(vmFx, vmFy, vmFz)
-    local rel = pos - origin
-    local depth = rel:Dot(forward)
+    local rx, ry, rz = pos.x - vmOx, pos.y - vmOy, pos.z - vmOz
+    local depth = rx * vmFx + ry * vmFy + rz * vmFz
     local k = tan(rad(worldFov * 0.5)) / tan(rad(vmFov * 0.5))
-    return origin + (forward * (depth / k) + (rel - forward * depth)) / VIEWMODEL_SCALE
+    local dx, dy, dz = vmFx * depth, vmFy * depth, vmFz * depth
+    local invScale = 1 / VIEWMODEL_SCALE
+    local depthTerm = depth / k
+    vmToWorldScratch:SetUnpacked(
+        vmOx + (vmFx * depthTerm + (rx - dx)) * invScale,
+        vmOy + (vmFy * depthTerm + (ry - dy)) * invScale,
+        vmOz + (vmFz * depthTerm + (rz - dz)) * invScale
+    )
+    return vmToWorldScratch
 end
 
 -- and back: where a first-person shell in the world is drawn in the viewmodel's pass, at VIEWMODEL_SCALE
-local function worldToViewmodel(pos)
-    local origin, forward = Vector(vmOx, vmOy, vmOz), Vector(vmFx, vmFy, vmFz)
-    local rel = pos - origin
-    local depth = rel:Dot(forward)
+local function worldToViewmodelXYZ(px, py, pz)
+    local rx, ry, rz = px - vmOx, py - vmOy, pz - vmOz
+    local depth = rx * vmFx + ry * vmFy + rz * vmFz
     local k = tan(rad(worldFov * 0.5)) / tan(rad(vmFov * 0.5))
-    return origin + (forward * (depth * k) + (rel - forward * depth)) * VIEWMODEL_SCALE
+    local dx, dy, dz = vmFx * depth, vmFy * depth, vmFz * depth
+    local depthTerm = depth * k
+    worldToVmScratch:SetUnpacked(
+        vmOx + (vmFx * depthTerm + (rx - dx)) * VIEWMODEL_SCALE,
+        vmOy + (vmFy * depthTerm + (ry - dy)) * VIEWMODEL_SCALE,
+        vmOz + (vmFz * depthTerm + (rz - dz)) * VIEWMODEL_SCALE
+    )
+    return worldToVmScratch
 end
 
 -- the resting effect for a shell landing on what tr hit: the game's take for that surface where it has one
@@ -454,6 +524,8 @@ local function pooledModel(path)
     ent:SetNoDraw(true)
     ent:DrawShadow(false)
     ent:DestroyShadow()
+    ---@diagnostic disable-next-line: param-type-mismatch
+    ent:RemoveEFlags(EFL_USE_PARTITION_WHEN_NOT_SOLID)
     modelPool[path] = ent
     return ent
 end
@@ -473,6 +545,297 @@ end
 local startEffect
 local extendedInit, extendedPosition, extendedVelocity, extendedStep, releaseParticle, drawModelParticle, runnerFrame
 local modelCount = 0
+
+function shellOpt.isOwnSource(source)
+    if not IsValid(source) then return false end
+    local lp = LocalPlayer()
+    if source == lp then return true end
+    return source.GetOwner and source:GetOwner() == lp or false
+end
+
+function shellOpt.evictOldestResting()
+    local resting = shellOpt.resting
+    while #resting > 0 do
+        local old = table.remove(resting, 1)
+        if old and not old.died and old.model then
+            old.died = true
+            return true
+        end
+    end
+    return false
+end
+
+function shellOpt.order(a, b) return a.key < b.key end
+
+function shellOpt.nonBlurModelPath(assetKey)
+    if not assetKey or not defs or not defs.models then return nil end
+    local baseKey = string.gsub(assetKey, "_blur$", "")
+    return defs.models[baseKey] or defs.models[assetKey]
+end
+
+function shellOpt.collectRestingSounds(impName)
+    local sounds = {}
+    if not impName or not defs or not defs.fx or not defs.sounds then return sounds end
+    local function findSound(fxName)
+        local d = defs.fx[fxName]
+        if not d or not d.e then return nil end
+        for _, el in ipairs(d.e) do
+            if el.t == "s" and el.assets and el.assets[1] then
+                return defs.sounds[el.assets[1]]
+            end
+        end
+        return nil
+    end
+    sounds.default = findSound(impName)
+    for _, surf in pairs(SURFACES) do
+        if not sounds[surf] then
+            sounds[surf] = findSound(impName .. "_" .. surf)
+        end
+    end
+    sounds.water = findSound(impName .. "_water")
+    return sounds
+end
+
+function shellOpt.inferWorldRestingName(fxName, modelPath)
+    if not fxName then return nil end
+    local prefix = string.match(fxName, "^(iw%d+):")
+    if not prefix then return nil end
+    local base = prefix == "iw4" and "iw4:shellejects/" or (prefix .. ":fx/shellejects/")
+    local suffix = "rifle_resting"
+    if modelPath and string.find(modelPath, "bullet_chain", 1, true) then
+        suffix = "saw_link_resting"
+    elseif modelPath and string.find(modelPath, "shotgun", 1, true) then
+        suffix = "shotgun_resting"
+    elseif modelPath and string.find(modelPath, "pistol", 1, true) then
+        suffix = "pistol_resting"
+    end
+    local candidate = base .. suffix
+    if prefix == "iw4" or (defs and defs.fx and defs.fx[candidate]) then
+        return candidate
+    end
+    local fallback = prefix .. ":fx/shellejects/rifle_resting"
+    if defs and defs.fx and defs.fx[fallback] then return fallback end
+    return nil
+end
+
+function shellOpt.resolveSpec(name)
+    local cached = shellOpt.specs[name]
+    if cached ~= nil then return cached end
+    local out = {}
+    local fxTable = defs and defs.fx
+    local def = fxTable and fxTable[name]
+    if not fxTable or not def or not def.e then
+        shellOpt.specs[name] = false
+        return false
+    end
+
+    local function extractItem(fxName, depth)
+        if depth > 4 then return end
+        local d = fxTable[fxName]
+        if not d or not d.e then return end
+        for _, el in ipairs(d.e) do
+            if el.t == "m" and el.assets and el.assets[1] then
+                local imp = el.imp
+                local modelPath = shellOpt.nonBlurModelPath(el.assets[1])
+                local impDef = imp and fxTable[imp]
+                if impDef and impDef.e then
+                    for _, re in ipairs(impDef.e) do
+                        if re.t == "m" and re.assets and re.assets[1] then
+                            modelPath = shellOpt.nonBlurModelPath(re.assets[1]) or modelPath
+                            break
+                        end
+                    end
+                end
+                if modelPath then
+                    local impName = imp or shellOpt.inferWorldRestingName(fxName, modelPath)
+                    local isShotgun = string.find(modelPath, "shotgun", 1, true) ~= nil
+                    local isLink = string.find(modelPath, "bullet_chain", 1, true) ~= nil
+                    local v0x = (el.v and el.v[1] and el.v[1][7]) or 0.1
+                    local baseSpd = math.Clamp(math.abs(v0x) * 1000, 30, 140)
+                    local startAng = shellOpt.defaultStartAng
+                    if el.ang then
+                        local ap = (el.ang[1] and el.ang[1][1]) or 0
+                        local ay = (el.ang[2] and el.ang[2][1]) or 0
+                        local ar = (el.ang[3] and el.ang[3][1]) or 0
+                        startAng = Angle(math.deg(ap), math.deg(ay), math.deg(ar))
+                    end
+                    out[#out + 1] = {
+                        model = modelPath,
+                        startAng = startAng,
+                        mins = isShotgun and Vector(-0.45, -1.1, -0.45)
+                            or isLink and Vector(-0.5, -0.7, -0.3)
+                            or Vector(-0.35, -0.85, -0.35),
+                        maxs = isShotgun and Vector(0.45, 1.1, 0.45)
+                            or isLink and Vector(0.5, 0.7, 0.3)
+                            or Vector(0.35, 0.85, 0.35),
+                        speedMin = isLink and 32 or math.max(baseSpd * 0.85, 75),
+                        speedMax = isLink and 58 or math.max(baseSpd * 1.25, 115),
+                        upMin = isLink and 18 or 22,
+                        upMax = isLink and 38 or 48,
+                        sounds = shellOpt.collectRestingSounds(impName),
+                    }
+                    return
+                end
+            elseif el.t == "r" and el.fx and el.fx[1] then
+                local before = #out
+                extractItem(el.fx[1], depth + 1)
+                if #out > before and el.imp and (not out[#out].sounds or not out[#out].sounds.default) then
+                    out[#out].sounds = shellOpt.collectRestingSounds(el.imp)
+                end
+            end
+        end
+    end
+
+    extractItem(name, 0)
+    if #out == 0 then
+        shellOpt.specs[name] = false
+        return false
+    end
+    shellOpt.specs[name] = out
+    return out
+end
+
+function shellOpt.onCollide(ent, data)
+    if not IsValid(ent) or not data or data.Speed < 22 then return end
+    local bounces = (ent._mwcBounces or 0) + 1
+    ent._mwcBounces = bounces
+
+    if bounces <= 2 then
+        local now = getUnPredTime()
+        if now >= shellOpt.nextSound then
+            local spec = ent._mwcSpec
+            if spec and spec.sounds then
+                local canHear = not ent._mwcRemote
+                if not canHear then
+                    local eye = EyePos()
+                    local hp = data.HitPos
+                    local dx, dy, dz = hp.x - eye.x, hp.y - eye.y, hp.z - eye.z
+                    canHear = (dx * dx + dy * dy + dz * dz) <= shellOpt.soundRangeSqr
+                end
+                if canHear then
+                    local sd = data.TheirSurfaceProps and util.GetSurfaceData(data.TheirSurfaceProps)
+                    local surf = sd and SURFACES[sd.material]
+                    local snd = (surf and spec.sounds[surf]) or spec.sounds.default
+                    if snd then
+                        shellOpt.nextSound = now + 0.035
+                        playSound(snd, data.HitPos)
+                    end
+                end
+            end
+        end
+    elseif data.Speed < 35 then
+        local phys = ent:GetPhysicsObject()
+        if IsValid(phys) then phys:Sleep() end
+    end
+end
+
+function shellOpt.spawnPhys(spec, pos, ang, vel, spin, isRemote, now)
+    local maxShells = min(64, max(0, cvMaxShells:GetInt()))
+    if maxShells <= 0 then return end
+
+    local active = shellOpt.physActive
+    local recycleIdx
+
+    if isRemote and shellOpt.physRemoteCount >= shellOpt.maxRemote then
+        for i = 1, #active do
+            if active[i].remote then
+                recycleIdx = i
+                break
+            end
+        end
+        if not recycleIdx then return end
+    elseif #active >= maxShells then
+        if not isRemote then
+            for i = 1, #active do
+                if active[i].remote then
+                    recycleIdx = i
+                    break
+                end
+            end
+        end
+        recycleIdx = recycleIdx or 1
+    end
+
+    local ent
+    if recycleIdx then
+        local old = table.remove(active, recycleIdx)
+        if old then
+            if old.remote then
+                shellOpt.physRemoteCount = max(0, shellOpt.physRemoteCount - 1)
+            end
+            if IsValid(old.ent) then
+                if old.ent._mwcModel == spec.model then
+                    ent = old.ent
+                else
+                    old.ent:Remove()
+                end
+            end
+        end
+    end
+
+    if not IsValid(ent) then
+        ent = ents.CreateClientProp(spec.model)
+        if not IsValid(ent) then return end
+        ent:SetPos(pos)
+        ent:SetAngles(ang)
+        ent:Spawn()
+        ent:DrawShadow(false)
+        ent:DestroyShadow()
+        ---@diagnostic disable-next-line: param-type-mismatch
+        ent:SetCollisionGroup(COLLISION_GROUP_DEBRIS)
+        ent:PhysicsInitBox(spec.mins, spec.maxs)
+        ent:SetMoveType(MOVETYPE_VPHYSICS)
+        ent:AddCallback("PhysicsCollide", shellOpt.onCollide)
+        ent._mwcModel = spec.model
+        local phys = ent:GetPhysicsObject()
+        if IsValid(phys) then
+            phys:SetMaterial("gmod_silent")
+            phys:SetMass(0.05)
+            phys:SetDamping(0.18, 0.35)
+        end
+    end
+
+    ent._mwcSpec = spec
+    ent._mwcBounces = 0
+    ent._mwcRemote = isRemote
+
+    local phys = ent:GetPhysicsObject()
+    if IsValid(phys) then
+        phys:SetPos(pos)
+        phys:SetAngles(ang)
+        phys:SetVelocity(vel)
+        phys:SetAngleVelocityInstantaneous(spin)
+        phys:Wake()
+    else
+        ent:SetPos(pos)
+        ent:SetAngles(ang)
+    end
+
+    if isRemote then
+        shellOpt.physRemoteCount = shellOpt.physRemoteCount + 1
+    end
+    active[#active + 1] = {ent = ent, die = now + shellOpt.shellLife, remote = isRemote}
+end
+
+function shellOpt.cleanupPhys(now, forceAll)
+    local active = shellOpt.physActive
+    local i = 1
+    while i <= #active do
+        local s = active[i]
+        if forceAll or not IsValid(s.ent) or now >= s.die then
+            if IsValid(s.ent) then s.ent:Remove() end
+            if s.remote then
+                shellOpt.physRemoteCount = max(0, shellOpt.physRemoteCount - 1)
+            end
+            table.remove(active, i)
+        else
+            i = i + 1
+        end
+    end
+    if forceAll then
+        shellOpt.physRemoteCount = 0
+    end
+end
 
 local function stopped(inst)
     local control = inst.control or inst
@@ -588,13 +951,23 @@ local function spawnElement(inst, el, now, sparkIndex)
             if ctrl.spawnedShell then return end
             ctrl.spawnedShell = true
         end
+        local isRemote = not inst.follows and not shellOpt.isOwnSource(inst.source)
+        if isRemote and shellOpt.remoteCount >= shellOpt.maxRemote then return end
         local maxModels = min(MAX_MODELS, max(0, cvMaxShells:GetInt()))
-        if modelCount >= maxModels then return end
+        if maxModels <= 0 then return end
+        if modelCount >= maxModels then
+            if isRemote or not shellOpt.evictOldestResting() then return end
+        end
         local path = defs.models[el.assets[random(#el.assets)]]
         if not path then return end
         p.model = pooledModel(path)
         if not p.model then return end
+        p.modelKey = path
         modelCount = modelCount + 1
+        if isRemote then
+            p.remoteModel = true
+            shellOpt.remoteCount = shellOpt.remoteCount + 1
+        end
     else
         local pick = random(#el.mats)
         p.mat, p.kind = el.mats[pick], el.kinds[pick]
@@ -675,30 +1048,32 @@ end
 -- is (one light and one smoke cadence per source)
 function Play(name, ent, attachment, isView, scale, source)
     if not cvEnable:GetBool() then return end
-    loadDefs()
-    local def = defs.fx[name]
+    local loaded = loadDefs()
+    local def = loaded and loaded.fx and loaded.fx[name]
     if not def then return end
     local fr
     local bone, offset = mwc_utils.MovedAttachmentBone(ent, attachment)
     if bone then
-        fr = {ent = ent, bone = bone, offset = offset, update = boneUpdate}
+        fr = {ent = ent, bone = bone, offset = offset, update = boneUpdate, px = 0, py = 0, pz = 0}
     else
         local e, id = findAttachment(ent, attachment)
         if not id then return end
-        fr = {ent = e, id = id, update = attachmentUpdate}
+        fr = {ent = e, id = id, update = attachmentUpdate, px = 0, py = 0, pz = 0}
     end
     if not frameValid(fr) then return end
     source = source or ent
 
     local lit = true
+    local smokeDist = 0
     if not isView then
         local visible, dist = inFront(fr.px, fr.py, fr.pz, def.r or 256)
         if not visible then return end
         lit = dist <= LIGHT_RANGE
+        smokeDist = dist
     end
 
     local now = UnPredictedCurTime()
-    local linger = now >= (lingerNext[source] or 0)
+    local linger = (isView or smokeDist <= shellOpt.smokeRange) and now >= (lingerNext[source] or 0)
     local shot
     if linger and not def.e[1].extended then
         lingerNext[source] = now + LINGER_INTERVAL
@@ -722,6 +1097,20 @@ function Play(name, ent, attachment, isView, scale, source)
                 end
             end
         end
+        -- Global cap on simultaneous world smoke shots across all remote shooters
+        if not isView then
+            local ws = shellOpt.worldSmoke
+            while ws[1] and ws[1].live <= 0 and now - ws[1].born > 0.1 do table.remove(ws, 1) end
+            ws[#ws + 1] = shot
+            local keptWorld = 0
+            for i = #ws, 1, -1 do
+                local s = ws[i]
+                if not s.fade then
+                    keptWorld = keptWorld + 1
+                    if keptWorld > shellOpt.maxWorldSmoke then s.fade = now end
+                end
+            end
+        end
     end
     local inst = {frame = fr, view = isView, scale = scale or 1, source = source,
         linger = linger, lit = lit, shot = shot, attached = true}
@@ -738,8 +1127,8 @@ end
 -- velocity: what the effect's physics models start with on top of their own (a shell's resting shell drops in moving)
 function PlayAt(name, pos, ang, scale, source, velocity)
     if not cvEnable:GetBool() then return end
-    loadDefs()
-    local def = defs.fx[name]
+    local loaded = loadDefs()
+    local def = loaded and loaded.fx and loaded.fx[name]
     if not def then return end
     local visible, dist = inFront(pos.x, pos.y, pos.z, def.r or 256)
     if not visible then return end
@@ -752,26 +1141,58 @@ end
 -- clients play world effects where they are
 PlayWorld = PlayAt
 
--- A spent shell: the game's shell eject effect `name` at an ejection port. view: pos and ang are on the viewmodel (the
--- effect plays where that shows in the world, held in the camera's frame); otherwise in the world. source: the weapon
+-- A spent shell: spawned as a native C++ VPhysics clientside prop (C_PhysPropClientside) using the
+-- game's own CoD shell .mdl and surface-matched clink sounds, avoiding per-frame Lua SetupBones/DrawModel
+-- and util.TraceLine physics overhead.
 function PlayShell(name, pos, ang, view, source)
     if not cvEnable:GetBool() or not cvShells:GetBool() then return end
     loadDefs()
-    local def = defs.fx[name]
-    if not def then return end
-    local fr
+    local specs = shellOpt.resolveSpec(name)
+    if not specs then return end
+
+    local now = getUnPredTime()
+    local spawnPos, spawnAng, baseVel, isRemote
     if view then
-        local world = viewmodelToWorld(pos)
-        local localPos, localAng = WorldToLocal(world, ang, camOrigin, camAngles)
-        fr = {localPos = localPos, localAng = localAng, update = cameraUpdate}
-        frameValid(fr)
+        local wp = viewmodelToWorld(pos)
+        local fwd = ang:Forward()
+        spawnPos = Vector(wp.x + fwd.x * 1.5, wp.y + fwd.y * 1.5, wp.z + fwd.z * 1.5)
+        spawnAng = ang
+        local lp = LocalPlayer()
+        baseVel = IsValid(lp) and lp:GetVelocity() * 0.85 or vector_origin
+        isRemote = false
     else
-        if not inFront(pos.x, pos.y, pos.z, def.r or 256) then return end
-        fr = angleFrame(pos, ang)
+        local own = shellOpt.isOwnSource(source)
+        isRemote = not own
+        if isRemote then
+            local eye = EyePos()
+            local dx, dy, dz = pos.x - eye.x, pos.y - eye.y, pos.z - eye.z
+            if dx * dx + dy * dy + dz * dz > shellOpt.remoteRangeSqr then return end
+            local key = source or name
+            if now < (shellOpt.remoteNext[key] or 0) then return end
+            shellOpt.remoteNext[key] = now + shellOpt.remoteInterval
+        end
+        if not inFront(pos.x, pos.y, pos.z, 256) then return end
+        spawnPos = pos
+        spawnAng = ang
+        local owner = IsValid(source) and source.GetOwner and source:GetOwner()
+        baseVel = IsValid(owner) and owner:GetVelocity() * 0.85 or vector_origin
     end
-    local inst = {frame = fr, view = false, scale = 1, source = source, linger = true, lit = false, follows = view}
-    startEffect(name, inst, UnPredictedCurTime())
-    return inst
+
+    local fwd, right, up = spawnAng:Forward(), spawnAng:Right(), spawnAng:Up()
+    for i = 1, #specs do
+        local spec = specs[i]
+        local spd = spec.speedMin + random() * (spec.speedMax - spec.speedMin)
+        local side = (random() - 0.5) * 28
+        local lift = spec.upMin + random() * (spec.upMax - spec.upMin)
+        local vel = Vector(
+            baseVel.x + fwd.x * spd + right.x * side + up.x * lift,
+            baseVel.y + fwd.y * spd + right.y * side + up.y * lift,
+            baseVel.z + fwd.z * spd + right.z * side + up.z * lift
+        )
+        local spin = Vector((random() - 0.5) * 1100, (random() - 0.5) * 1600, (random() - 0.5) * 900)
+        local _, modelAng = LocalToWorld(vector_origin, spec.startAng or shellOpt.defaultStartAng, vector_origin, spawnAng)
+        shellOpt.spawnPhys(spec, spawnPos, modelAng, vel, spin, isRemote, now)
+    end
 end
 net.Receive(NET_WORLD, function()
     local name, pos, ang = net.ReadString(), net.ReadVector(), net.ReadAngle()
@@ -886,43 +1307,88 @@ end
 -- Extra IW6 emitter types used by sentries. Old muzzle definitions use the scalar path above.
 -- IW6 velocities are units/ms, angles radians, angular velocities radians/ms.
 -- Source traces substitute for IW6's particle/model collision solver; these are cosmetic only.
-local function graph(p, samples, u, velocityGraph)
-    if not samples or #samples == 0 then return Vector() end
-    local n = #samples - 1
+local function graphXYZ(p, samples, u, velocityGraph)
+    if not samples then return 0, 0, 0 end
+    local countSamples = #samples
+    if countSamples == 0 then return 0, 0, 0 end
+    local n = countSamples - 1
     local i, f = sample(n, u)
     local a, b = samples[i], samples[i + 1] or samples[i]
-    local off = velocityGraph and 6 or 0
     local k = velocityGraph and 1000 * p.scale or p.lifeMs / max(n, 1) * p.scale
-    local values = {}
-    for axis, rand in ipairs({p.rvx, p.rvy, p.rvz}) do
-        local av = a[off + axis] + rand * a[off + axis + 3]
-        values[axis] = (av + (b[off + axis] + rand * b[off + axis + 3] - av) * f) * k
+    local ax, ay, az
+    if velocityGraph then
+        ax = a[7] + p.rvx * a[10]
+        ay = a[8] + p.rvy * a[11]
+        az = a[9] + p.rvz * a[12]
+        return (ax + (b[7] + p.rvx * b[10] - ax) * f) * k,
+            (ay + (b[8] + p.rvy * b[11] - ay) * f) * k,
+            (az + (b[9] + p.rvz * b[12] - az) * f) * k
     end
-    return Vector(values[1], values[2], values[3])
+    ax = a[1] + p.rvx * a[4]
+    ay = a[2] + p.rvy * a[5]
+    az = a[3] + p.rvz * a[6]
+    return (ax + (b[1] + p.rvx * b[4] - ax) * f) * k,
+        (ay + (b[2] + p.rvy * b[5] - ay) * f) * k,
+        (az + (b[3] + p.rvz * b[6] - az) * f) * k
 end
 
-local function orientedGraph(p, u, velocityGraph)
+local function axesXYZ(fr, vx, vy, vz)
+    return fr.fx * vx + fr.lx * vy + fr.ux * vz,
+        fr.fy * vx + fr.ly * vy + fr.uy * vz,
+        fr.fz * vx + fr.lz * vy + fr.uz * vz
+end
+
+local function orientedGraphXYZ(p, u, velocityGraph)
     local el, fr = p.el, p.frame
-    local v = el.motionFlags.hasLocalVelocityGraph and graph(p, el.v, u, velocityGraph) or Vector()
+    local vx, vy, vz = 0, 0, 0
+    if el.motionFlags.hasLocalVelocityGraph then
+        vx, vy, vz = graphXYZ(p, el.v, u, velocityGraph)
+    end
     -- Offset-relative motion radiates along the sampled sphere/cylinder spawn offset.
-    if p.offsetAxes then v = axes(p.offsetAxes, v) end
-    if el.motionFlags.runRelativeTo ~= "world" then v = axes(fr, v) end
-    if el.motionFlags.hasWorldVelocityGraph then v = v + graph(p, el.vw, u, velocityGraph) end
-    return v
+    if p.offsetAxes then vx, vy, vz = axesXYZ(p.offsetAxes, vx, vy, vz) end
+    if el.motionFlags.runRelativeTo ~= "world" then vx, vy, vz = axesXYZ(fr, vx, vy, vz) end
+    if el.motionFlags.hasWorldVelocityGraph then
+        local wx, wy, wz = graphXYZ(p, el.vw, u, velocityGraph)
+        vx, vy, vz = vx + wx, vy + wy, vz + wz
+    end
+    return vx, vy, vz
+end
+
+local function extendedPositionXYZ(p, u, age)
+    local pp = p.physPos
+    if pp then
+        if not p.resting and p.physVel and p.physTime then
+            local dt = min(max(getUnPredTime() - p.physTime, 0), 0.033)
+            if dt > 0 then
+                local pv = p.physVel
+                return pp.x + pv.x * dt, pp.y + pv.y * dt, pp.z + pv.z * dt - 0.5 * p.grav * dt * dt
+            end
+        end
+        return pp.x, pp.y, pp.z
+    end
+    local fr = p.frame
+    local px = fr.px + fr.fx * p.ox + fr.lx * p.oy + fr.ux * p.oz
+    local py = fr.py + fr.fy * p.ox + fr.ly * p.oy + fr.uy * p.oz
+    local pz = fr.pz + fr.fz * p.ox + fr.lz * p.oy + fr.uz * p.oz
+    local gx, gy, gz = orientedGraphXYZ(p, u, false)
+    return px + gx, py + gy, pz + gz - 0.5 * p.grav * age * age
+end
+
+local function extendedVelocityXYZ(p, u, age)
+    local pv = p.physVel
+    if pv then return pv.x, pv.y, pv.z end
+    local vx, vy, vz = orientedGraphXYZ(p, u, true)
+    return vx, vy, vz - p.grav * age
 end
 
 function extendedPosition(p, u, age)
     if p.physPos then return p.physPos end
-    local v = position(p.frame, p.ox, p.oy, p.oz) + orientedGraph(p, u, false)
-    v.z = v.z - 0.5 * p.grav * age * age
-    return v
+    return Vector(extendedPositionXYZ(p, u, age))
 end
 
 function extendedVelocity(p, u, age)
     if p.physVel then return p.physVel end
-    local v = orientedGraph(p, u, true)
-    v.z = v.z - p.grav * age
-    return v
+    return Vector(extendedVelocityXYZ(p, u, age))
 end
 
 function extendedInit(p, inst)
@@ -939,11 +1405,12 @@ function extendedInit(p, inst)
         p.followTrace = el.motionFlags.useCollision
         p.filter = {inst.source, IsValid(inst.source) and inst.source.GetOwner and inst.source:GetOwner() or nil}
     elseif el.t == "f" or el.motionFlags.useCollision or el.motionFlags.useModelPhysics then
-        p.physPos = extendedPosition(p, 0, 0)
-        p.physVel = orientedGraph(p, 0, true)
+        p.physPos = Vector(extendedPositionXYZ(p, 0, 0))
+        local vx, vy, vz = orientedGraphXYZ(p, 0, true)
+        p.physVel = Vector(vx, vy, vz)
         -- the graph's own velocity, which each step follows the changes of; what the effect inherits comes on top
-        p.lastGraph = Vector(p.physVel)
-        if inst.velocity then p.physVel = p.physVel + inst.velocity end
+        p.lastGraphX, p.lastGraphY, p.lastGraphZ = vx, vy, vz
+        if inst.velocity then p.physVel:Add(inst.velocity) end
         p.physTime = p.born
         p.bounce = math.Clamp(rnd(el.reflect), 0, 1)
         p.collision = true
@@ -978,6 +1445,10 @@ function releaseParticle(p)
     if p.model then
         p.model = nil
         modelCount = max(0, modelCount - 1)
+        if p.remoteModel then
+            p.remoteModel = nil
+            shellOpt.remoteCount = max(0, shellOpt.remoteCount - 1)
+        end
     end
 end
 
@@ -994,7 +1465,7 @@ function runnerFrame(inst, el, fr, ox, oy, oz, now)
         if p.control.kill or not frameValid(p.frame) then frame.ok = false return end
         local age = math.Clamp(UnPredictedCurTime() - p.born, 0, p.life)
         extendedStep(p, p.born + age)
-        frame.px, frame.py, frame.pz = extendedPosition(p, age / p.life, age):Unpack()
+        frame.px, frame.py, frame.pz = extendedPositionXYZ(p, age / p.life, age)
         frame.ok = true
     end
     frameValid(child)
@@ -1009,19 +1480,32 @@ local function expireParticle(p, now)
     releaseParticle(p)
 end
 
+local followStartScratch, followEndScratch = Vector(), Vector()
+local followTraceOut = {}
+local followTraceTbl = {mask = SHELL_MASK, collisiongroup = COLLISION_GROUP_DEBRIS, output = followTraceOut}
+
 -- a first-person shell: traced along its path in the world; where it touches, it's gone and its resting effect starts
 -- (IW's view shells all die on touch)
 local function followStep(p, now)
+    local lastTime = p.lastStep
+    if lastTime and now - lastTime < SHELL_STEP_INTERVAL then return end
     local age = math.Clamp(now - p.born, 0, p.life)
-    local pos = extendedPosition(p, age / p.life, age)
-    local last, lastTime = p.lastPos, p.lastStep
-    p.lastPos, p.lastStep = pos, now
-    if not last or not p.followTrace then return end
-    local tr = util.TraceLine({start = last, endpos = pos, mask = SHELL_MASK, filter = p.filter,
-        collisiongroup = COLLISION_GROUP_DEBRIS})
+    local px, py, pz = extendedPositionXYZ(p, age / p.life, age)
+    local lx, ly, lz = p.lastX, p.lastY, p.lastZ
+    p.lastX, p.lastY, p.lastZ, p.lastStep = px, py, pz, now
+    if not lx or not p.followTrace then return end
+    followStartScratch:SetUnpacked(lx, ly, lz)
+    followEndScratch:SetUnpacked(px, py, pz)
+    followTraceTbl.start = followStartScratch
+    followTraceTbl.endpos = followEndScratch
+    followTraceTbl.filter = p.filter
+    ---@diagnostic disable-next-line: param-type-mismatch
+    util.TraceLine(followTraceTbl)
+    local tr = followTraceOut
     if not tr.Hit or tr.StartSolid then return end
     if p.el.imp then
-        local velocity = (pos - last) / math.max(now - (lastTime or now), 0.001)
+        local invDt = 1 / math.max(now - (lastTime or now), 0.001)
+        local velocity = Vector((px - lx) * invDt, (py - ly) * invDt, (pz - lz) * invDt)
         if velocity:Length() > INHERIT_SPEED_MAX then velocity = velocity:GetNormalized() * INHERIT_SPEED_MAX end
         PlayAt(impactEffect(p.el.imp, tr), tr.HitPos + tr.HitNormal * 0.05, tr.HitNormal:Angle(), p.scale, p.source,
             velocity)
@@ -1038,18 +1522,21 @@ local shellTraceTbl = {collisiongroup = COLLISION_GROUP_DEBRIS, output = shellTr
 
 function extendedStep(p, now)
     if p.follows then return followStep(p, now) end
-    if not p.physPos or p.resting or now <= p.physTime then return end
+    if not p.physPos or p.resting or now - p.physTime < SHELL_STEP_INTERVAL then return end
     -- At most two swept steps per frame (60 Hz cadence) so FPS dips never trigger a trace spiral.
     local elapsed = min(now - p.physTime, 0.1)
     local steps = min(2, max(1, math.ceil(elapsed * 60)))
     local dt = elapsed / steps
     for _ = 1, steps do
         local t = p.physTime + dt
-        local v = orientedGraph(p, math.Clamp((t - p.born) / p.life, 0, 1), true)
-        p.physVel = p.physVel + (v - p.lastGraph)
-        p.lastGraph = v
-        if p.boostEnd and t < p.boostEnd then p.physVel = p.physVel * (1 + p.boost * dt) end
-        local pp, pv = p.physPos, p.physVel
+        local vx, vy, vz = orientedGraphXYZ(p, math.Clamp((t - p.born) / p.life, 0, 1), true)
+        local pv = p.physVel
+        pv.x = pv.x + (vx - p.lastGraphX)
+        pv.y = pv.y + (vy - p.lastGraphY)
+        pv.z = pv.z + (vz - p.lastGraphZ)
+        p.lastGraphX, p.lastGraphY, p.lastGraphZ = vx, vy, vz
+        if p.boostEnd and t < p.boostEnd then pv:Mul(1 + p.boost * dt) end
+        local pp = p.physPos
         shellNextPos:SetUnpacked(
             pp.x + pv.x * dt,
             pp.y + pv.y * dt,
@@ -1090,6 +1577,13 @@ function extendedStep(p, now)
                 p.restAge = max(t - p.born, 0)
                 p.restNormal = tr.StartSolid and Vector(0, 0, 1) or Vector(tr.HitNormal)
                 p.physVel = Vector()
+                if p.model and not p.follows then
+                    local resting = shellOpt.resting
+                    resting[#resting + 1] = p
+                    while #resting > shellOpt.maxResting do
+                        shellOpt.evictOldestResting()
+                    end
+                end
                 break
             end
         else
@@ -1110,6 +1604,7 @@ local function lyingFlat(ang, normal)
 end
 
 local shellAngScratch = Angle()
+local followFwdScratch, followUpScratch = Vector(), Vector()
 
 -- model: the clientside model to draw it with (the particle's own by default)
 function drawModelParticle(p, pos, age, r, g, b, alpha, scale, model)
@@ -1123,7 +1618,9 @@ function drawModelParticle(p, pos, age, r, g, b, alpha, scale, model)
         local base = p.baseAng
         if p.follows then
             local fr = p.frame
-            base = Vector(fr.fx, fr.fy, fr.fz):AngleEx(Vector(fr.ux, fr.uy, fr.uz))
+            followFwdScratch:SetUnpacked(fr.fx, fr.fy, fr.fz)
+            followUpScratch:SetUnpacked(fr.ux, fr.uy, fr.uz)
+            base = followFwdScratch:AngleEx(followUpScratch)
         end
         _, ang = LocalToWorld(vector_origin, shellAngScratch, vector_origin, base)
         if p.restNormal then
@@ -1187,20 +1684,80 @@ local NRM, TGS, TGT = Vector(), Vector(), Vector()
 local function quadOrder(a, b) return a.key < b.key end
 
 local function vertex(pos, u, v, r, g, b, a)
-    mesh.Position(pos)
-    mesh.Normal(NRM)
-    mesh.TangentS(TGS)
-    mesh.TangentT(TGT)
-    mesh.TexCoord(0, u, v)
-    mesh.Color(r, g, b, a)
-    mesh.AdvanceVertex()
+    meshPos(pos)
+    meshUV(0, u, v)
+    meshCol(r, g, b, a)
+    meshAdv()
+end
+
+local function vertexRefract(pos, u, v, r, g, b, a)
+    meshPos(pos)
+    meshNrm(NRM)
+    meshTanS(TGS)
+    meshTanT(TGT)
+    meshUV(0, u, v)
+    meshCol(r, g, b, a)
+    meshAdv()
 end
 
 local shellDrawPos = Vector()
 
--- evaluates a pass's particles into `quads`; drops the expired ones
+function shellOpt.drawBatch(n)
+    if n <= 0 then return end
+    local list = shellOpt.list
+    if n > 1 then table.sort(list, shellOpt.order) end
+    render.SuppressEngineLighting(true)
+    local lastBlend = -1
+    for i = 1, n do
+        local s = list[i]
+        local p = s.p
+        local model = p.model
+        if IsValid(model) then
+            local ang = p.restAngle
+            if not ang then
+                local age = p.restAge or s.age
+                shellAngScratch:SetUnpacked(p.startAng.p + p.spin.p * age, p.startAng.y + p.spin.y * age,
+                    p.startAng.r + p.spin.r * age)
+                _, ang = LocalToWorld(vector_origin, shellAngScratch, vector_origin, p.baseAng)
+                if p.restNormal then
+                    ang = lyingFlat(ang, p.restNormal)
+                    p.restAngle = ang
+                end
+            end
+            local sc = max(s.size * p.scale, 0.001)
+            if model.m_LastScale ~= sc then
+                model:SetModelScale(sc, 0)
+                model.m_LastScale = sc
+            end
+            shellDrawPos:SetUnpacked(s.x, s.y, s.z)
+            model:SetRenderOrigin(shellDrawPos)
+            model:SetRenderAngles(ang)
+            model:SetupBones()
+            if not p.lr or (p.resting and not p.restLit) then
+                local c = render.GetLightColor(shellDrawPos)
+                p.lr, p.lg, p.lb = math.Clamp(c.x + 0.12, 0.12, 1.25), math.Clamp(c.y + 0.12, 0.12, 1.25),
+                    math.Clamp(c.z + 0.12, 0.12, 1.25)
+                if p.resting then p.restLit = true end
+            end
+            render.SetColorModulation(math.Clamp(s.r * p.lr, 0, 1.25), math.Clamp(s.g * p.lg, 0, 1.25),
+                math.Clamp(s.b * p.lb, 0, 1.25))
+            local bl = math.Clamp(s.a, 0, 1)
+            if bl ~= lastBlend then
+                render.SetBlend(bl)
+                lastBlend = bl
+            end
+            model:DrawModel()
+        end
+    end
+    render.SetBlend(1)
+    render.SetColorModulation(1, 1, 1)
+    render.SuppressEngineLighting(false)
+end
+
+-- evaluates a pass's particles into `quads` (and visible world shells into `worldShells`); drops the expired ones
 local function build(list, now, ex, ey, ez, fx, fy, fz, hide)
     local n = 0
+    local nShells = 0
     local i = 1
     while i <= #list do
         local p = list[i]
@@ -1228,13 +1785,16 @@ local function build(list, now, ex, ey, ez, fx, fy, fz, hide)
             i = i + 1
             p.drawn = true
             if not (hide and el.follow) then
-                local lx, ly, lz = motion(p, el, u)
-                local x = fr.px + fr.fx * lx + fr.lx * ly + fr.ux * lz
-                local y = fr.py + fr.fy * lx + fr.ly * ly + fr.uy * lz
-                local z = fr.pz + fr.fz * lx + fr.lz * ly + fr.uz * lz
-                if p.grav ~= 0 then z = z - 0.5 * p.grav * age * age end
-                if el.extended then x, y, z = extendedPosition(p, u, age):Unpack() end
-                local r, g, b, a, hdr, rot, s0, s1, size = visual(p, el, u)
+                local x, y, z
+                if el.extended then
+                    x, y, z = extendedPositionXYZ(p, u, age)
+                else
+                    local lx, ly, lz = motion(p, el, u)
+                    x = fr.px + fr.fx * lx + fr.lx * ly + fr.ux * lz
+                    y = fr.py + fr.fy * lx + fr.ly * ly + fr.uy * lz
+                    z = fr.pz + fr.fz * lx + fr.lz * ly + fr.uz * lz
+                    if p.grav ~= 0 then z = z - 0.5 * p.grav * age * age end
+                end
                 if p.model then
                     -- a first-person shell in flight is drawn with the gun (DrawViewShells)
                     if p.follows then
@@ -1243,17 +1803,35 @@ local function build(list, now, ex, ey, ez, fx, fy, fz, hide)
                         local dx, dy, dz = x - ex, y - ey, z - ez
                         local distSqr = dx * dx + dy * dy + dz * dz
                         if distSqr <= SHELL_DRAW_RANGE_SQR and (distSqr <= 1024 or dx * fx + dy * fy + dz * fz > -32) then
-                            shellDrawPos:SetUnpacked(x, y, z)
-                            drawModelParticle(p, shellDrawPos, age, r, g, b, a * fade, size)
+                            local r, g, b, a, size
+                            if p.resting and p.restVisCached and u < 0.8 then
+                                r, g, b, a, size = p.rr, p.rg, p.rb, p.ra, p.rsize
+                            else
+                                local _, _, _, _
+                                r, g, b, a, _, _, _, _, size = visual(p, el, u)
+                                if p.resting and u < 0.8 then
+                                    p.rr, p.rg, p.rb, p.ra, p.rsize = r, g, b, a, size
+                                    p.restVisCached = true
+                                end
+                            end
+                            nShells = nShells + 1
+                            local s = shellOpt.pool[nShells]
+                            if not s then s = {} shellOpt.pool[nShells] = s end
+                            shellOpt.list[nShells] = s
+                            s.p, s.x, s.y, s.z, s.age = p, x, y, z, age
+                            s.r, s.g, s.b, s.a, s.size = r, g, b, a * fade, size
+                            s.key = p.modelKey or ""
                         end
                     end
                     continue
                 end
+                local r, g, b, a, hdr, rot, s0, s1 = visual(p, el, u)
                 a = a * fade
                 local dx, dy, dz = x - ex, y - ey, z - ez
                 local dist = dx * dx + dy * dy + dz * dz
                 local visible = (p.kind == KIND_ADD and a * hdr or a) > ALPHA_CULL or p.kind == KIND_REFRACT
                 if visible and (s0 > 0 or s1 > 0)
+                    and (list ~= world or dist <= 4096 or dx * fx + dy * fy + dz * fz > -64)
                     and not (p.kind == KIND_REFRACT and (p.control.gun and not cvDistortion:GetBool()
                         or dist > REFRACT_RANGE * REFRACT_RANGE)) then
                     n = n + 1
@@ -1265,15 +1843,24 @@ local function build(list, now, ex, ey, ez, fx, fy, fz, hide)
                     local sc = p.scale
                     q.s0, q.s1 = s0 * sc, (el.nonuniform and s1 or s0) * sc
                     if el.t == "f" then
-                        local dir = p.physVel:GetNormalized()
-                        q.tx, q.ty, q.tz = dir:Unpack()
-                        q.s1 = min(el.sf.sparkLength * p.scale * 0.5, p.physVel:Length() * 0.025)
+                        local pv = p.physVel
+                        local vLen = pv:Length()
+                        if vLen > 1e-6 then
+                            q.tx, q.ty, q.tz = pv.x / vLen, pv.y / vLen, pv.z / vLen
+                        else
+                            q.tx, q.ty, q.tz = fr.fx, fr.fy, fr.fz
+                        end
+                        q.s1 = min(el.sf.sparkLength * p.scale * 0.5, vLen * 0.025)
                     elseif el.t == "t" then
-                        local vx, vy, vz = velocity(p, el, u)
-                        local tx = fr.fx * vx + fr.lx * vy + fr.ux * vz
-                        local ty = fr.fy * vx + fr.ly * vy + fr.uy * vz
-                        local tz = fr.fz * vx + fr.lz * vy + fr.uz * vz
-                        if el.extended then tx, ty, tz = extendedVelocity(p, u, age):Unpack() end
+                        local tx, ty, tz
+                        if el.extended then
+                            tx, ty, tz = extendedVelocityXYZ(p, u, age)
+                        else
+                            local vx, vy, vz = velocity(p, el, u)
+                            tx = fr.fx * vx + fr.lx * vy + fr.ux * vz
+                            ty = fr.fy * vx + fr.ly * vy + fr.uy * vz
+                            tz = fr.fz * vx + fr.lz * vy + fr.uz * vz
+                        end
                         local len = sqrt(tx * tx + ty * ty + tz * tz)
                         if len < 1e-6 then tx, ty, tz, len = fr.fx, fr.fy, fr.fz, 1 end
                         q.tx, q.ty, q.tz = tx / len, ty / len, tz / len
@@ -1285,8 +1872,10 @@ local function build(list, now, ex, ey, ez, fx, fy, fz, hide)
     end
     for j = n + 1, quadCount do quads[j] = nil end
     quadCount = n
+    for j = nShells + 1, shellOpt.count do shellOpt.list[j] = nil end
+    shellOpt.count = nShells
     if n > 1 then table.sort(quads, quadOrder) end
-    return n
+    return n, nShells
 end
 
 local function emit(q, ex, ey, ez, rx, ry, rz, ux, uy, uz)
@@ -1330,15 +1919,6 @@ local function emit(q, ex, ey, ez, rx, ry, rz, ux, uy, uz)
     r, g, b = min(r, 1) * 255, min(g, 1) * 255, min(b, 1) * 255
     a = (a < 0 and 0 or a > 1 and 1 or a) * 255
 
-    -- tangent frame for Refract: s along "across", t down "along", normal toward the viewer
-    local la = sqrt(ax * ax + ay * ay + az * az)
-    local lb = sqrt(bx * bx + by * by + bz * bz)
-    if la > 0 and lb > 0 then
-        TGS:SetUnpacked(ax / la, ay / la, az / la)
-        TGT:SetUnpacked(-bx / lb, -by / lb, -bz / lb)
-        NRM:SetUnpacked(TGT.y * TGS.z - TGT.z * TGS.y, TGT.z * TGS.x - TGT.x * TGS.z, TGT.x * TGS.y - TGT.y * TGS.x)
-    end
-
     local x, y, z = q.x, q.y, q.z
     if p.eyeOffset and p.eyeOffset > 0 then
         local dx, dy, dz = ex - x, ey - y, ez - z
@@ -1350,35 +1930,52 @@ local function emit(q, ex, ey, ez, rx, ry, rz, ux, uy, uz)
     C2:SetUnpacked(x + ax + bx, y + ay + by, z + az + bz)
     C3:SetUnpacked(x + ax - bx, y + ay - by, z + az - bz)
     C4:SetUnpacked(x - ax - bx, y - ay - by, z - az - bz)
-    vertex(C1, u0, v0, r, g, b, a)
-    vertex(C2, u1, v0, r, g, b, a)
-    vertex(C3, u1, v1, r, g, b, a)
-    vertex(C4, u0, v1, r, g, b, a)
+
+    if p.kind == KIND_REFRACT then
+        -- tangent frame for Refract: s along "across", t down "along", normal toward the viewer
+        local la = sqrt(ax * ax + ay * ay + az * az)
+        local lb = sqrt(bx * bx + by * by + bz * bz)
+        if la > 0 and lb > 0 then
+            TGS:SetUnpacked(ax / la, ay / la, az / la)
+            TGT:SetUnpacked(-bx / lb, -by / lb, -bz / lb)
+            NRM:SetUnpacked(TGT.y * TGS.z - TGT.z * TGS.y, TGT.z * TGS.x - TGT.x * TGS.z, TGT.x * TGS.y - TGT.y * TGS.x)
+        end
+        vertexRefract(C1, u0, v0, r, g, b, a)
+        vertexRefract(C2, u1, v0, r, g, b, a)
+        vertexRefract(C3, u1, v1, r, g, b, a)
+        vertexRefract(C4, u0, v1, r, g, b, a)
+    else
+        vertex(C1, u0, v0, r, g, b, a)
+        vertex(C2, u1, v0, r, g, b, a)
+        vertex(C3, u1, v1, r, g, b, a)
+        vertex(C4, u0, v1, r, g, b, a)
+    end
 end
 
 local function draw(list, hide)
     if #list == 0 then return end
     passStamp = passStamp + 1
-    local now = UnPredictedCurTime()
+    local now = getUnPredTime()
     local eye, ang = EyePos(), EyeAngles()
     local ex, ey, ez = eye:Unpack()
     local fx, fy, fz = ang:Forward():Unpack()
     local rx, ry, rz = ang:Right():Unpack()
     local ux, uy, uz = ang:Up():Unpack()
-    local n = build(list, now, ex, ey, ez, fx, fy, fz, hide)
+    local n, nShells = build(list, now, ex, ey, ez, fx, fy, fz, hide)
+    if nShells > 0 then shellOpt.drawBatch(nShells) end
     local i = 1
     while i <= n do
         local mat, kind = quads[i].p.mat, quads[i].p.kind
         local j = i
         while j < n and quads[j + 1].p.mat == mat do j = j + 1 end
-        if kind == KIND_REFRACT and refractFrame ~= FrameNumber() then
-            refractFrame = FrameNumber()
+        if kind == KIND_REFRACT and refractFrame ~= getFrameNum() then
+            refractFrame = getFrameNum()
             render.UpdateRefractTexture()
         end
-        render.SetMaterial(mat)
-        mesh.Begin(MATERIAL_QUADS, j - i + 1)
+        renderSetMat(mat)
+        meshBegin(MATERIAL_QUADS, j - i + 1)
         for k = i, j do emit(quads[k], ex, ey, ez, rx, ry, rz, ux, uy, uz) end
-        mesh.End()
+        meshEnd()
         i = j + 1
     end
 end
@@ -1397,7 +1994,8 @@ local function captureView()
     vmFov = setup.fovviewmodel or setup.fov
     vmOx, vmOy, vmOz = setup.origin:Unpack()
     vmFx, vmFy, vmFz = setup.angles:Forward():Unpack()
-    camOrigin, camAngles = Vector(setup.origin), Angle(setup.angles)
+    camOrigin:Set(setup.origin)
+    camAngles:Set(setup.angles)
 end
 
 local function viewPassModel(path)
@@ -1409,6 +2007,8 @@ local function viewPassModel(path)
     ent:DrawShadow(false)
     ent:DestroyShadow()
     ent:SetRenderMode(RENDERMODE_ENVIROMENTAL)
+    ---@diagnostic disable-next-line: param-type-mismatch
+    ent:RemoveEFlags(EFL_USE_PARTITION_WHEN_NOT_SOLID)
     viewModelPool[path] = ent
     return ent
 end
@@ -1428,7 +2028,8 @@ function DrawViewShells()
             local age = max(now - p.born, 0)
             local u = min(age / p.life, 1)
             local r, g, b, a, _, _, _, _, size = visual(p, p.el, u)
-            local pos = worldToViewmodel(extendedPosition(p, u, age))
+            local px, py, pz = extendedPositionXYZ(p, u, age)
+            local pos = worldToViewmodelXYZ(px, py, pz)
             drawModelParticle(p, pos, age, r, g, b, a, size * VIEWMODEL_SCALE, model)
         end
     end
@@ -1445,7 +2046,7 @@ end)
 hook.Add("PostDrawTranslucentRenderables", "mwc_ghostsfx", function(depth, skybox, skybox3D)
     if depth or skybox3D or skybox and skybox3D == nil then return end
     local target = render.GetRenderTarget()
-    if target and SKIPPED_TARGETS[target:GetName()] then return end
+    if target and SKIPPED_TARGETS[string.lower(target:GetName())] then return end
     local mats = warm.mats
     if #mats > 0 then
         for _ = 1, min(warm.matsPerFrame, #mats) do
@@ -1476,6 +2077,10 @@ local function stepExtendedList(list, now)
 end
 
 local lightPosScratch = Vector()
+local lightCandidates = {}
+local lightCandidatePool = {}
+local lightCandidateCount = 0
+local function lightCandidateOrder(a, b) return a.prio < b.prio end
 
 hook.Add("Think", "mwc_ghostsfx", function()
     local models = warm.models
@@ -1486,6 +2091,10 @@ hook.Add("Think", "mwc_ghostsfx", function()
         viewPassModel(path)
     end
     local now = UnPredictedCurTime()
+    if #shellOpt.physActive > 0 and now >= shellOpt.nextCleanup then
+        shellOpt.nextCleanup = now + 0.25
+        shellOpt.cleanupPhys(now, not cvEnable:GetBool() or not cvShells:GetBool())
+    end
     passStamp = passStamp + 1
     -- Bounded catch-up avoids an unbounded burst after a pause or time correction.
     for i = #loops, 1, -1 do
@@ -1528,22 +2137,26 @@ hook.Add("Think", "mwc_ghostsfx", function()
         end
     end
 
-    -- muzzle lights: capped concurrently (view light prioritized, then closest) so multiple shooters don't stack
-    -- Source dynamic lightmap rebuilds and per-shell lighting
-    if next(lights) ~= nil then
+    -- muzzle lights: capped concurrently (view light prioritized, then closest) and updated at 60 Hz so
+    -- high-FPS clients and multiple shooters don't hammer Source's CPU lightmap rebuilds every frame
+    if next(lights) ~= nil and now >= nextLightUpdate then
+        nextLightUpdate = now + LIGHT_UPDATE_INTERVAL
         passStamp = passStamp + 1
         local cap = cvLightRadius:GetFloat()
         local maxLights = cvMaxLights:GetInt()
+        local curT = getCurTime()
         local eye = EyePos()
         local ex, ey, ez = eye:Unpack()
-        local candidates = {}
         local nCand = 0
         for src, p in pairs(lights) do
             local u = max(now - p.born, 0) / p.life
             local fr = p.frame
             if u >= 1 or not frameValid(fr) or not cvLights:GetBool() or p.control and p.control.kill then
-                local dl = DynamicLight(p.lightId)
-                if dl then dl.dietime = CurTime() end
+                if p.lightActive then
+                    local dl = DynamicLight(p.lightId)
+                    if dl then dl.dietime = curT end
+                    p.lightActive = false
+                end
                 lights[src] = nil
             else
                 local x = fr.px + fr.fx * p.ox + fr.lx * p.oy + fr.ux * p.oz
@@ -1552,22 +2165,34 @@ hook.Add("Think", "mwc_ghostsfx", function()
                 if p.view then x, y, z = viewToWorld(x, y, z) end
                 local dx, dy, dz = x - ex, y - ey, z - ez
                 nCand = nCand + 1
-                candidates[nCand] = {
-                    p = p, u = u, x = x, y = y, z = z,
-                    prio = p.view and -1 or (dx * dx + dy * dy + dz * dz)
-                }
+                local c = lightCandidatePool[nCand]
+                if not c then
+                    c = {}
+                    lightCandidatePool[nCand] = c
+                end
+                c.p, c.u, c.x, c.y, c.z = p, u, x, y, z
+                c.prio = p.view and -1 or (dx * dx + dy * dy + dz * dz)
+                lightCandidates[nCand] = c
             end
         end
+        for j = nCand + 1, lightCandidateCount do
+            lightCandidates[j] = nil
+        end
+        lightCandidateCount = nCand
         if maxLights > 0 and nCand > maxLights then
-            table.sort(candidates, function(a, b) return a.prio < b.prio end)
+            table.sort(lightCandidates, lightCandidateOrder)
             for i = maxLights + 1, nCand do
-                local dl = DynamicLight(candidates[i].p.lightId)
-                if dl then dl.dietime = CurTime() end
+                local cp = lightCandidates[i].p
+                if cp.lightActive then
+                    local dl = DynamicLight(cp.lightId)
+                    if dl then dl.dietime = curT end
+                    cp.lightActive = false
+                end
             end
             nCand = maxLights
         end
         for i = 1, nCand do
-            local c = candidates[i]
+            local c = lightCandidates[i]
             local p = c.p
             local r, g, b, _, hdr, _, radius, _, intensity = visual(p, p.el, c.u)
             local dl = DynamicLight(p.lightId)
@@ -1578,7 +2203,8 @@ hook.Add("Think", "mwc_ghostsfx", function()
                 dl.brightness = intensity * hdr
                 dl.size = min(radius * p.scale, cap)
                 dl.decay = 0
-                dl.dietime = CurTime() + 0.05
+                dl.dietime = curT + 0.05
+                p.lightActive = true
             end
         end
     end
@@ -1594,6 +2220,10 @@ local function clear()
     end
     view, world, pending, loops, lights = {}, {}, {}, {}, {}
     count, modelCount = 0, 0
+    shellOpt.remoteCount = 0
+    shellOpt.resting = {}
+    shellOpt.worldSmoke = {}
+    shellOpt.cleanupPhys(0, true)
     for _, pool in ipairs({modelPool, viewModelPool}) do
         for _, ent in pairs(pool) do
             if IsValid(ent) then ent:Remove() end

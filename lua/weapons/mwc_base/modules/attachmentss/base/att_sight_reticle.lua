@@ -10,10 +10,20 @@ function ATTACHMENT:Render(weapon)
     self:DoReticleStencil(self.m_Model, self.Reticle, weapon)
 end
 
-function ATTACHMENT:DoReticleStencil(model, ret, weapon)
-    if (IsValid(GetViewEntity())) then
-        if (CurTime() < GetViewEntity():GetNWFloat("MW19_EMPEffect", CurTime())) then
-            model:DrawModel()
+local reticleBoneScaleScratch = Vector(1, 1, 1)
+
+function ATTACHMENT:DoReticleStencil(model, ret, weapon, bStencilOnly)
+    local ve = GetViewEntity()
+    if IsValid(ve) then
+        local now = CurTime()
+        if now >= (ve.m_MWCEMPPollAt or 0) then
+            ve.m_MWCEMPPollAt = now + 0.25
+            ve.m_MWCEMPUntil = ve:GetNWFloat("MW19_EMPEffect", 0)
+        end
+        if now < (ve.m_MWCEMPUntil or 0) then
+            if not bStencilOnly then
+                model:DrawModel()
+            end
             return
         end
     end
@@ -21,50 +31,70 @@ function ATTACHMENT:DoReticleStencil(model, ret, weapon)
     render.SetStencilWriteMask(0xFF)
     render.SetStencilTestMask(0xFF)
     render.SetStencilReferenceValue(0)
-    render.SetStencilCompareFunction(STENCIL_ALWAYS)
-    render.SetStencilPassOperation(STENCIL_REPLACE)
-    render.SetStencilFailOperation(STENCIL_KEEP)
+    if bStencilOnly then
+        ---@diagnostic disable-next-line: param-type-mismatch
+        render.SetStencilCompareFunction(STENCIL_NEVER)
+        ---@diagnostic disable-next-line: param-type-mismatch
+        render.SetStencilPassOperation(STENCIL_KEEP)
+        ---@diagnostic disable-next-line: param-type-mismatch
+        render.SetStencilFailOperation(STENCIL_REPLACE)
+    else
+        ---@diagnostic disable-next-line: param-type-mismatch
+        render.SetStencilCompareFunction(STENCIL_ALWAYS)
+        ---@diagnostic disable-next-line: param-type-mismatch
+        render.SetStencilPassOperation(STENCIL_REPLACE)
+        ---@diagnostic disable-next-line: param-type-mismatch
+        render.SetStencilFailOperation(STENCIL_KEEP)
+    end
+    ---@diagnostic disable-next-line: param-type-mismatch
     render.SetStencilZFailOperation(STENCIL_KEEP)
     render.SetStencilEnable(true)
     render.SetStencilReferenceValue(MWC_STENCIL_REFVALUE + 1)
 
-    if (self.Reticle.Squash != nil) then
-        model:ManipulateBoneScale(0, Vector(Lerp(weapon:GetAimDelta(), 1, self.Reticle.Squash), 1, 1))
+    if self.Reticle.Squash ~= nil then
+        local sq = Lerp(weapon:GetAimDelta(), 1, self.Reticle.Squash)
+        if model.m_LastReticleSquash ~= sq then
+            model.m_LastReticleSquash = sq
+            reticleBoneScaleScratch:SetUnpacked(sq, 1, 1)
+            model:ManipulateBoneScale(0, reticleBoneScaleScratch)
+        end
     end
 
     model:DrawModel()
+    ---@diagnostic disable-next-line: param-type-mismatch
     render.SetStencilCompareFunction(STENCIL_EQUAL)
+    ---@diagnostic disable-next-line: param-type-mismatch
+    render.SetStencilFailOperation(STENCIL_KEEP)
 
     --Source attachment, or a bone anchor for models compiled without one (mwc_scopes)
     local att = mwc_scopes.GetReticleAttachment(self)
 
-    if (!att) then
+    if not att then
         render.SetStencilEnable(false)
-        render.ClearStencil()
         return
     end
 
     local size = ret.Size * weapon:GetViewModel().m_AdsFovMult
     local color = ret.Color
     render.SetMaterial(ret.Material)
-    --i don't know which one is faster, but the second one has a roll option
-    --render.DrawSprite(att.Pos + att.Ang:Forward() * 100, size * 0.01, size * 0.01, color)
-    
-    local offset = att.Ang:Forward() * 100
-    
-    if (ret.Offset != nil) then
-        offset = offset + att.Ang:Right() * ret.Offset.x
-        offset = offset + att.Ang:Up() * ret.Offset.y
+
+    local fwd = att.Ang:Forward()
+    local offset = fwd * 100
+
+    if ret.Offset ~= nil then
+        offset:Add(att.Ang:Right() * ret.Offset.x)
+        offset:Add(att.Ang:Up() * ret.Offset.y)
     end
 
-    if (mwc_scopes.IsEnabled(self) && mwc_scopes.IsLensOpen(weapon, self)) then
+    if mwc_scopes.IsEnabled(self) and mwc_scopes.IsLensOpen(weapon, self) then
         mwc_scopes.DrawReticle(self, weapon, att, ret, size, offset)
     else
-        render.DrawQuadEasy(att.Pos + offset, att.Ang:Forward():GetNegated(), size * 0.01, size * 0.01, color, -att.Ang.r + 180)
+        local dotPos = att.Pos + offset
+        fwd:Negate()
+        render.DrawQuadEasy(dotPos, fwd, size * 0.01, size * 0.01, color, -att.Ang.r + 180)
         --bullets follow this dot through the viewmodel's recoil
-        mwc_scopes.TrackSightKick(self, weapon, att.Pos + offset)
+        mwc_scopes.TrackSightKick(self, weapon, dotPos)
     end
 
     render.SetStencilEnable(false)
-    render.ClearStencil()
 end

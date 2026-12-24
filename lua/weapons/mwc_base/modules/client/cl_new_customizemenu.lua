@@ -14,39 +14,30 @@ local skin = mwc_ghosts_ui
 --fork: room for MW2's Bank Gothic (cl_hud fonts), which is far wider than the fonts this layout was sized for
 local SLOT_BUTTON_WIDTH, POPUP_WIDTH, SPAWN_METHOD_WIDTH = 260, 520, 260
 
-local openSound = "mwc/ghosts_sfx/ui/ui_screen_trans_in.wav"
-local detachSound = "mwc/ghosts_sfx/ui/ui_mp_ability_deselect.wav"
-local attachSound = "mwc/ghosts_sfx/ui/ui_mp_ability_select.wav"
-local selectAttachmentSound = "mwc/ghosts_sfx/ui/ui_select_confirm.wav"
-local closeAttachmentsSound = "mwc/ghosts_sfx/ui/ui_select_back.wav"
-local closeSound = "mwc/ghosts_sfx/ui/ui_screen_trans_out.wav"
-local scrollSound = "mwc/ghosts_sfx/ui/ui_slide_adjust.wav"
-local hoverSounds = {
-    "mwc/ghosts_sfx/ui/ui_hilite.wav",
-    "mwc/ghosts_sfx/ui/ui_hilite.wav",
-    "mwc/ghosts_sfx/ui/ui_hilite.wav",
-    "mwc/ghosts_sfx/ui/ui_hilite.wav",
-    "mwc/ghosts_sfx/ui/ui_hilite.wav",
-    "mwc/ghosts_sfx/ui/ui_hilite.wav"
-}
-local hoverAttachmentSounds = {
-    "mwc/ghosts_sfx/ui/ui_hilite_submenu.wav",
-    "mwc/ghosts_sfx/ui/ui_hilite_submenu.wav",
-    "mwc/ghosts_sfx/ui/ui_hilite_submenu.wav",
-    "mwc/ghosts_sfx/ui/ui_hilite_submenu.wav",
-    "mwc/ghosts_sfx/ui/ui_hilite_submenu.wav",
-    "mwc/ghosts_sfx/ui/ui_hilite_submenu.wav"
-}
-local selectCategorySound = "mwc/ghosts_sfx/ui/ui_page_change.wav"
-local presetSound = "mwc/ghosts_sfx/ui/ui_screen_change.wav"
-local savePresetSound = "mwc/ghosts_sfx/ui/mp_card_slide.wav"
-local removePresetSound = "mwc/ghosts_sfx/ui/ui_pulse_text_delete.wav"
-local resetSound = "mwc/ghosts_sfx/ui/ui_pulse_text_delete.wav"
-local randomSound = "mwc/ghosts_sfx/ui/ui_points_spent.wav"
-local favoriteSound = "mwc/ghosts_sfx/ui/ui_mp_package_select.wav"
---fork: Ghosts' refusal, for a blocked attachment, an empty slot or a preset that can't be saved
-local denySound = "mwc/ghosts_sfx/ui/ui_screen_adjust_deny.wav"
-local unfavoriteSound = "mwc/ghosts_sfx/ui/ui_mp_package_deselect.wav"
+--fork: Call of Duty: Ghosts Create-a-Class UI sounds (CoD.SFX + Ghosts pitches, scaled for GMod 2D UI)
+local function playUISound(spec)
+    ---@diagnostic disable-next-line: param-type-mismatch
+    EmitSound(spec[1], vector_origin, -2, CHAN_AUTO, spec[2], 0, 0, spec[3])
+end
+
+local openSound = {"mwc/ghosts_sfx/ui/ui_screen_change.wav", 0.85, 100}
+local detachSound = {"mwc/ghosts_sfx/ui/ui_mp_ability_deselect.wav", 0.85, 100}
+local attachSound = {"mwc/ghosts_sfx/ui/ui_select_confirm.wav", 1.0, 100}
+local closeAttachmentsSound = {"mwc/ghosts_sfx/ui/ui_select_back.wav", 1.0, 120}
+local closeSound = closeAttachmentsSound
+local scrollSound = {"mwc/ghosts_sfx/ui/ui_slide_adjust.wav", 0.65, 80}
+local optionAdjustSound = {"mwc/ghosts_sfx/ui/ui_other_adjust.wav", 0.85, 100}
+local hoverSound = {"mwc/ghosts_sfx/ui/ui_hilite.wav", 0.70, 100}
+local hoverSubmenuSound = {"mwc/ghosts_sfx/ui/ui_hilite_submenu.wav", 1.0, 100}
+local selectCategorySound = attachSound
+local presetSound = attachSound
+local savePresetSound = {"mwc/ghosts_sfx/ui/ui_mp_ability_select.wav", 0.85, 100}
+local removePresetSound = detachSound
+local resetSound = detachSound
+local randomSound = {"mwc/ghosts_sfx/ui/ui_points_spent.wav", 0.85, 100}
+local favoriteSound = {"mwc/ghosts_sfx/ui/ui_mp_package_select.wav", 0.85, 100}
+local denySound = {"mwc/ghosts_sfx/ui/ui_screen_adjust_deny.wav", 0.60, 100}
+local unfavoriteSound = {"mwc/ghosts_sfx/ui/ui_mp_package_deselect.wav", 0.85, 100}
 local blurMaterial = Material("mg/blur")
 local removeAttachmentMaterial = Material("mg/removeattachment")
 local removePresetMaterial = Material("mg/removenew")
@@ -69,7 +60,7 @@ local blueColor = Color(121, 217, 255, 150)
 local textColor1 = Color(89, 121, 133, 255)
 local textColor2 = Color(52, 91, 120, 255)
 
---opening the menu if no mgbase_customize bind (context menu)
+--opening the menu if no mwc_customize bind (context menu)
 
 local function closeCustomizationMenu()
     if (!IsValid(MWC_CUSTOMIZEMENU)) then
@@ -77,7 +68,7 @@ local function closeCustomizationMenu()
     end
 
     gui.EnableScreenClicker(false)
-    surface.PlaySound(closeSound)
+    playUISound(closeSound)
     
     if (IsValid(MWC_CUSTOMIZEMENU)) then
         MWC_CUSTOMIZEMENU:Remove()
@@ -102,8 +93,15 @@ local function makeCloseButton(panel, panelToClose)
     closeButton:SetText("")
     
     closeButton.HoverDelta = 0
+    closeButton.bWasHovered = false
     --fork: a Ghosts tile, the cross dark on its focus fill
     function closeButton:Paint(w, h)
+        if self:IsHovered() then
+            if !self.bWasHovered then playUISound(hoverSubmenuSound) end
+            self.bWasHovered = true
+        else
+            self.bWasHovered = false
+        end
         self.HoverDelta = math.Approach(self.HoverDelta, self:IsHovered() && 1 || 0, math.min(10 * RealFrameTime(), 0.1))
         skin.DrawTile(0, 0, w, h, self.HoverDelta)
 
@@ -114,7 +112,7 @@ local function makeCloseButton(panel, panelToClose)
     end
     
     function closeButton:DoClick()
-        surface.PlaySound(closeAttachmentsSound)
+        playUISound(closeAttachmentsSound)
         panelToClose:Remove()
     end
     
@@ -152,7 +150,7 @@ local function createRightButtonControl(panel, name)
         surface.SetMaterial(rightClickMaterial)
         surface.DrawTexturedRect(w - 32 + xOffset, h * 0.5 - 15, 20, 30)
         
-        draw.SimpleText(name, "mgbase_control", w - 42 + xOffset, h * 0.5, whiteColor, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+        draw.SimpleText(name, "mwc_control", w - 42 + xOffset, h * 0.5, whiteColor, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
     end
 end
 
@@ -172,7 +170,7 @@ local function makeScrollBar(panel, dock)
     skin.SkinScrollBar(sbar)
     function sbar:Think()
         if (self:GetOffset() != self.LastScrollValue && math.abs(self:GetOffset() - self.LastScrollValue) > 10) then
-            surface.PlaySound(scrollSound)
+            playUISound(scrollSound)
             self.LastScrollValue = self:GetOffset()
         end
     end
@@ -201,7 +199,7 @@ local function makePopupMenu()
     end
     
     function background:DoClick()
-        surface.PlaySound(closeAttachmentsSound)
+        playUISound(closeAttachmentsSound)
         self:Remove()
     end
     
@@ -219,7 +217,7 @@ local function createUtilityButton(parent, icon, text)
             self.HoverDelta = math.Approach(self.HoverDelta, 1, math.min(10 * RealFrameTime(), 0.1))
             
             if (!self.bWasHovered) then
-                surface.PlaySound(hoverAttachmentSounds[math.random(1, #hoverAttachmentSounds)])
+                playUISound(hoverSubmenuSound)
             end
             
             self.bWasHovered = true
@@ -246,7 +244,7 @@ local function createUtilityButton(parent, icon, text)
         end
         
         if (text != nil && text != "") then
-            draw.SimpleText(text, "mgbase_utilityButton", width * 0.5, height * 0.5, currentColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+            draw.SimpleText(text, "mwc_utilityButton", width * 0.5, height * 0.5, currentColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
         end
     end
     
@@ -322,9 +320,9 @@ local function openPresetInfo(panel, preset)
                 surface.SetMaterial(attachment.Icon)
                 mwc_ghosts_attachments.DrawIcon(attachment.Icon, 8, h * 0.5 - 17, 35, 35)
                 
-                draw.SimpleText(attachment.Name, "mgbase_stat", 60, h * 0.5, attColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+                draw.SimpleText(attachment.Name, "mwc_stat", 60, h * 0.5, attColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
                 local c = Color(attColor.r, attColor.g, attColor.b, attColor.a * 0.5)
-                draw.SimpleText(attachment.Name, "mgbase_statPositive", 60, h * 0.5, c, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+                draw.SimpleText(attachment.Name, "mwc_statPositive", 60, h * 0.5, c, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
             end
             
             attsGrid:AddItem(attPanel)
@@ -357,7 +355,7 @@ local function createPresetPanel(preset, wepclass)
             self.HoverDelta = math.Approach(self.HoverDelta, 1, math.min(10 * RealFrameTime(), 0.1))
             
             if !self.bWasHovered then
-                surface.PlaySound(hoverAttachmentSounds[math.random(1, #hoverAttachmentSounds)])
+                playUISound(hoverSubmenuSound)
             end
             
             self.bWasHovered = true
@@ -389,8 +387,8 @@ local function createPresetPanel(preset, wepclass)
         if preset == nil then return end
 
         local hoverColor = Color(currentColor.r, currentColor.g, currentColor.b, currentColor.a * self.HoverDelta)
-        draw.SimpleText(preset.Name, "mgbase_attSlotAttachmentInUse:hover", width * 0.5 - 2, height * 0.5, hoverColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-        draw.SimpleText(preset.Name, "mgbase_attSlotAttachmentInUse", width * 0.5 - 2, height * 0.5, currentColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER, 2, shadowColor)
+        draw.SimpleText(preset.Name, "mwc_attSlotAttachmentInUse:hover", width * 0.5 - 2, height * 0.5, hoverColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+        draw.SimpleText(preset.Name, "mwc_attSlotAttachmentInUse", width * 0.5 - 2, height * 0.5, currentColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER, 2, shadowColor)
 
         if !preset._bUserGenerated then
             surface.SetDrawColor(255, 255, 255, Lerp(self.HoverDelta, 5, 50))
@@ -413,7 +411,7 @@ local function createPresetPanel(preset, wepclass)
         if mwc_utils.GetSelectedPreset and mwc_utils.GetSelectedPreset(wepclass) == preset.ClassName then
             surface.SetDrawColor(yellowColor.r, yellowColor.g, yellowColor.b, 220)
             surface.DrawRect(0, 0, 4, height)
-            draw.SimpleText(MWCLTL.Get("CuzMenu_Method_Selected") or "SELECTED", "mgbase_presetSpawnMethod_child", 12, height - 12, yellowColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+            draw.SimpleText(MWCLTL.Get("CuzMenu_Method_Selected") or "SELECTED", "mwc_presetSpawnMethod_child", 12, height - 12, yellowColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
         end
     end
 
@@ -477,7 +475,7 @@ local function openPresetsMenu(weapon)
     function headerPanel:Paint(w, h)
         --fork: on a Ghosts title strip
         skin.DrawTitleBar(0, 0, w, h)
-        draw.SimpleText(MWCLTL.Get("CuzMenu_Nom_Text2"), "mgbase_attSlotMenu", 12, h * 0.5, whiteColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        draw.SimpleText(MWCLTL.Get("CuzMenu_Nom_Text2"), "mwc_attSlotMenu", 12, h * 0.5, whiteColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
     end
     
     makeCloseButton(headerPanel, background)
@@ -523,7 +521,7 @@ local function openPresetsMenu(weapon)
     presetInput:SetTabbingDisabled(true)
     presetInput:SetPaintBackground(false)
     presetInput:SetMultiline(false)
-    presetInput:SetFont("mgbase_attSlotAttachmentInUse")
+    presetInput:SetFont("mwc_attSlotAttachmentInUse")
     presetInput:SetCursorColor(Color(255, 255, 255, 255))
     presetInput:SetPlaceholderText(MWCLTL.Get("CuzMenu_Nom_Text3"))
     presetInput:SetEditable(true)
@@ -548,7 +546,7 @@ local function openPresetsMenu(weapon)
         end
         
         mwc_utils.SavePreset(weapon:GetClass(), self:GetText(), atts)
-        surface.PlaySound(savePresetSound)
+        playUISound(savePresetSound)
         background:Remove()
         openPresetsMenu(weapon)
     end
@@ -570,10 +568,11 @@ local function openPresetsMenu(weapon)
     
     function addBut:DoClick()
         if (!self:IsAllowed()) then
-            surface.PlaySound(denySound)
+            playUISound(denySound)
             return
         end
         
+        playUISound(selectCategorySound)
         presetInputRequirement:SetVisible(true)
         presetInputRequirement:MakePopup()
         presetInput:RequestFocus()
@@ -605,29 +604,29 @@ local function openPresetsMenu(weapon)
         function but:DoRightClick()
             if (!mwc_utils.IsAssetFavorite(weapon:GetClass(), preset.ClassName)) then
                 mwc_utils.FavoriteAsset(weapon:GetClass(), preset.ClassName)
-                surface.PlaySound(favoriteSound)
+                playUISound(favoriteSound)
             else
                 mwc_utils.UnfavoriteAsset(weapon:GetClass(), preset.ClassName)
-                surface.PlaySound(unfavoriteSound)
+                playUISound(unfavoriteSound)
             end
         end
             
         function but:DoClick()
             if (!self:IsAllowed()) then
-                surface.PlaySound(denySound)
+                playUISound(denySound)
                 return
             end
 
             local swepClass = weapon:GetClass()
             if mwc_utils.GetSelectedPreset and mwc_utils.SetSelectedPreset and mwc_utils.GetSelectedPreset(swepClass) ~= preset.ClassName then
                 mwc_utils.SetSelectedPreset(swepClass, preset.ClassName)
-                surface.PlaySound(favoriteSound)
+                playUISound(favoriteSound)
                 return
             end
 
             mwc_utils.LoadPreset(weapon, preset)
             
-            surface.PlaySound(presetSound)
+            playUISound(presetSound)
 
             if (preset.UISound != nil) then
                 surface.PlaySound(preset.UISound)
@@ -648,7 +647,7 @@ local function openPresetsMenu(weapon)
             function removeButton:DoClick()
                 mwc_utils.RemovePreset(preset.ClassName)
                 background:Remove()
-                surface.PlaySound(removePresetSound)
+                playUISound(removePresetSound)
                 openPresetsMenu(weapon)
             end
 
@@ -657,7 +656,7 @@ local function openPresetsMenu(weapon)
                     self.HoverDelta = math.Approach(self.HoverDelta, 1, math.min(10 * RealFrameTime(), 0.1))
                     
                     if (!self.bWasHovered) then
-                        surface.PlaySound(hoverAttachmentSounds[math.random(1, #hoverAttachmentSounds)])
+                        playUISound(hoverSubmenuSound)
                     end
                     
                     self.bWasHovered = true
@@ -696,12 +695,12 @@ local function openPresetsMenu(weapon)
         [3] = MWCLTL.Get("CuzMenu_Method_Text3"),
         [4] = MWCLTL.Get("CuzMenu_Method_Text4")
     }
-    local method = math.Clamp(GetConVar("mgbase_presetspawnmethod"):GetInt(), 0, 4)
+    local method = math.Clamp(GetConVar("mwc_presetspawnmethod"):GetInt(), 0, 4)
 
     local presetSpawnLabel = vgui.Create("DLabel", presetSpawnPanel)
     presetSpawnLabel:Dock(LEFT)
     presetSpawnLabel:DockMargin(20, 5, 0, 5)
-    presetSpawnLabel:SetFont("mgbase_presetSpawnMethod")
+    presetSpawnLabel:SetFont("mwc_presetSpawnMethod")
     presetSpawnLabel:SetTextColor(whiteColor)
     presetSpawnLabel:SetText(MWCLTL.Get("CuzMenu_Nom_Text4"))
     presetSpawnLabel:SizeToContents()
@@ -709,7 +708,7 @@ local function openPresetsMenu(weapon)
     local presetSpawnCombo = vgui.Create("DComboBox", presetSpawnPanel)
     presetSpawnCombo:SetSize(SPAWN_METHOD_WIDTH, 10)
     presetSpawnCombo:SetValue(options[method])
-    presetSpawnCombo:SetFont("mgbase_presetSpawnMethod")
+    presetSpawnCombo:SetFont("mwc_presetSpawnMethod")
     presetSpawnCombo:SetTextColor(whiteColor)
     presetSpawnCombo:Dock(RIGHT)
     presetSpawnCombo:DockMargin(0, 5, 20, 5)
@@ -718,7 +717,8 @@ local function openPresetsMenu(weapon)
     end
 
     function presetSpawnCombo:OnSelect(index, value)
-        GetConVar("mgbase_presetspawnmethod"):SetInt(index - 1)
+        GetConVar("mwc_presetspawnmethod"):SetInt(index - 1)
+        playUISound(optionAdjustSound)
     end
 
     --fork: a dark Ghosts field; its list is a Ghosts panel of list buttons
@@ -727,19 +727,24 @@ local function openPresetsMenu(weapon)
     end
 
     function presetSpawnCombo:OnMenuOpened(menu)
+        playUISound(selectCategorySound)
         function menu:Paint(w, h)
             skin.DrawPanel(0, 0, w, h)
         end
 
         for i = 1, #options + 1, 1 do
             local child = menu:GetChild(i)
-            child:SetFont("mgbase_presetSpawnMethod_child")
+            child:SetFont("mwc_presetSpawnMethod_child")
             child:SetTextColor(whiteColor)
             child.HoverDelta = 0
+            child.bWasHovered = false
             function child:Paint(w, h)
                 if (self:IsHovered()) then
+                    if !self.bWasHovered then playUISound(hoverSubmenuSound) end
+                    self.bWasHovered = true
                     self.HoverDelta = math.Approach(self.HoverDelta, 1, 8 * FrameTime())
                 else
+                    self.bWasHovered = false
                     self.HoverDelta = math.Approach(self.HoverDelta, 0, 8 * FrameTime())
                 end
 
@@ -754,9 +759,9 @@ end
 --mode, alt fire or a server stat setting.
 local function statVersion(weapon)
     return table.concat({weapon.m_StatRevision || 0, weapon:GetFiremode(), tostring(weapon.GetAslt && weapon:GetAslt()),
-        GetConVar("mgbase_sv_pvpdamage"):GetFloat(), GetConVar("mgbase_sv_pvedamage"):GetFloat(),
-        GetConVar("mgbase_sv_accuracy"):GetFloat(), GetConVar("mgbase_sv_recoil"):GetFloat(),
-        GetConVar("mgbase_sv_range"):GetFloat(), GetConVar("mgbase_sv_hitreg"):GetInt()}, ":")
+        GetConVar("mwc_sv_pvpdamage"):GetFloat(), GetConVar("mwc_sv_pvedamage"):GetFloat(),
+        GetConVar("mwc_sv_accuracy"):GetFloat(), GetConVar("mwc_sv_recoil"):GetFloat(),
+        GetConVar("mwc_sv_range"):GetFloat(), GetConVar("mwc_sv_hitreg"):GetInt()}, ":")
 end
 
 --the rows the menu shows, by section (mwc_weapon_stats works out more)
@@ -835,7 +840,7 @@ local function openStatsInfo(panel, attachment, weapon)
     local rowHeight = 50
     local textLines = {}
     if description then
-        surface.SetFont("mgbase_statName")
+        surface.SetFont("mwc_statName")
         local line = ""
         for word in string.gmatch(description, "%S+") do
             local nextLine = line == "" && word || line .. " " .. word
@@ -874,7 +879,7 @@ local function openStatsInfo(panel, attachment, weapon)
         skin.DrawPanel(0, 0, w, h)
 
         for i, line in ipairs(textLines) do
-            draw.SimpleText(line, "mgbase_statName", 10, 10 + (i - 1) * 26, attachment.CustomTextColor || whiteColor)
+            draw.SimpleText(line, "mwc_statName", 10, 10 + (i - 1) * 26, attachment.CustomTextColor || whiteColor)
         end
     end
     function panel.hover:PaintOver(w, h)
@@ -894,14 +899,14 @@ local function openStatsInfo(panel, attachment, weapon)
             if !validWeapon(weapon) then return end
             local statColor = crumb.Positive == true && greenColor || crumb.Positive == false && redColor || whiteColor
             local statText = crumb.OriginalText .. " -> " .. crumb.CurrentText
-            surface.SetFont("mgbase_stat")
-            local valueFont = surface.GetTextSize(statText) > w - 20 && "mgbase_firemode_alt" || "mgbase_stat"
+            surface.SetFont("mwc_stat")
+            local valueFont = surface.GetTextSize(statText) > w - 20 && "mwc_firemode_alt" || "mwc_stat"
             skin.DrawDivider(10, h - 2, w - 20, 90)
-            draw.SimpleText(crumb.Name, "mgbase_statName", 10, 0, whiteColor)
+            draw.SimpleText(crumb.Name, "mwc_statName", 10, 0, whiteColor)
             draw.SimpleText(statText, valueFont, w - 10, h - 3, statColor, TEXT_ALIGN_RIGHT, TEXT_ALIGN_BOTTOM)
-            if valueFont == "mgbase_stat" then
+            if valueFont == "mwc_stat" then
                 local glow = Color(statColor.r, statColor.g, statColor.b, statColor.a * 0.5)
-                draw.SimpleText(statText, "mgbase_statPositive", w - 10, h - 3, glow, TEXT_ALIGN_RIGHT, TEXT_ALIGN_BOTTOM)
+                draw.SimpleText(statText, "mwc_statPositive", w - 10, h - 3, glow, TEXT_ALIGN_RIGHT, TEXT_ALIGN_BOTTOM)
             end
         end
         statsGrid:AddItem(statPanel)
@@ -933,7 +938,8 @@ local function openCategoryList(categoryName, weapon, buttonFrom)
             
             local att = table.Copy(weapon:GetStoredAttachment(attachmentClass))
             att.Index = i
-            if att.Category == categoryName && isMenuAttachment(att, i) && weapon:GetAttachmentInUseForSlot(slot).ClassName != attachmentClass then
+            local inUse = weapon:GetAttachmentInUseForSlot(slot)
+            if att.Category == categoryName && isMenuAttachment(att, i) && (inUse == nil || inUse.ClassName != attachmentClass) then
                 atts[#atts + 1] = att
             end
         end
@@ -969,7 +975,7 @@ local function openCategoryList(categoryName, weapon, buttonFrom)
         local ltl = MWCLTL.Get("Atts_Category_"..string.gsub(categoryName, " ", "_"))
         --fork: on a Ghosts title strip
         skin.DrawTitleBar(0, 0, w, h)
-        draw.SimpleText(ltl or text, "mgbase_attSlotMenu", 12, h * 0.5, whiteColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        draw.SimpleText(ltl or text, "mwc_attSlotMenu", 12, h * 0.5, whiteColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
     end 
     
     makeCloseButton(headerPanel, background)
@@ -1040,7 +1046,7 @@ local function openCategoryList(categoryName, weapon, buttonFrom)
                 self.HoverDelta = math.Approach(self.HoverDelta, 1, math.min(10 * RealFrameTime(), 0.1))
                 
                 if !self.bWasHovered then
-                    surface.PlaySound(hoverAttachmentSounds[math.random(1, #hoverAttachmentSounds)])
+                    playUISound(hoverSubmenuSound)
                 end
                 self.bWasHovered = true
             else
@@ -1083,16 +1089,16 @@ local function openCategoryList(categoryName, weapon, buttonFrom)
             local yOffset = bCanShowExtra && self.HoverDelta * 10 || 0
 
             local name = bDeveloper && attachment.ClassName || attachment.Name
-            draw.SimpleText(name, "mgbase_attSlotAttachmentInUse:hover", 75, height * 0.5 - yOffset, hoverColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-            draw.SimpleText(name, "mgbase_attSlotAttachmentInUse", 75, height * 0.5 - yOffset, currentColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER, 2, shadowColor)
+            draw.SimpleText(name, "mwc_attSlotAttachmentInUse:hover", 75, height * 0.5 - yOffset, hoverColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+            draw.SimpleText(name, "mwc_attSlotAttachmentInUse", 75, height * 0.5 - yOffset, currentColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER, 2, shadowColor)
             
             if bCanShowExtra then
                 if bDeveloper then
-                    draw.SimpleText(attachment.Base, "mgbase_attSlotAttachmentInUse_IsCosmetic", 75, height * 0.5 + yOffset, hoverColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+                    draw.SimpleText(attachment.Base, "mwc_attSlotAttachmentInUse_IsCosmetic", 75, height * 0.5 + yOffset, hoverColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
                 elseif blocker != nil then
-                    draw.SimpleText(MWCLTL.Get("CuzMenu_Nom_Text5")..blocker.Name, "mgbase_attSlotAttachmentInUse_IsCosmetic", 75, height * 0.5 + yOffset, hoverColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+                    draw.SimpleText(MWCLTL.Get("CuzMenu_Nom_Text5")..blocker.Name, "mwc_attSlotAttachmentInUse_IsCosmetic", 75, height * 0.5 + yOffset, hoverColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
                 else
-                    draw.SimpleText(MWCLTL.Get("CuzMenu_Nom_Text6"), "mgbase_attSlotAttachmentInUse_IsCosmetic", 75, height * 0.5 + yOffset, hoverColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+                    draw.SimpleText(MWCLTL.Get("CuzMenu_Nom_Text6"), "mwc_attSlotAttachmentInUse_IsCosmetic", 75, height * 0.5 + yOffset, hoverColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
                 end
             end
         end
@@ -1102,7 +1108,7 @@ local function openCategoryList(categoryName, weapon, buttonFrom)
         
         function but:DoClick()
             if !self.IsAllowed then
-                surface.PlaySound(denySound)
+                playUISound(denySound)
                 return
             end
             
@@ -1119,13 +1125,13 @@ local function openCategoryList(categoryName, weapon, buttonFrom)
                 end
             end
             
-            if attachment.ClassName == weapon:GetAttachmentInUseForSlot(slotInUse).ClassName then
-                surface.PlaySound(detachSound)
+            local inUse = weapon:GetAttachmentInUseForSlot(slotInUse)
+            if inUse != nil && attachment.ClassName == inUse.ClassName then
+                playUISound(detachSound)
             else
-                surface.PlaySound(attachSound)
+                playUISound(attachSound)
             end
             
-            surface.PlaySound(selectAttachmentSound)
             mwc_utils.SendAttachmentToServer(weapon, slotInUse, indexInUse)
 
             background:Remove()
@@ -1134,11 +1140,11 @@ local function openCategoryList(categoryName, weapon, buttonFrom)
         function but:DoRightClick()
             if !mwc_utils.IsAssetFavorite(weapon:GetClass(), attachment.ClassName) then
                 mwc_utils.FavoriteAsset(weapon:GetClass(), attachment.ClassName)
-                surface.PlaySound(favoriteSound)
+                playUISound(favoriteSound)
                 self.FavoriteDelta = 1
             else
                 mwc_utils.UnfavoriteAsset(weapon:GetClass(), attachment.ClassName)
-                surface.PlaySound(unfavoriteSound)
+                playUISound(unfavoriteSound)
             end
         end
         
@@ -1151,7 +1157,7 @@ local lastScroll = 0
 local function openCustomizationMenu(weapon)
     if (IsValid(MWC_CUSTOMIZEMENU)) then return end
 
-    surface.PlaySound(openSound)
+    playUISound(openSound)
     gui.EnableScreenClicker(true)
     
     MWC_CUSTOMIZEMENU = vgui.Create("DFrame") 
@@ -1177,8 +1183,8 @@ local function openCustomizationMenu(weapon)
         --title
         local titleColor = Color(whiteColor.r, whiteColor.g, whiteColor.b, whiteColor.a * self.AlphaDelta)
         local animHeight = 20 -- MWCLTL.Get("CuzMenu_Title_Text")
-        draw.SimpleTextOutlined(weapon.PrintName, "mgbase_attTitle_blur", ScrW() * 0.5, ScrH() * 0.1 - animHeight + (1 - self.AlphaDelta) * animHeight, titleColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM, 2, Color(0, 0, 0, self.AlphaDelta * 20))
-        draw.SimpleTextOutlined(weapon.PrintName, "mgbase_attTitle", ScrW() * 0.5, ScrH() * 0.1 - animHeight + (1 - self.AlphaDelta) * animHeight, titleColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM, 2, Color(0, 0, 0, self.AlphaDelta * 20))
+        draw.SimpleTextOutlined(weapon.PrintName, "mwc_attTitle_blur", ScrW() * 0.5, ScrH() * 0.1 - animHeight + (1 - self.AlphaDelta) * animHeight, titleColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM, 2, Color(0, 0, 0, self.AlphaDelta * 20))
+        draw.SimpleTextOutlined(weapon.PrintName, "mwc_attTitle", ScrW() * 0.5, ScrH() * 0.1 - animHeight + (1 - self.AlphaDelta) * animHeight, titleColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM, 2, Color(0, 0, 0, self.AlphaDelta * 20))
         
         --fork: Ghosts' selection bar under the title
         local lineLeft = ScrW() * 0.2 - self.AlphaDelta * 200
@@ -1243,7 +1249,7 @@ local function openCustomizationMenu(weapon)
 
     function sbar:Think()
         if (self:GetOffset() != self.LastScrollValue && math.abs(self:GetOffset() - self.LastScrollValue) > 10) then
-            surface.PlaySound(scrollSound)
+            playUISound(scrollSound)
             self.LastScrollValue = self:GetOffset()
         end
     end
@@ -1293,7 +1299,8 @@ local function openCustomizationMenu(weapon)
                     local att = weapon:GetStoredAttachment(attClass)
                     if !isMenuAttachment(att, ind) then continue end
                     
-                    if (att.Category != categoryName || att.ClassName == weapon:GetAttachmentInUseForSlot(slot).ClassName) then
+                    local inUse = weapon:GetAttachmentInUseForSlot(slot)
+                    if (att.Category != categoryName || (inUse != nil && att.ClassName == inUse.ClassName)) then
                         continue
                     end
                     
@@ -1307,7 +1314,7 @@ local function openCustomizationMenu(weapon)
                 self.HoverDelta = math.Approach(self.HoverDelta, 1, math.min(10 * RealFrameTime(), 0.1))
                 
                 if (!self.bWasHovered) then
-                    surface.PlaySound(hoverSounds[math.random(1, #hoverSounds)])
+                    playUISound(hoverSound)
                 end
                 self.bWasHovered = true
             else
@@ -1334,10 +1341,10 @@ local function openCustomizationMenu(weapon)
             --category
             local text = categoryName
             local ltl = MWCLTL.Get("Atts_Category_"..string.gsub(categoryName, " ", "_"))
-            draw.SimpleText(string.upper(ltl or text), "mgbase_attSlotMenu", 16, height * 0.5, currentColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+            draw.SimpleText(string.upper(ltl or text), "mwc_attSlotMenu", 16, height * 0.5, currentColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 
             local hoverColor = Color(currentColor.r, currentColor.g, currentColor.b, currentColor.a * self.HoverDelta)
-            draw.SimpleText(string.upper(ltl or text), "mgbase_attSlotMenu:hover", 16, height * 0.5, hoverColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+            draw.SimpleText(string.upper(ltl or text), "mwc_attSlotMenu:hover", 16, height * 0.5, hoverColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
         end
         
         --panel to show what attachment we have in use (empty if default)
@@ -1374,11 +1381,11 @@ local function openCustomizationMenu(weapon)
 
             if (!mwc_utils.IsAssetFavorite(weapon:GetClass(), attachmentInUse.ClassName)) then
                 mwc_utils.FavoriteAsset(weapon:GetClass(), attachmentInUse.ClassName)
-                surface.PlaySound(favoriteSound)
+                playUISound(favoriteSound)
                 self.FavoriteDelta = 1
             else
                 mwc_utils.UnfavoriteAsset(weapon:GetClass(), attachmentInUse.ClassName)
-                surface.PlaySound(unfavoriteSound)
+                playUISound(unfavoriteSound)
             end
         end
         
@@ -1450,7 +1457,7 @@ local function openCustomizationMenu(weapon)
                 self.HoverDelta2 = math.Approach(self.HoverDelta2, 1, math.min(10 * RealFrameTime(), 0.1))
                 
                 if !self.bWasHovered then
-                    surface.PlaySound(hoverAttachmentSounds[math.random(1, #hoverAttachmentSounds)])
+                    playUISound(hoverSubmenuSound)
                 end
                 
                 self.bWasHovered = true
@@ -1504,8 +1511,8 @@ local function openCustomizationMenu(weapon)
             
             --att name
             local colorForAttachment = attachmentInUse.UIColor || whiteColor
-            draw.SimpleText(attachmentInUse.Name, "mgbase_attSlotAttachmentInUse:hover", rightOffset, height * 0.5, Color(colorForAttachment.r, colorForAttachment.g, colorForAttachment.b, colorForAttachment.a * self.HoverDelta), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-            draw.SimpleText(attachmentInUse.Name, "mgbase_attSlotAttachmentInUse", rightOffset, height * 0.5, colorForAttachment, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER, 2, shadowColor)
+            draw.SimpleText(attachmentInUse.Name, "mwc_attSlotAttachmentInUse:hover", rightOffset, height * 0.5, Color(colorForAttachment.r, colorForAttachment.g, colorForAttachment.b, colorForAttachment.a * self.HoverDelta), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+            draw.SimpleText(attachmentInUse.Name, "mwc_attSlotAttachmentInUse", rightOffset, height * 0.5, colorForAttachment, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER, 2, shadowColor)
             
             if mwc_utils.IsAssetFavorite(weapon:GetClass(), attachmentInUse.ClassName) then
                 skin.DrawDiamond(2, 2, 16)
@@ -1524,10 +1531,9 @@ local function openCustomizationMenu(weapon)
                 end
             end
             
-            if !attachmentInUse then return end
+            if not attachmentInUse then return end
             
-            surface.PlaySound(detachSound)
-            surface.PlaySound(selectAttachmentSound)
+            playUISound(detachSound)
             
             mwc_utils.SendAttachmentToServer(weapon, attachmentInUse.Slot, attachmentInUse.Index)
             
@@ -1536,11 +1542,11 @@ local function openCustomizationMenu(weapon)
         
         function but:DoClick()
             if self.AvailableAttachments > 0 then
-                surface.PlaySound(selectCategorySound)
+                playUISound(selectCategorySound)
                 openCategoryList(categoryName, weapon, removeAttachmentButton)
                 self.inUsePanel.LastAttachmentIndex = 1
             else
-                surface.PlaySound(denySound)
+                playUISound(denySound)
             end
         end
         
@@ -1554,7 +1560,7 @@ local function openCustomizationMenu(weapon)
     function bottomPanel:Paint() end
 
     function bottomPanel:Think()
-        if !LocalPlayer():KeyDown(IN_USE) then
+        if not LocalPlayer():KeyDown(IN_USE) then
             y = math.Approach(y, ScrH() * 0.9 - 50, 4000 * RealFrameTime())
         else
             y = math.Approach(y, ScrH() * 0.9 + 450, 4000 * RealFrameTime())
@@ -1569,7 +1575,7 @@ local function openCustomizationMenu(weapon)
     presetsButton:SetPos(ScrW() * 0.5 - 100 - 33, 4)
 
     function presetsButton:DoClick()
-        surface.PlaySound(selectCategorySound)
+        playUISound(selectCategorySound)
         openPresetsMenu(weapon)
     end
 
@@ -1579,7 +1585,7 @@ local function openCustomizationMenu(weapon)
     resetButton:SetPos(ScrW() * 0.5 - 33, 4)
 
     function resetButton:DoClick()
-        surface.PlaySound(resetSound)
+        playUISound(resetSound)
 
         for slot, att in pairs(weapon:GetAllAttachmentsInUse()) do
             if (att.Index > 1) then --just sending what we need
@@ -1594,7 +1600,7 @@ local function openCustomizationMenu(weapon)
     randomButton:SetPos(ScrW() * 0.5 + 100 - 33, 4)
 
     function randomButton:DoClick()
-        surface.PlaySound(randomSound)
+        playUISound(randomSound)
 
         for slot, atts in pairs(weapon.Customization) do
             mwc_utils.SendAttachmentToServer(weapon, slot, math.random(#atts))
@@ -1624,7 +1630,8 @@ hook.Add("Think", "MWC_CustomizationMenuSync", function()
     end
 
     local w = ply:GetActiveWeapon()
-    local isCustomizing = IsValid(w) and w.HasFlag ~= nil and w:HasFlag("Customizing")
+    --fork: MWC guns only, so stock MW Base's own menu stays on top (and clickable) for its guns
+    local isCustomizing = IsValid(w) and weapons.IsBasedOn(w:GetClass(), "mwc_base") and w:HasFlag("Customizing")
 
     if isCustomizing and (not lastCustomizingState or lastCustomizingWeapon ~= w) then
         if not IsValid(MWC_CUSTOMIZEMENU) and w.Customization ~= nil then
@@ -1668,11 +1675,11 @@ end
 
 function SWEP:DrawStatRow(row, x, y, width, height)
     local value = mwc_weapon_stats.Format(row.Value, row.Unit)
-    local font = "mgbase_firemode"
+    local font = "mwc_firemode"
     surface.SetFont(font)
     local labelWidth = surface.GetTextSize(row.Label .. ":")
     local valueWidth = surface.GetTextSize(value)
-    if labelWidth + valueWidth + 16 > width then font = "mgbase_firemode_alt" end
+    if labelWidth + valueWidth + 16 > width then font = "mwc_firemode_alt" end
     local statColor = row.Positive == true && greenColor || row.Positive == false && redColor || whiteColor
     skin.DrawDivider(x - 3, y + height * 0.5 - 1, width + 6, 200)
     draw.SimpleTextOutlined(row.Label .. ":", font, x, y, whiteColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER, 2, shadowColor)
@@ -1683,9 +1690,9 @@ end
 function SWEP:DrawStats(panel)
     local showStats = self:GetOwner():KeyDown(IN_USE)
     local short = ScrH() <= 875
-    if short && !showStats then return end
+    if short and not showStats then return end
     local version = statVersion(self)
-    if panel.StatVersion != version || panel.StatWeapon != self then
+    if panel.StatVersion ~= version or panel.StatWeapon ~= self then
         panel.StatOriginal = statRowMap(simpleSnapshot(mwc_weapon_stats.Preview(self, nil, true)))
         panel.StatVersion, panel.StatWeapon = version, self
     end
@@ -1707,7 +1714,7 @@ function SWEP:DrawStats(panel)
         local y = top + (index - 1) * height
         if row.Heading then
             skin.DrawTitleBar(x - 3, y - height * 0.4, width + 6, height * 0.8, 220)
-            draw.SimpleTextOutlined(row.Heading, "mgbase_firemode", x + 12, y, whiteColor, TEXT_ALIGN_LEFT,
+            draw.SimpleTextOutlined(row.Heading, "mwc_firemode", x + 12, y, whiteColor, TEXT_ALIGN_LEFT,
                 TEXT_ALIGN_CENTER, 2, shadowColor)
         else
             self:DrawStatRow(row, x, y, width, height)

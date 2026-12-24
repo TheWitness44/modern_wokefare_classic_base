@@ -77,7 +77,7 @@ local CLASSES = {
     mg_striker = "small", mg_tar21 = "medium", mg_tmp = "small", mg_ump45 = "large", mg_mw2_usp = "small",
     mg_uzi = "small", mg_vector = "small", mg_wa2000 = "large",
     -- Ghosts
-    mg_honeybadger = "medium", mg_ia2 = "large", mg_l115 = "large", mg_ripper = "small",
+    mg_iw6_honeybadger = "medium", mg_iw6_ia2 = "large", mg_iw6_l115 = "large", mg_iw6_ripper = "small",
     -- MW3
     mg_mk14 = "medium", mg_mk14_dmr = "medium",
     -- Infinite Warfare
@@ -88,7 +88,7 @@ local KINDS = {
     {"launcher", "none"}, {"melee", "none"}, {"shield", "none"},
     {"sniper", "large"}, {"marksman", "large"}, {"battle", "medium"}, {"submachine", "small"}, {"pdw", "small"},
     {"personal defense", "small"}, {"machine pistol", "small"}, {"pistol", "small"}, {"handgun", "small"},
-    {"machine gun", "large"}, {"lmg", "large"}, {"shotgun", "small"}, {"assault", "medium"}, {"rifle", "medium"}
+    {"machine gun", "large"}, {"lmg", "large"}, {"shotgun", "small"}, {"assault", "medium"}, {"carbine", "medium"}, {"rifle", "medium"}
 }
 -- else by its ammo
 local AMMO_CLASSES = {pistol = "small", smg1 = "small", buckshot = "small"}
@@ -176,32 +176,56 @@ function Remaining(profile, energy, thickness, entryDepth, exitDepth)
     return energy - math.max(thickness, MIN_THICKNESS) / depth
 end
 
-local function worldOnly(e) return e:IsWorld() end
+---@type Trace
+local worldExitTrace = {mask = MASK_SOLID_BRUSHONLY}
+---@type Trace
+local entityExitTrace = {mask = MASK_SHOT, ignoreworld = true}
+local cvRange
 
--- The far face of the world brush tr entered. A Source trace that starts inside a brush can't be relied on to report
--- its far side, so the way out is probed a unit at a time with point contents (no traces), then traced back to the
--- face itself, as IW's reverse trace finds it. The probes sit just past each whole unit: map brushes are on the grid,
--- and a probe on a face's own plane would start the trace back on the face.
+-- The far face of the world brush tr entered. Probes step 2 units at a time then refine 1 unit back so the exact
+-- boundary is found with half the PointContents calls, and the reverse trace uses MASK_SOLID_BRUSHONLY in C++.
 local function worldExit(tr, dir, maxDepth)
     local entry = tr.HitPos
-    for distance = 1, math.ceil(maxDepth) do
-        local point = entry + dir * (math.min(distance, maxDepth) + SURFACE_OFFSET)
+    local ceilMax = math.ceil(maxDepth)
+    local hitDist
+    for distance = 2, ceilMax, 2 do
+        local d = math.min(distance, maxDepth)
+        local point = entry + dir * (d + SURFACE_OFFSET)
         if bit.band(util.PointContents(point), SOLID_CONTENTS) == 0 then
-            local back = util.TraceLine({start = point, endpos = entry - dir * SURFACE_OFFSET, mask = MASK_SHOT,
-                filter = worldOnly})
-            if back.Hit and back.HitWorld and not back.StartSolid and back.Fraction > 0 then return back end
-            return
+            hitDist = d
+            local prev = distance - 1
+            if prev >= 1 then
+                local prevPoint = entry + dir * (prev + SURFACE_OFFSET)
+                if bit.band(util.PointContents(prevPoint), SOLID_CONTENTS) == 0 then
+                    hitDist = prev
+                end
+            end
+            break
         end
     end
+    if not hitDist and ceilMax % 2 == 1 then
+        local point = entry + dir * (maxDepth + SURFACE_OFFSET)
+        ---@diagnostic disable-next-line: param-type-mismatch
+        if bit.band(util.PointContents(point), SOLID_CONTENTS) == 0 then
+            hitDist = maxDepth
+        end
+    end
+    if not hitDist then return end
+    worldExitTrace.start = entry + dir * (hitDist + SURFACE_OFFSET)
+    worldExitTrace.endpos = entry - dir * SURFACE_OFFSET
+    local back = util.TraceLine(worldExitTrace)
+    if back.Hit and back.HitWorld and not back.StartSolid and back.Fraction > 0 then return back end
 end
 
 -- The far side of an entity: traced back to it from as deep as the round could reach, against it alone. A body's
 -- far side is its last hitbox on the ray, so an arm in front of the chest costs the whole span, as in IW.
 local function entityExit(tr, dir, maxDepth)
     local entity = tr.Entity
-    local back = util.TraceLine({start = tr.HitPos + dir * (maxDepth + SURFACE_OFFSET),
-        endpos = tr.HitPos - dir * SURFACE_OFFSET, mask = MASK_SHOT, ignoreworld = true,
-        filter = function(e) return e == entity end})
+    entityExitTrace.start = tr.HitPos + dir * (maxDepth + SURFACE_OFFSET)
+    entityExitTrace.endpos = tr.HitPos - dir * SURFACE_OFFSET
+    entityExitTrace.filter = function(e) return e == entity end
+    local back = util.TraceLine(entityExitTrace)
+    entityExitTrace.filter = nil
     if back.Hit and back.Entity == entity and not back.StartSolid and back.Fraction > 0 then return back end
 end
 
@@ -240,6 +264,7 @@ end
 function Continue(weapon, bullet, tr)
     if not tr.Hit or tr.HitSky or tr.HitNoDraw or tr.StartSolid or tr.AllSolid or tr.bFromRicochet then return end
     if tr.HitTexture == "**displacement**" then return end
+    ---@diagnostic disable-next-line: param-type-mismatch
     if bit.band(util.PointContents(tr.HitPos), CONTENTS_WATER) ~= 0 then return end
     -- prediction repeats the shot: only its first pass goes on
     if CLIENT and not IsFirstTimePredicted() then return end
@@ -259,7 +284,8 @@ function Continue(weapon, bullet, tr)
     if energy <= 0 then return end
 
     local travelled = (tr.MWCTravelled or 0) + tr.StartPos:Distance(tr.HitPos) + thickness
-    local range = weapon:MetersToHU(bullet.Range) * GetConVar("mgbase_sv_range"):GetFloat()
+    cvRange = cvRange or GetConVar("mwc_sv_range")
+    local range = weapon:MetersToHU(bullet.Range) * (cvRange and cvRange:GetFloat() or 1)
     local remaining = range - travelled
     if remaining <= SURFACE_OFFSET then return end
 

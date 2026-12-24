@@ -3,6 +3,25 @@ require("mwc_utils")
 require("mwc_ghosts_attachments")
 require("mwc_weapon_stats")
 
+local cachedWeaponTemplates = {}
+
+function MWC_ClearWeaponTemplateCache(cls)
+    if cls ~= nil then
+        cachedWeaponTemplates[cls] = nil
+    else
+        table.Empty(cachedWeaponTemplates)
+    end
+end
+
+local function getWeaponTemplate(cls)
+    local tpl = cachedWeaponTemplates[cls]
+    if tpl == nil then
+        tpl = weapons.Get(cls)
+        cachedWeaponTemplates[cls] = tpl
+    end
+    return tpl
+end
+
 function SWEP:StopCustomizing()
     if (self:HasFlag("Customizing")) then
         self:Customize(false)
@@ -123,9 +142,10 @@ function SWEP:CreateAttachmentModel(attachment)
         return
     end
 
-    local vm = self:GetViewModel()
+    local isLocalOwner = (self:GetOwner() == LocalPlayer())
+    local vm = isLocalOwner and self:GetViewModel() or NULL
 
-    if (IsValid(vm)) then
+    if (isLocalOwner and IsValid(vm)) then
         doMaterialOverride(attachment, vm, "OverrideWeaponMaterial")
     end
 
@@ -136,7 +156,7 @@ function SWEP:CreateAttachmentModel(attachment)
             continue
         end
 
-        if (IsValid(att.m_Model)) then
+        if (isLocalOwner and IsValid(att.m_Model)) then
             doMaterialOverride(attachment, att.m_Model, "OverrideAttachmentsMaterial")
         end
 
@@ -149,105 +169,122 @@ function SWEP:CreateAttachmentModel(attachment)
         return
     end
 
-    if (!IsValid(attachment.m_Model) && IsValid(vm)) then
+    if (isLocalOwner and not IsValid(attachment.m_Model) and IsValid(vm)) then
         attachment.m_Model = ClientsideModel(attachment.Model, RENDERGROUP_VIEWMODEL)
 
-        if (!IsValid(attachment.m_Model)) then
+        if (not IsValid(attachment.m_Model)) then
             attachment.m_Model = nil
             warnOnce(attachment, "m_bWarnedBadModel", "can't load model " .. tostring(attachment.Model))
         else
-            attachment.m_Model:SetRenderMode(RENDERMODE_ENVIROMENTAL)
-            attachment.m_Model:SetMoveType(MOVETYPE_NONE)
-            attachment.m_Model:SetSolid(SOLID_NONE)
-            attachment.m_Model:SetNotSolid(true)
-            attachment.m_Model:SetOwner(vm)
-            attachment.m_Model.bAttachmentRenderOverride = attachment.RenderOverride
-            attachment.m_Model:AddEffects(EF_PARENT_ANIMATES)
-            mwc_utils.DealWithFullUpdate(attachment.m_Model)
+            local m = attachment.m_Model
+            m:SetRenderMode(RENDERMODE_ENVIROMENTAL)
+            m:SetNoDraw(true)
+            m:SetMoveType(MOVETYPE_NONE)
+            m:SetSolid(SOLID_NONE)
+            m:SetNotSolid(true)
+            m:SetOwner(vm)
+            m.bAttachmentRenderOverride = attachment.RenderOverride
+            ---@diagnostic disable-next-line: param-type-mismatch
+            m:AddEffects(EF_PARENT_ANIMATES)
+            ---@diagnostic disable-next-line: param-type-mismatch
+            m:RemoveEFlags(EFL_USE_PARTITION_WHEN_NOT_SOLID)
+            mwc_utils.DealWithFullUpdate(m)
 
-            attachment.m_Model.CustomizationAnimationDelta = 0
-            attachment.m_Model.CustomizationAnimationColor = Color(255, 255, 255, 255)
+            m.CustomizationAnimationDelta = 0
+            m.CustomizationAnimationColor = Color(255, 255, 255, 255)
 
             --this is for the highlight effect on the attachments
             if (attachment.Index > 1) then
-                attachment.m_Model.CustomizationAnimationDelta = 1
-                attachment.m_Model.CustomizationAnimationColor = attachment.UIColor || attachment.m_Model.CustomizationAnimationColor
+                m.CustomizationAnimationDelta = 1
+                m.CustomizationAnimationColor = attachment.UIColor or m.CustomizationAnimationColor
             end
         end
     end
 
     --fork: parenting is applied on every build, not just when the model is made: m_Model is reused across rebuilds, and
     --a FollowBone made while the vm wasn't ready would otherwise stay on the wrong bone
-    if (IsValid(attachment.m_Model) && IsValid(vm)) then
+    local vmAttModel = isLocalOwner and attachment.m_Model or nil
+    if (IsValid(vmAttModel) and IsValid(vm)) then
+        vm.m_ChildrenDirty = true
         if (attachment.VElement == nil) then
-            attachment.m_Model:AddEffects(EF_BONEMERGE)
-            attachment.m_Model:AddEffects(EF_BONEMERGE_FASTCULL)
-            attachment.m_Model:SetParent(vm)
+            ---@diagnostic disable-next-line: param-type-mismatch
+            vmAttModel:AddEffects(EF_BONEMERGE)
+            ---@diagnostic disable-next-line: param-type-mismatch
+            vmAttModel:AddEffects(EF_BONEMERGE_FASTCULL)
+            vmAttModel:SetParent(vm)
         else
             local boneId = mwc_utils.LookupBoneCached(vm, attachment.VElement.Bone)
 
-            if (boneId != nil && boneId >= 0) then
-                attachment.m_Model:FollowBone(vm, boneId)
-            elseif (self:GetOwner() == LocalPlayer()) then
-                --other players' viewmodels never draw here, and their bones often can't be resolved
+            if (boneId ~= nil and boneId >= 0) then
+                vmAttModel:FollowBone(vm, boneId)
+            else
                 warnOnce(attachment, "m_bWarnedBadMountBone", "no bone " .. tostring(attachment.VElement.Bone)
                     .. " on " .. tostring(vm:GetModel()))
             end
         end
     end
 
-    if (attachment.VElement != nil && IsValid(vm) && IsValid(attachment.m_Model)) then
+    if (attachment.VElement ~= nil and IsValid(vm) and IsValid(vmAttModel)) then
         self:MoveVElement(vm, attachment)
     end
 
-    if (!IsValid(attachment.m_TpModel)) then
+    if (not IsValid(attachment.m_TpModel)) then
         attachment.m_TpModel = ClientsideModel(attachment.Model, self.RenderGroup)
 
-        if (!IsValid(attachment.m_TpModel)) then
+        if (not IsValid(attachment.m_TpModel)) then
             attachment.m_TpModel = nil
             warnOnce(attachment, "m_bWarnedBadModel", "can't load model " .. tostring(attachment.Model))
         else
-            attachment.m_TpModel:SetRenderMode(self.RenderMode)
-            attachment.m_TpModel:SetMoveType(MOVETYPE_NONE)
-            attachment.m_TpModel:SetSolid(SOLID_NONE)
-            attachment.m_TpModel:SetNotSolid(true)
-            attachment.m_TpModel:SetOwner(self)
-            attachment.m_TpModel:SetNoDraw(true) --perf
-            attachment.m_TpModel.ShowOnWorldModel = attachment.ShowOnWorldModel
-            attachment.m_TpModel:AddEffects(EF_PARENT_ANIMATES)
-            mwc_utils.DealWithFullUpdate(attachment.m_TpModel)
+            local tp = attachment.m_TpModel
+            tp:SetRenderMode(self.RenderMode)
+            tp:SetMoveType(MOVETYPE_NONE)
+            tp:SetSolid(SOLID_NONE)
+            tp:SetNotSolid(true)
+            tp:SetOwner(self)
+            tp:SetNoDraw(true) --perf
+            tp:DrawShadow(false)
+            tp:DestroyShadow()
+            tp.ShowOnWorldModel = attachment.ShowOnWorldModel
+            ---@diagnostic disable-next-line: param-type-mismatch
+            tp:AddEffects(EF_PARENT_ANIMATES)
+            ---@diagnostic disable-next-line: param-type-mismatch
+            tp:RemoveEFlags(EFL_USE_PARTITION_WHEN_NOT_SOLID)
+            mwc_utils.DealWithFullUpdate(tp)
 
             attachment:PostInitModels(self)
         end
     end
 
     --the world model's parenting too, every build
-    if (IsValid(attachment.m_TpModel)) then
+    local tpModel = attachment.m_TpModel
+    if (IsValid(tpModel)) then
         if (attachment.VElement == nil) then
-            attachment.m_TpModel:AddEffects(EF_BONEMERGE)
-            attachment.m_TpModel:AddEffects(EF_BONEMERGE_FASTCULL)
-            attachment.m_TpModel:SetParent(self)
+            ---@diagnostic disable-next-line: param-type-mismatch
+            tpModel:AddEffects(EF_BONEMERGE)
+            ---@diagnostic disable-next-line: param-type-mismatch
+            tpModel:AddEffects(EF_BONEMERGE_FASTCULL)
+            tpModel:SetParent(self)
         else
-            local tpBoneId = mwc_utils.LookupBoneCached(self, attachment.VElement.WorldBone || attachment.VElement.Bone)
+            local tpBoneId = mwc_utils.LookupBoneCached(self, attachment.VElement.WorldBone or attachment.VElement.Bone)
 
-            if (tpBoneId != nil && tpBoneId >= 0) then
-                attachment.m_TpModel:FollowBone(self, tpBoneId)
+            if (tpBoneId ~= nil and tpBoneId >= 0) then
+                tpModel:FollowBone(self, tpBoneId)
             end
         end
     end
 
-    if (attachment.VElement != nil && IsValid(attachment.m_TpModel)) then
+    if (attachment.VElement ~= nil and IsValid(tpModel)) then
         self:MoveVElement(self, attachment)
     end
 
-    if (IsValid(attachment.m_Model)) then
-        doAttBodygroups(self, attachment.m_Model)
-        doMaterialOverride(attachment, attachment.m_Model, "OverrideMaterial")
+    if (IsValid(vmAttModel)) then
+        doAttBodygroups(self, vmAttModel)
+        doMaterialOverride(attachment, vmAttModel, "OverrideMaterial")
     end
 
-    if (IsValid(attachment.m_TpModel)) then
-        doAttBodygroups(self, attachment.m_TpModel)
-        doMaterialOverride(attachment, attachment.m_TpModel, "OverrideMaterial")
+    if (IsValid(tpModel)) then
+        doAttBodygroups(self, tpModel)
+        doMaterialOverride(attachment, tpModel, "OverrideMaterial")
     end
 end
 
@@ -284,19 +321,27 @@ function SWEP:GetAllAttachmentsInUse()
 end
 
 function SWEP:BuildCustomizedGun()
-    --fork: the client can't build attachment models or bodygroups before the networked mg_viewmodel arrives, so the
-    --build waits for it (TryFinishPendingBuild) instead of stopping half-done
-    if (CLIENT && !IsValid(self:GetViewModel())) then
+    local isLocalClient = CLIENT and (self:GetOwner() == LocalPlayer())
+
+    --fork: the client can't build local viewmodel attachment models or bodygroups before the networked
+    --mg_viewmodel arrives, so the build waits for it (TryFinishPendingBuild). Remote players' weapons
+    --never draw their viewmodel on our screen, so they can build their worldmodel immediately.
+    if (isLocalClient and not IsValid(self:GetViewModel())) then
         self.m_bPendingBuild = true
         return
     end
 
     self.m_bPendingBuild = nil
+    if CLIENT then
+        self.m_bNeedsLocalModels = not isLocalClient or nil
+    end
 
-    --this resets gun to defaults, but keeps the internal variables
-    self:DeepObjectCopy(weapons.Get(self:GetClass()), self)
+    --this resets gun to defaults, but keeps the internal variables (cached template avoids weapons.Get deep-copy)
+    local cls = self:GetClass()
+    self:DeepObjectCopy(getWeaponTemplate(cls), self)
 
-    local oldSkin = IsValid(self:GetViewModel()) && self:GetViewModel():GetSkin() || 0
+    local vm = (SERVER or isLocalClient) and self:GetViewModel() or NULL
+    local oldSkin = IsValid(vm) && vm:GetSkin() || 0
     self:ResetBodygroups()
 
     self:SetBurstRounds(0)
@@ -309,33 +354,41 @@ function SWEP:BuildCustomizedGun()
     self.underbarrel = nil
 
     if (self.Customization == nil) then
+        self.m_StatRevision = (self.m_StatRevision or 0) + 1
+        self.m_ImpactAtts = false
+        self.m_ImpactAttsRev = self.m_StatRevision
+        self.m_RenderOverrideAtts = false
+        self.m_RenderNormalAtts = false
+        self.m_RenderAttsRev = self.m_StatRevision
         return
     end
     
     clearBaseClass(self.Customization)
 
     --conversions can add attachments, base doesnt know what is new or not so we restore customization to original
-    self.Customization = table.Copy(weapons.GetStored(self:GetClass()).Customization)
-    self.Animations = table.Copy(weapons.GetStored(self:GetClass()).Animations)
-
-    clearBaseClass(self.Animations)
+    local stored = weapons.GetStored(cls)
+    self.Customization = table.Copy(stored.Customization)
+    if (SERVER or isLocalClient) then
+        self.Animations = table.Copy(stored.Animations)
+        clearBaseClass(self.Animations)
+    end
 
     local vmspeed = 1
 
-    if (IsValid(self:GetViewModel())) then
-        vmspeed = self:GetViewModel():GetPlaybackRate()
-        self:GetViewModel():SetPlaybackRate(0)
-        self:GetViewModel():SetModel(self.VModel)
+    if (IsValid(vm)) then
+        vmspeed = vm:GetPlaybackRate()
+        vm:SetPlaybackRate(0)
+        vm:SetModel(self.VModel)
     end
 
     self:SetModel(self.WorldModel)
 
     if (CLIENT) then
-        if (IsValid(self:GetViewModel())) then
-            self:GetViewModel():SetSubMaterial()
-            self:GetViewModel().m_LeftHandGripPoseParameter = nil
-            self:GetViewModel().m_RightHandGripPoseParameter = nil
-            self:GetViewModel().m_MiscGripPoseParameter = nil
+        if (isLocalClient and IsValid(vm)) then
+            vm:SetSubMaterial()
+            vm.m_LeftHandGripPoseParameter = nil
+            vm.m_RightHandGripPoseParameter = nil
+            vm.m_MiscGripPoseParameter = nil
         end
         
         for slot, att in pairs(self:GetAllAttachmentsInUse()) do
@@ -344,7 +397,7 @@ function SWEP:BuildCustomizedGun()
                     att.m_TpModel:SetSubMaterial()
                 end
 
-                if (IsValid(att.m_Model)) then
+                if (isLocalClient and IsValid(att.m_Model)) then
                     att.m_Model:SetSubMaterial()
                 end
             end
@@ -413,6 +466,9 @@ function SWEP:BuildCustomizedGun()
         if (stats.Customization[slot] == nil) then
             mwc_utils.DevPrint("BuildCustomizedGun: Slot "..slot.." got removed!")
             self:RemoveAttachment(att)
+            --fork: RemoveAttachment leaves the slot filled, and every rebuild would find it again (a gun that lost a slot
+            --while held, e.g. on an autorefresh, rebuilt until the stack overflowed)
+            self.m_CustomizationInUse[slot] = nil
             bChanged = true
             continue
         end
@@ -502,8 +558,6 @@ function SWEP:BuildCustomizedGun()
     self:SetGhostsZoomLevel(0)
     self:SetAimMode(0)
     self:SetAimModeDelta(0)
-    self:RemoveFlag("TacStance")
-    self:SetTacStanceDelta(0)
     --end
 
     --create models:
@@ -537,28 +591,34 @@ function SWEP:BuildCustomizedGun()
     self:GenerateAimOffset()
 
     if (CLIENT) then
-        local curSkin = IsValid(self:GetViewModel()) && self:GetViewModel():GetSkin() || 0
-        local skinCount = IsValid(self:GetViewModel()) && self:GetViewModel():SkinCount() || 0
+        local curSkin = isLocalClient and IsValid(vm) and vm:GetSkin() or 0
+        local skinCount = isLocalClient and IsValid(vm) and vm:SkinCount() or 0
 
         for slot, att in pairs(self:GetAllAttachmentsInUse()) do
-            att:Appearance(self:GetViewModel(), "Weapon")
-            if (curSkin != oldSkin && curSkin > 0 && curSkin <= skinCount) then
-                self:GetViewModel().CustomizationAnimationColor = att.UIColor || Color(255, 255, 255, 255)
-                self:GetViewModel().CustomizationAnimationDelta = 1
+            if (isLocalClient and IsValid(vm)) then
+                att:Appearance(vm, "Weapon")
+                if (curSkin ~= oldSkin and curSkin > 0 and curSkin <= skinCount) then
+                    vm.CustomizationAnimationColor = att.UIColor or Color(255, 255, 255, 255)
+                    vm.CustomizationAnimationDelta = 1
+                end
             end
 
             att:Appearance(self, "Weapon")
 
             for _, att2 in pairs(self:GetAllAttachmentsInUse()) do
-                if (att2.Model != nil && IsValid(att2.m_Model)) then
-                    att:Appearance(att2.m_Model, att2.Category)
+                if (att2.Model ~= nil) then
+                    if (isLocalClient and IsValid(att2.m_Model)) then
+                        att:Appearance(att2.m_Model, att2.Category)
 
-                    if (att2.m_Model:GetSkin() != oldSkin && att2.m_Model:GetSkin() > 0 && att2.m_Model:GetSkin() <= att2.m_Model:SkinCount()) then
-                        att2.m_Model.CustomizationAnimationColor = att.UIColor || Color(255, 255, 255, 255)
-                        att2.m_Model.CustomizationAnimationDelta = 1
+                        if (att2.m_Model:GetSkin() ~= oldSkin and att2.m_Model:GetSkin() > 0 and att2.m_Model:GetSkin() <= att2.m_Model:SkinCount()) then
+                            att2.m_Model.CustomizationAnimationColor = att.UIColor or Color(255, 255, 255, 255)
+                            att2.m_Model.CustomizationAnimationDelta = 1
+                        end
                     end
 
-                    att:Appearance(att2.m_TpModel, att2.Category)
+                    if (IsValid(att2.m_TpModel)) then
+                        att:Appearance(att2.m_TpModel, att2.Category)
+                    end
                 end
             end
         end
@@ -572,7 +632,9 @@ function SWEP:BuildCustomizedGun()
     end)
     
     --fork: a gun's clips for its fitted Ghosts attachments (GhostsAnimationSets)
-    mwc_ghosts_attachments.ConfigureAnimations(self)
+    if (SERVER or isLocalClient) then
+        mwc_ghosts_attachments.ConfigureAnimations(self)
+    end
     mwc_ghosts_attachments.ConfigureFireControl(self)
 
     --apply firemode first while resetting defaults:
@@ -585,7 +647,36 @@ function SWEP:BuildCustomizedGun()
 
     --shadowdark was here
     --this hook passes the swep object after stats are built, allowing for custom 3rd party stat scaling
-    self.m_StatRevision = (self.m_StatRevision || 0) + 1
+    self.m_StatRevision = (self.m_StatRevision or 0) + 1
+    local impactAtts = nil
+    local roAtts, rnAtts = nil, nil
+    local attsInUse = self:GetAllAttachmentsInUse()
+    for _, att in pairs(attsInUse) do
+        if att.OnImpact ~= nil then
+            impactAtts = impactAtts or {}
+            impactAtts[#impactAtts + 1] = att
+        end
+    end
+    for slot = #attsInUse, 1, -1 do
+        local att = attsInUse[slot]
+        if att and (att.Model ~= nil or att.RenderWithoutModel) then
+            if att.RenderOverride then
+                roAtts = roAtts or {}
+                roAtts[#roAtts + 1] = att
+            else
+                rnAtts = rnAtts or {}
+                rnAtts[#rnAtts + 1] = att
+            end
+        end
+    end
+    self.m_ImpactAtts = impactAtts or false
+    self.m_ImpactAttsRev = self.m_StatRevision
+    self.m_RenderOverrideAtts = roAtts or false
+    self.m_RenderNormalAtts = rnAtts or false
+    self.m_RenderAttsRev = self.m_StatRevision
+    if CLIENT and IsValid(self:GetViewModel()) then
+        self:GetViewModel().m_ChildrenDirty = true
+    end
     hook.Call("OnBuildCustomizedGun", nil, self)
 
     if (IsValid(self:GetViewModel())) then
@@ -646,6 +737,8 @@ function SWEP:SetBonemergeParents()
 
                 if (attachment.BonemergeToCategory != nil && table.HasValue(attachment.BonemergeToCategory, attParent.Category)) then
                     attachment.m_Model:SetParent(attParent.m_Model)
+                    attParent.m_Model.m_ChildrenDirty = true
+                    if IsValid(self:GetViewModel()) then self:GetViewModel().m_ChildrenDirty = true end
                     attachment.m_TpModel:SetParent(attParent.m_TpModel)
                     
                     attachment.m_Model:SetupBones()
@@ -857,6 +950,13 @@ hook.Add("PlayerSwitchFlashlight", "MWC_PlayerSwitchFlashlight", function(ply, e
         local att = w:GetFlashlightAttachment()
 
         if (att != nil) then
+            --fork: a light that does something else on the key (att:OnLightKey(weapon, ply): the Ghosts Vector's strobe
+            --flash) has it instead of a switch
+            if (att.OnLightKey != nil) then
+                att:OnLightKey(w, ply)
+                return false
+            end
+
             ply:EmitSound("MW.Flashlight")
 
             --fork: a unit with its own selector (att.LightModes: lists of flags, a PEQ-15's VIS, IR, IR + illuminator,
@@ -964,7 +1064,7 @@ function SWEP:IsAttachmentAllowed(attachment)
     if !mwc_ghosts_attachments.IsAllowed(self, attachment) then return false end
     if (attachment.Index == nil || attachment.Index > 1) then
         if (!attachment.CosmeticChange) then
-            local attLimit = GetConVar("mgbase_sv_customization_limit"):GetInt()
+            local attLimit = GetConVar("mwc_sv_customization_limit"):GetInt()
             local currentCount = 0
 
             for slot, attachmentInUseInSlot in pairs(self:GetAllAttachmentsInUse()) do

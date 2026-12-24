@@ -40,14 +40,16 @@ if SERVER then
     function PlayAt(name, pos, ent)
         local index = IsValid(ent) and ent:EntIndex() or 0
         for _, ply in player.Iterator() do
-            local at = mwc_infmap.ClientPosition(pos, ply)
-            if at then
-                net.Start("MWC_IW4_Sound")
-                net.WriteUInt(KIND_AT, 2)
-                net.WriteString(name)
-                net.WriteVector(at)
-                net.WriteUInt(index, ENTITY_BITS)
-                net.Send(ply)
+            if not ply:IsBot() then
+                local at = mwc_infmap.ClientPosition(pos, ply)
+                if at then
+                    net.Start("MWC_IW4_Sound", true)
+                    net.WriteUInt(KIND_AT, 2)
+                    net.WriteString(name)
+                    net.WriteVector(at)
+                    net.WriteUInt(index, ENTITY_BITS)
+                    net.Send(ply)
+                end
             end
         end
     end

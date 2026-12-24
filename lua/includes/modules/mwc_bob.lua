@@ -52,8 +52,14 @@ local function isSprinting(ply, weapon)
 end
 
 -- The bob's inputs this tick: stance, sprinting, and speed (0 off the ground)
-function State(ply, weapon)
-    local speed = ply:OnGround() and ply:GetVelocity():Length2D() or 0
+function State(ply, weapon, onGroundOverride, velOverride)
+    local onGround = onGroundOverride
+    if onGround == nil then onGround = ply:OnGround() end
+    local speed = 0
+    if onGround then
+        local vel = velOverride or ply:GetVelocity()
+        speed = math.sqrt(vel.x * vel.x + vel.y * vel.y)
+    end
     local stance = stanceOf(ply)
     return stance, stance == "stand" and isSprinting(ply, weapon), speed
 end
@@ -99,9 +105,15 @@ function GunAngles(stance, sprinting, cycle, speed, ads)
     return pitch * GUN_PITCH_SCALE, yaw * GUN_YAW_SCALE, roll * GUN_ROLL_SCALE
 end
 
-local function viewAngles(cycle, vert, horizontal)
+local function viewAnglesXY(cycle, vert, horizontal)
+    if vert == 0 and horizontal == 0 then return 0, 0 end
     local c = toRadians(cycle)
-    return Angle(-vertical(c, vert), -math.sin(c) * horizontal, 0)
+    return -vertical(c, vert), -math.sin(c) * horizontal
+end
+
+local function viewAngles(cycle, vert, horizontal)
+    local p, y = viewAnglesXY(cycle, vert, horizontal)
+    return Angle(p, y, 0)
 end
 
 -- The ADS bob scale for the sight in use: 1 below 6x, easing back to 1 as the weapon switches to an alternate or
@@ -110,16 +122,19 @@ function ZoomScale(weapon)
     local sight = weapon.GetSight and weapon:GetSight()
     local mag = sight and sight.Magnification
     if not isnumber(mag) or mag < HIGH_ZOOM_MIN then return 1 end
-    local scoped = (1 - weapon:GetAimModeDelta()) * (1 - weapon:GetTacStanceDelta())
+    local scoped = 1 - weapon:GetAimModeDelta()
     return Lerp(scoped, 1, HIGH_ZOOM_BOB / mag)
 end
+
+local bobStateScratch, bobAmpScratch, bobAngScratch = Vector(), Vector(), Angle()
 
 -- Server: advances the weapon's bob cycle once per tick, publishes it, and returns the ADS bob angle for the aim. The
 -- cycle keeps running at hip, so ADS never starts with a jump.
 function UpdateAdsBob(weapon, ply, dt)
     local stance, sprinting, speed = State(ply, weapon)
     local rate = cycleRate(ply, weapon, stance, sprinting, speed)
-    weapon.m_WalkBobCycle = ((weapon.m_WalkBobCycle or 0) + rate * dt) % CYCLE
+    local cycle = ((weapon.m_WalkBobCycle or 0) + rate * dt) % CYCLE
+    weapon.m_WalkBobCycle = cycle
 
     local amps = VIEW_AMPS[ampKey(stance, sprinting)]
     local zoom = weapon.Zoom and weapon.Zoom.AdsViewBobMult or DEFAULT_ADS_VIEW_BOB
@@ -127,18 +142,39 @@ function UpdateAdsBob(weapon, ply, dt)
     local vert = math.min(speed * amps[2], AMP_MAX) * mult
     local horizontal = math.min(speed * amps[1], AMP_MAX) * mult
 
-    weapon:SetWalkBobState(Vector(weapon.m_WalkBobCycle, rate, CurTime()))
-    weapon:SetWalkBobAmp(Vector(vert, horizontal, 0))
-    return viewAngles(weapon.m_WalkBobCycle, vert, horizontal)
+    if rate ~= 0 or weapon.m_LastBobRate ~= 0 or weapon.m_LastBobCycle ~= cycle then
+        bobStateScratch:SetUnpacked(cycle, rate, CurTime())
+        weapon:SetWalkBobState(bobStateScratch)
+        weapon.m_LastBobRate = rate
+        weapon.m_LastBobCycle = cycle
+    end
+    if weapon.m_LastBobVert ~= vert or weapon.m_LastBobHoriz ~= horizontal then
+        bobAmpScratch:SetUnpacked(vert, horizontal, 0)
+        weapon:SetWalkBobAmp(bobAmpScratch)
+        weapon.m_LastBobVert = vert
+        weapon.m_LastBobHoriz = horizontal
+    end
+    local p, y = viewAnglesXY(cycle, vert, horizontal)
+    bobAngScratch:SetUnpacked(p, y, 0)
+    return bobAngScratch
 end
 
 -- Client: the server's bob cycle, extrapolated from its last snapshot
 function ReadCycle(weapon)
     local state = weapon:GetWalkBobState()
+    if state.y == 0 then return state.x end
     return (state.x + state.y * math.Clamp(CurTime() - state.z, 0, SNAPSHOT_LEAD)) % CYCLE
 end
 
 function ReadAdsBob(weapon)
     local amp = weapon:GetWalkBobAmp()
     return viewAngles(ReadCycle(weapon), amp.x, amp.y)
+end
+
+function AddAdsBobInto(weapon, outAng)
+    local amp = weapon:GetWalkBobAmp()
+    if amp.x == 0 and amp.y == 0 then return end
+    local p, y = viewAnglesXY(ReadCycle(weapon), amp.x, amp.y)
+    outAng.p = outAng.p + p
+    outAng.y = outAng.y + y
 end

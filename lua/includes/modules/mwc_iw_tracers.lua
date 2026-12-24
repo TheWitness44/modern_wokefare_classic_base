@@ -23,7 +23,7 @@ local DATA = "data_static/mwc_tracers/tracers.json"
 local MIN_DISTANCE = 5
 local FIRST_PERSON_MAX_WIDTH = 4
 local SEGMENTS_PER_SCREW = 8
-local MAX_SEGMENTS = 255
+local MAX_SEGMENTS = 48
 local MAX_TRACERS = 256
 local STOPS = {0, 0.1, 0.5, 0.9, 1}
 local SCREW = {{0, 1}, {0.71, 0.71}, {1, 0}, {0.71, -0.71}, {0, -1}, {-0.71, -0.71}, {-1, 0}, {-0.71, 0.71}}
@@ -107,36 +107,56 @@ local function vertex(pos, u, v, r, g, b)
 end
 
 local sideL, sideR, shadeR, shadeG, shadeB = {}, {}, {}, {}, {}
+local rearCapVec, frontCapVec = Vector(), Vector()
+local math_sqrt = math.sqrt
 
 -- false once the tracer has reached its hit
-local function drawTracer(t, now, forward)
+local function drawTracer(t, now, fx, fy, fz)
     local def = t.def
     local travelled = (now - t.born) * def.speed
     if travelled >= t.distance then return false end
-    local dir = t.dir
-    local rear = t.start + dir * travelled
+    local dir, start = t.dir, t.start
+    local dx, dy, dz = dir.x, dir.y, dir.z
+    local rx, ry, rz = start.x + dx * travelled, start.y + dy * travelled, start.z + dz * travelled
     local length = math_min(def.len, t.distance - travelled)
     local width = t.own and math_min(def.width, FIRST_PERSON_MAX_WIDTH) or def.width
-    local segments = math_Clamp(math_floor(length * SEGMENTS_PER_SCREW / def.screwDist), 1, MAX_SEGMENTS)
-    local side = dir:Cross(forward)
-    if side:LengthSqr() < 1e-8 then return true end
-    side:Normalize()
-    local radius, colors = def.screwRadius, def.colors
+    local radius = def.screwRadius
+    local segments = (radius and radius >= 0.01)
+        and math_Clamp(math_floor(length * SEGMENTS_PER_SCREW / def.screwDist), 1, MAX_SEGMENTS)
+        or 4
+    local sx, sy, sz = dy * fz - dz * fy, dz * fx - dx * fz, dx * fy - dy * fx
+    local sLenSq = sx * sx + sy * sy + sz * sz
+    if sLenSq < 1e-8 then return true end
+    local invSLen = 1 / math_sqrt(sLenSq)
+    sx, sy, sz = sx * invSLen, sy * invSLen, sz * invSLen
+    local wx, wy, wz = sx * width, sy * width, sz * width
+    local colors = def.colors
+    local invSeg = 1 / segments
     for i = 0, segments do
-        local f = i / segments
+        local f = i * invSeg
         local screw = SCREW[i % 8 + 1]
-        local centre = rear + dir * (length * f + radius * screw[2]) + side * (radius * screw[1])
+        local along = length * f + radius * screw[2]
+        local radial = radius * screw[1]
+        local cx = rx + dx * along + sx * radial
+        local cy = ry + dy * along + sy * radial
+        local cz = rz + dz * along + sz * radial
         local k = i + 1
-        sideL[k] = centre - side * width
-        sideR[k] = centre + side * width
+        local vl, vr = sideL[k], sideR[k]
+        if not vl then
+            vl, vr = Vector(), Vector()
+            sideL[k], sideR[k] = vl, vr
+        end
+        vl:SetUnpacked(cx - wx, cy - wy, cz - wz)
+        vr:SetUnpacked(cx + wx, cy + wy, cz + wz)
         shadeR[k], shadeG[k], shadeB[k] = stopColor(colors, f)
     end
-    local rearCap = rear - dir * width
-    local frontCap = rear + dir * (length + width)
+    rearCapVec:SetUnpacked(rx - dx * width, ry - dy * width, rz - dz * width)
+    local frontDist = length + width
+    frontCapVec:SetUnpacked(rx + dx * frontDist, ry + dy * frontDist, rz + dz * frontDist)
     local first, last = 1, segments + 1
     render.SetMaterial(def.mat)
     mesh.Begin(MATERIAL_TRIANGLES, segments * 2 + 2)
-    vertex(rearCap, 0, 0, shadeR[first], shadeG[first], shadeB[first])
+    vertex(rearCapVec, 0, 0, shadeR[first], shadeG[first], shadeB[first])
     vertex(sideL[first], 1, 0, shadeR[first], shadeG[first], shadeB[first])
     vertex(sideR[first], 0, 1, shadeR[first], shadeG[first], shadeB[first])
     for i = 1, segments do
@@ -150,21 +170,22 @@ local function drawTracer(t, now, forward)
     end
     vertex(sideL[last], 1, 0, shadeR[last], shadeG[last], shadeB[last])
     vertex(sideR[last], 0, 1, shadeR[last], shadeG[last], shadeB[last])
-    vertex(frontCap, 1, 1, shadeR[last], shadeG[last], shadeB[last])
+    vertex(frontCapVec, 1, 1, shadeR[last], shadeG[last], shadeB[last])
     mesh.End()
     return true
 end
 
-local SKIPPED_TARGETS = {_rt_WaterReflection = true, _rt_WaterRefraction = true}
+local SKIPPED_TARGETS = {_rt_waterreflection = true, _rt_waterrefraction = true}
+local strLower = string.lower
 
 hook.Add("PostDrawTranslucentRenderables", "mwc_iw_tracers", function(depth, skybox, skybox3D)
     -- on 2D-sky maps skybox is set in the main view too: skip the 3D skybox only, where GMod tells which it is
     if depth or skybox3D or skybox and skybox3D == nil then return end
     if #tracers == 0 then return end
     local target = render.GetRenderTarget()
-    if target and SKIPPED_TARGETS[target:GetName()] then return end
+    if target and SKIPPED_TARGETS[strLower(target:GetName())] then return end
     local now = UnPredictedCurTime()
-    local forward = EyeVector()
+    local fx, fy, fz = EyeVector():Unpack()
     local screen = false
     local i = 1
     while i <= #tracers do
@@ -177,7 +198,7 @@ hook.Add("PostDrawTranslucentRenderables", "mwc_iw_tracers", function(depth, sky
                 render.OverrideBlend(false)
             end
         end
-        if drawTracer(t, now, forward) then
+        if drawTracer(t, now, fx, fy, fz) then
             i = i + 1
         else
             table.remove(tracers, i)

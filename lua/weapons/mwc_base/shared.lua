@@ -18,6 +18,7 @@ require("mwc_hitreg")
 require("mwc_bullet_fx")
 require("mwc_quick_knife")
 require("mwc_perks")
+require("mwc_debug_draw")
 --fork: the spawn menu's server settings go through the server (cl_spawnmenu.lua); required here so the server sends it
 require("mwc_server_settings")
 
@@ -28,14 +29,24 @@ end
 if (SERVER) then
     util.AddNetworkString("mwc_doejection")
     util.AddNetworkString("mwc_worldejection")
+    util.AddNetworkString("mwc_sp_shotfeedback")
+    util.AddNetworkString("mwc_shot")
 end
 
 if (CLIENT) then
     net.Receive("mwc_doejection", function()
         local weapon = net.ReadEntity()
-        local attName = net.ReadString()
+        local code = net.ReadUInt(2)
+        local attName
+        if code == 0 then
+            attName = "eject"
+        elseif code == 1 then
+            attName = "eject_le"
+        else
+            attName = net.ReadString()
+        end
 
-        if (!IsValid(weapon) || weapon.DoEjection == nil) then
+        if not IsValid(weapon) or weapon.DoEjection == nil then
             return
         end
 
@@ -51,6 +62,69 @@ if (CLIENT) then
 
         if IsValid(weapon) and weapon.PlayWorldShell ~= nil then
             weapon:PlayWorldShell(left)
+        end
+    end)
+
+    net.Receive("mwc_sp_shotfeedback", function()
+        local weapon = net.ReadEntity()
+        local shot = net.ReadUInt(10)
+
+        if IsValid(weapon) and weapon.ShakeCamera ~= nil and weapon.KickRecoil ~= nil then
+            weapon:ShakeCamera()
+            weapon:KickRecoil(shot)
+        end
+    end)
+
+    -- Unified unreliable per-shot remote observer message: bundles third-person gesture,
+    -- muzzle flash, world shell ejection, and tracers into one packet per shot.
+    net.Receive("mwc_shot", function()
+        local weapon = net.ReadEntity()
+        local flags = net.ReadUInt(4)
+        local valid = IsValid(weapon)
+
+        if bit.band(flags, 1) ~= 0 then
+            local slot = net.ReadUInt(2)
+            local anim = net.ReadInt(12)
+            if valid then
+                local owner = weapon:GetOwner()
+                if IsValid(owner) then
+                    owner:AnimRestartGesture(slot, anim, true)
+                end
+            end
+        end
+
+        if bit.band(flags, 2) ~= 0 then
+            local flashKind = net.ReadUInt(2)
+            local flashLeft = net.ReadBool()
+            if valid then
+                if flashKind == 0 and weapon.GhostsMuzzleFX and mwc_ghostsfx and mwc_ghostsfx.PlayWeaponFlash then
+                    mwc_ghostsfx.PlayWeaponFlash(weapon, flashLeft)
+                elseif flashKind == 1 and weapon.IW4FlashEffect and mwc_iw4_flash and mwc_iw4_flash.PlayWeaponFlash then
+                    mwc_iw4_flash.PlayWeaponFlash(weapon)
+                elseif flashKind == 2 and weapon.IW7MuzzleFX and mwc_iw7vfx and mwc_iw7vfx.PlayWeaponFlash then
+                    mwc_iw7vfx.PlayWeaponFlash(weapon, flashLeft)
+                end
+            end
+        end
+
+        if bit.band(flags, 4) ~= 0 then
+            local ejectLeft = net.ReadBool()
+            if valid and weapon.PlayWorldShell ~= nil then
+                weapon:PlayWorldShell(ejectLeft)
+            end
+        end
+
+        if bit.band(flags, 8) ~= 0 then
+            local tracerLeft = net.ReadBool()
+            local count = net.ReadUInt(6)
+            if valid then weapon.m_AkimboLeftTracer = tracerLeft end
+            for _ = 1, count do
+                local hitpos = net.ReadVector()
+                if valid and weapon.PlayTracerHit ~= nil then
+                    weapon:PlayTracerHit(hitpos)
+                end
+            end
+            if valid then weapon.m_AkimboLeftTracer = nil end
         end
     end)
 end
@@ -78,51 +152,76 @@ function SWEP:GetStoredAttachment(ind)
     return MWC_ATTS[ind]
 end
 
+local cvBreathingSV
+local breathTotalScratch = Angle()
+
+if CLIENT then
+    function SWEP:SampleBreathingInto(outAng)
+        if mwc_breath.ReadSwayInto and mwc_breath.ReadSwayInto(self, outAng) then
+            if mwc_bob.AddAdsBobInto then
+                mwc_bob.AddAdsBobInto(self, outAng)
+            else
+                outAng:Add(mwc_bob.ReadAdsBob(self))
+            end
+            return outAng
+        end
+        local netAng = self:GetBreathingAngle()
+        outAng:SetUnpacked(
+            math.NormalizeAngle(netAng.p),
+            math.NormalizeAngle(netAng.y),
+            math.NormalizeAngle(netAng.r)
+        )
+        return outAng
+    end
+end
+
 --fork: breathing and idle sway: IW's hold breath and aimed idle sway (mwc_breath). The server owns the breath and the
 --sway clock and networks the angle (per-realm clocks drift apart whenever one realm misses the key).
 function SWEP:GetBreathingSwayAngle()
     if CLIENT then
-        local sway = mwc_breath.ReadSway(self)
-        if (sway) then
-            --the Ghosts ADS walk bob rides the same aim angle
-            sway:Add(mwc_bob.ReadAdsBob(self))
-            return sway
-        end
-        --networked angles decode into 0..360, and the viewmodel sway scales each axis
-        local ang = Angle(self:GetBreathingAngle())
-        ang:Normalize()
-        return ang
+        local out = Angle()
+        return self:SampleBreathingInto(out)
     end
 
     local plr = self:GetOwner()
-    if !IsValid(plr) then
+    if not IsValid(plr) then
         mwc_breath.Publish(self)
-        self:SetBreathingAngle(Angle(0, 0, 0))
+        if self.m_LastBreathSetP ~= 0 or self.m_LastBreathSetY ~= 0 or self.m_LastBreathSetR ~= 0 then
+            breathTotalScratch:SetUnpacked(0, 0, 0)
+            self:SetBreathingAngle(breathTotalScratch)
+            self.m_LastBreathSetP, self.m_LastBreathSetY, self.m_LastBreathSetR = 0, 0, 0
+        end
+        breathTotalScratch:SetUnpacked(0, 0, 0)
         return Angle(0, 0, 0)
     end
 
     --several calls in one server tick integrate once
     local now = CurTime()
-    local dt = math.Clamp(now - (self.m_BreathLast || now), 0, 0.1)
+    local dt = math.Clamp(now - (self.m_BreathLast or now), 0, 0.1)
     self.m_BreathLast = now
 
     --the Ghosts ADS walk bob is part of the aim, so the sight and the bullets move together; it runs with breathing off
     --too
     local walkBob = mwc_bob.UpdateAdsBob(self, plr, dt)
 
-    local ang = Angle(0, 0, 0)
-    if GetConVar("mgbase_sv_breathing"):GetBool() then
-        --read from the pressed keys: sprint is taken out of the command while aiming (mwc_weapon_movespeed), so
-        --IN_SPEED can't carry it
-        ang = mwc_breath.Update(self, plr, mwc_input.IsBindPressed(plr, "holdbreath"), dt)
+    breathTotalScratch:SetUnpacked(walkBob.p, walkBob.y, walkBob.r)
+    cvBreathingSV = cvBreathingSV or GetConVar("mwc_sv_breathing")
+    if cvBreathingSV and cvBreathingSV:GetBool() then
+        --read from the pressed keys only when holding breath is actually possible
+        local wantHold = self:GetAimDelta() >= 1 and mwc_breath.CanHold(self)
+            and mwc_input.IsBindPressed(plr, "holdbreath")
+        local idleAng = mwc_breath.Update(self, plr, wantHold, dt)
+        breathTotalScratch:Add(idleAng)
     else
         mwc_breath.Publish(self)
     end
-    --holding breath doesn't stop the walk bob
-    ang:Add(walkBob)
 
-    self:SetBreathingAngle(ang)
-    return ang
+    local bp, by, br = breathTotalScratch.p, breathTotalScratch.y, breathTotalScratch.r
+    if self.m_LastBreathSetP ~= bp or self.m_LastBreathSetY ~= by or self.m_LastBreathSetR ~= br then
+        self:SetBreathingAngle(breathTotalScratch)
+        self.m_LastBreathSetP, self.m_LastBreathSetY, self.m_LastBreathSetR = bp, by, br
+    end
+    return Angle(bp, by, br)
 end
 
 --fork: scale for other addons' camera walk bobs (IW4 Player Mechanics reads it): 6x+ optics cut the camera bob at ADS
@@ -146,11 +245,18 @@ function SWEP:GetFireEyeAngles()
     return Angle(ang.p, ang.y, ang.r)
 end
 
---a zero ADS cone makes the main sight pinpoint at full ADS
+--a zero ADS cone makes the main sight pinpoint at full ADS (never on multi-pellet buckshot)
 local function isPinpointAds(self)
-    return self.Cone.Ads != nil && self.Cone.Ads <= 0
-        && self:HasFlag("Aiming") && self:GetAimDelta() >= 0.9
-        && self:GetAimModeDelta() <= self.m_hybridSwitchThreshold
+    local useSec = self:HasFlag("UsingUnderbarrel") and self.Secondary.Cone ~= nil
+    local bulletTbl = useSec and self.Secondary.Bullet or self.Bullet
+    if bulletTbl and (bulletTbl.NumBullets or 1) > 1 then
+        return false
+    end
+    local coneTbl = useSec and self.Secondary.Cone or self.Cone
+    local adsCone = useSec and (coneTbl.Ads ~= nil and coneTbl.Ads or coneTbl.Hip) or coneTbl.Ads
+    return adsCone ~= nil and adsCone <= 0
+        and self:HasFlag("Aiming") and self:GetAimDelta() >= 0.9
+        and self:GetAimModeDelta() <= self.m_hybridSwitchThreshold
 end
 
 --fork: the cone the bullets use; holding breath steadies the shot as it steadies the sway. A gun with IW's hip spread
@@ -158,7 +264,7 @@ end
 function SWEP:GetEffectiveCone()
     local cone = self:GetCone()
 
-    if (self:HasFlag("UsingUnderbarrel") || self:HasFlag("TacStance")) then
+    if (self:HasFlag("UsingUnderbarrel")) then
         return cone
     end
 
@@ -172,7 +278,7 @@ function SWEP:GetEffectiveCone()
 end
 
 function SWEP:ShouldSuppressConeIncrease()
-    if (self:HasFlag("UsingUnderbarrel") || self:HasFlag("TacStance")) then
+    if (self:HasFlag("UsingUnderbarrel")) then
         return false
     end
 
@@ -183,7 +289,8 @@ SWEP.Category = "MG"
 SWEP.Spawnable = false
 SWEP.AdminOnly = false
 SWEP.PrintName = "Base Weapon"
-SWEP.Base = "weapon_base" 
+SWEP.Base = "weapon_base"
+SWEP.IsMWCBase = true
 SWEP.BounceWeaponIcon = false
 -- SWEP.m_WeaponDeploySpeed = 12 --fastest it can be because Think freezes when weapon is drawing
 SWEP.ViewModel = "models/weapons/c_arms.mdl"
@@ -283,24 +390,35 @@ include("modules/client/cl_new_customizemenu.lua")
 game.AddParticles("particles/mw19_attachments.pcf")
 PrecacheParticleSystem("flashlight_mw19")
 
-CreateConVar("mgbase_sv_pvpdamage", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "PvP damage multiplier", 0, 10)
-CreateConVar("mgbase_sv_pvedamage", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "PvE damage multiplier", 0, 10)
-CreateConVar("mgbase_sv_recoil", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Recoil multiplier", 0, 10)
-CreateConVar("mgbase_sv_range", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Range multiplier", 0, 10)
-CreateConVar("mgbase_sv_accuracy", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Accuracy multiplier", 0.01, 10)
-CreateConVar("mgbase_sv_customization", "1", {FCVAR_ARCHIVE, FCVAR_NOTIFY, FCVAR_REPLICATED}, "Allow gun customization.", 0, 1)
-CreateConVar("mgbase_sv_save_attachments", "0", {FCVAR_ARCHIVE, FCVAR_NOTIFY, FCVAR_REPLICATED}, "Save weapon attachments across spawns.", 0, 1)
-CreateConVar("mgbase_sv_customization_limit", "0", {FCVAR_ARCHIVE, FCVAR_NOTIFY, FCVAR_REPLICATED}, "Attachments limit.", 0)
-CreateConVar("mgbase_sv_aimassist", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Aim assist.", 0, 1)
-CreateConVar("mgbase_sv_projectile_nearmiss", "6", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Modern CoD projectile near-miss hull half-size in Source units (0 disables).", 0, 6)
-CreateConVar("mgbase_sv_breathing", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Scope breathing.", 0, 1)
-CreateConVar("mgbase_sv_firstdraws", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Enables first draws.", 0, 1)
-CreateConVar("mgbase_sv_tacstance", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Enables Tactical Stance.", 0, 1)
-CreateConVar("mgbase_sv_sprintreloads", "0", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Enables sprint reloads.", 0, 1)
-CreateConVar("mgbase_sv_sprintgcal", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Enables GCAL actions while sprinting.", 0, 1)
-CreateConVar("mgbase_debug_range", "0", FCVAR_REPLICATED, "Show range at hit location.", 0, 1)
-CreateConVar("mgbase_debug_projectiles", "0", FCVAR_REPLICATED, "Show projectiles info.", 0, 1)
-CreateConVar("mgbase_debug_mag", "0", FCVAR_REPLICATED, "Forces mag to 1.", 0, 1)
+CreateConVar("mwc_sv_pvpdamage", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "PvP damage multiplier", 0, 10)
+CreateConVar("mwc_sv_pvedamage", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "PvE damage multiplier", 0, 10)
+CreateConVar("mwc_sv_recoil", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Recoil multiplier", 0, 10)
+CreateConVar("mwc_sv_range", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Range multiplier", 0, 10)
+CreateConVar("mwc_sv_accuracy", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Accuracy multiplier", 0.01, 10)
+CreateConVar("mwc_sv_customization", "1", {FCVAR_ARCHIVE, FCVAR_NOTIFY, FCVAR_REPLICATED}, "Allow gun customization.", 0, 1)
+CreateConVar("mwc_sv_save_attachments", "0", {FCVAR_ARCHIVE, FCVAR_NOTIFY, FCVAR_REPLICATED}, "Save weapon attachments across spawns.", 0, 1)
+CreateConVar("mwc_sv_customization_limit", "0", {FCVAR_ARCHIVE, FCVAR_NOTIFY, FCVAR_REPLICATED}, "Attachments limit.", 0)
+CreateConVar("mwc_sv_aimassist", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Aim assist.", 0, 1)
+CreateConVar("mwc_sv_projectile_nearmiss", "6", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Modern CoD projectile near-miss hull half-size in Source units (0 disables).", 0, 6)
+CreateConVar("mwc_sv_breathing", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Scope breathing.", 0, 1)
+CreateConVar("mwc_sv_firstdraws", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Enables first draws.", 0, 1)
+CreateConVar("mwc_sv_sprintreloads", "0", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Enables sprint reloads.", 0, 1)
+CreateConVar("mwc_sv_sprintgcal", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Enables GCAL actions while sprinting.", 0, 1)
+CreateConVar("mwc_debug_range", "0", FCVAR_REPLICATED, "Show range at hit location.", 0, 1)
+CreateConVar("mwc_debug_projectiles", "0", FCVAR_REPLICATED, "Show projectiles info.", 0, 1)
+CreateConVar("mwc_debug_mag", "0", FCVAR_REPLICATED, "Override magazine size on reload (0 = disabled, 1..2147483647).")
+
+local cvDebugMag
+function SWEP:GetDebugMagSize()
+    cvDebugMag = cvDebugMag or GetConVar("mwc_debug_mag")
+    if cvDebugMag ~= nil then
+        local v = tonumber(cvDebugMag:GetString())
+        if v ~= nil and v >= 1 then
+            return math.min(math.floor(v), 2147483647)
+        end
+    end
+    return 0
+end
 
 function SWEP:CanAttackInterruptReload()
     return false
@@ -348,12 +466,133 @@ function SWEP:DoSound(snd, predicted)
     if SERVER and predicted then
         local filter = RecipientFilter()
         filter:AddPAS(self:GetPos())
-        filter:RemovePlayer(self:GetOwner())
+        local owner = self:GetOwner()
+        if IsValid(owner) and owner:IsPlayer() then
+            filter:RemovePlayer(owner)
+        end
         --EmitSound's own defaults, up to the filter
         self:EmitSound(snd, 75, 100, 1, CHAN_AUTO, 0, 0, filter)
         return
     end
     self:EmitSound(snd)
+end
+
+function SWEP:BeginMPShotBatch()
+    if CLIENT or game.SinglePlayer() then return end
+    self.m_MPShotBatch = {
+        animSlot = nil,
+        anim = nil,
+        flashKind = nil,
+        flashLeft = false,
+        eject = false,
+        ejectLeft = false,
+        tracers = nil,
+        tracerLeft = false,
+    }
+end
+
+function SWEP:FlushMPShotBatch()
+    if CLIENT or game.SinglePlayer() then return end
+    local b = self.m_MPShotBatch
+    self.m_MPShotBatch = nil
+    if not b then return end
+
+    local baseFlags = 0
+    if b.animSlot ~= nil then baseFlags = bit.bor(baseFlags, 1) end
+    if b.flashKind ~= nil then baseFlags = bit.bor(baseFlags, 2) end
+    if b.eject then baseFlags = bit.bor(baseFlags, 4) end
+    local hasTracers = b.tracers ~= nil and #b.tracers > 0
+    if baseFlags == 0 and not hasTracers then return end
+
+    local owner = self:GetOwner()
+    local ownerIsPly = IsValid(owner) and owner:IsPlayer()
+
+    if _G.InfMap then
+        for _, ply in player.Iterator() do
+            if not ply:IsBot() and (not ownerIsPly or ply ~= owner) then
+                local pts
+                if hasTracers then
+                    pts = {}
+                    for i = 1, #b.tracers do
+                        local cp = mwc_infmap.ClientPosition(b.tracers[i], ply)
+                        if cp then pts[#pts + 1] = cp end
+                    end
+                end
+                local flags = baseFlags
+                if pts and #pts > 0 then flags = bit.bor(flags, 8) end
+                if flags ~= 0 then
+                    net.Start("mwc_shot", true)
+                        net.WriteEntity(self)
+                        net.WriteUInt(flags, 4)
+                        if bit.band(flags, 1) ~= 0 then
+                            net.WriteUInt(b.animSlot, 2)
+                            net.WriteInt(b.anim, 12)
+                        end
+                        if bit.band(flags, 2) ~= 0 then
+                            net.WriteUInt(b.flashKind, 2)
+                            net.WriteBool(b.flashLeft)
+                        end
+                        if bit.band(flags, 4) ~= 0 then
+                            net.WriteBool(b.ejectLeft)
+                        end
+                        if bit.band(flags, 8) ~= 0 then
+                            net.WriteBool(b.tracerLeft)
+                            net.WriteUInt(#pts, 6)
+                            for i = 1, #pts do
+                                net.WriteVector(pts[i])
+                            end
+                        end
+                    net.Send(ply)
+                end
+            end
+        end
+        return
+    end
+
+    local filter = RecipientFilter()
+    local pos = self:GetPos()
+    filter:AddPVS(pos)
+    if hasTracers and b.tracers[1] and b.tracers[1]:DistToSqr(pos) > 65536 then
+        filter:AddPVS(b.tracers[1])
+    end
+    if ownerIsPly then
+        filter:RemovePlayer(owner)
+    end
+    local targets = filter:GetPlayers()
+    local humans = 0
+    for i = 1, #targets do
+        local ply = targets[i]
+        if IsValid(ply) and ply:IsBot() then
+            filter:RemovePlayer(ply)
+        elseif IsValid(ply) then
+            humans = humans + 1
+        end
+    end
+    if humans <= 0 then return end
+
+    local flags = hasTracers and bit.bor(baseFlags, 8) or baseFlags
+    net.Start("mwc_shot", true)
+        net.WriteEntity(self)
+        net.WriteUInt(flags, 4)
+        if bit.band(flags, 1) ~= 0 then
+            net.WriteUInt(b.animSlot, 2)
+            net.WriteInt(b.anim, 12)
+        end
+        if bit.band(flags, 2) ~= 0 then
+            net.WriteUInt(b.flashKind, 2)
+            net.WriteBool(b.flashLeft)
+        end
+        if bit.band(flags, 4) ~= 0 then
+            net.WriteBool(b.ejectLeft)
+        end
+        if bit.band(flags, 8) ~= 0 then
+            net.WriteBool(b.tracerLeft)
+            net.WriteUInt(#b.tracers, 6)
+            for i = 1, #b.tracers do
+                net.WriteVector(b.tracers[i])
+            end
+        end
+    net.Send(filter)
 end
 
 --ejects a shell from a viewmodel attachment, named as in the model's QC
@@ -362,17 +601,31 @@ function SWEP:DoEjection(attName)
 
     if (SERVER) then
         local owner = self:GetOwner()
+        local predicted = self.m_bPredictedEvent or self:IsOwnerPredicted()
 
-        if (IsValid(owner) && owner:IsPlayer()) then
+        if IsValid(owner) and owner:IsPlayer() and not owner:IsBot() and (game.SinglePlayer() or not predicted) then
             net.Start("mwc_doejection", true)
                 net.WriteEntity(self)
-                net.WriteString(attName)
+                if attName == "eject" then
+                    net.WriteUInt(0, 2)
+                elseif attName == "eject_le" then
+                    net.WriteUInt(1, 2)
+                else
+                    net.WriteUInt(2, 2)
+                    net.WriteString(attName)
+                end
             net.Send(owner)
         end
 
         --fork: everyone else sees the game's world shell from the world model (the owner plays its own, first person or
         --third)
-        if self.ShellEject ~= nil and self.ShellEject.World ~= nil then
+        if self.ShellEject ~= nil and self.ShellEject.World ~= nil and not game.SinglePlayer() then
+            if self.m_MPShotBatch ~= nil then
+                self.m_MPShotBatch.eject = true
+                self.m_MPShotBatch.ejectLeft = (attName == "eject_le")
+                return
+            end
+
             local filter = RecipientFilter()
             filter:AddPVS(self:GetPos())
 
@@ -380,10 +633,12 @@ function SWEP:DoEjection(attName)
                 filter:RemovePlayer(owner)
             end
 
-            net.Start("mwc_worldejection", true)
-                net.WriteEntity(self)
-                net.WriteBool(attName == "eject_le")
-            net.Send(filter)
+            if filter:GetCount() > 0 then
+                net.Start("mwc_worldejection", true)
+                    net.WriteEntity(self)
+                    net.WriteBool(attName == "eject_le")
+                net.Send(filter)
+            end
         end
 
         --shells need the owning client's viewmodel transform
@@ -391,7 +646,11 @@ function SWEP:DoEjection(attName)
     end
 
     if (!self.m_bNetworkedEjection) then
-        return
+        local owner = self:GetOwner()
+        if game.SinglePlayer() or not IsValid(owner) or owner ~= LocalPlayer()
+            or not (self.m_bClientEvent or IsFirstTimePredicted()) then
+            return
+        end
     end
 
     local vm = self:GetViewModel()
@@ -734,13 +993,13 @@ function SWEP:LoadSpawnPreset()
         return 
     end  
 
-    local saveAtts = GetConVar("mgbase_sv_save_attachments")
+    local saveAtts = GetConVar("mwc_sv_save_attachments")
     if saveAtts and saveAtts:GetBool() and mwc_utils.LoadSavedWeaponAttachments(self) then
         unloadPresetFunction(self)
         return
     end
 
-    local method = math.Clamp(GetConVar("mgbase_presetspawnmethod"):GetInt(), 0, 4)
+    local method = math.Clamp(GetConVar("mwc_presetspawnmethod"):GetInt(), 0, 4)
     
     if method > 0 then
         local presets = mwc_utils.GetPresetsForSWEP(self:GetClass())
@@ -831,7 +1090,7 @@ function SWEP:Equip(owner)
         if SERVER and IsValid(owner) and owner:IsPlayer() then
             local savedMap = owner.MWC_SavedFiremodes
             local saved = savedMap and savedMap[self:GetClass()] or nil
-            if owner:GetInfoNum("mgbase_save_firemode", 0) >= 1 and saved ~= nil and saved ~= self:GetFiremode()
+            if owner:GetInfoNum("mwc_save_firemode", 0) >= 1 and saved ~= nil and saved ~= self:GetFiremode()
                 and self.Firemodes ~= nil and self.Firemodes[saved] ~= nil then
                 self:ApplyFiremode(saved)
                 if not game.SinglePlayer() then
@@ -873,8 +1132,8 @@ function SWEP:Deploy()
         return true
     end
     owner:SetSaveValue("m_flNextAttack", 0) --makes think tick instantly thanks chen
-    self:SetButtons(0)
-    self:SetButtonPressTime(0)
+    self:SetMWCButtons(0)
+    self:SetMWCButtonPressTime(0)
 
     --deploy resets task state, this shouldnt be done normally
     local currentTask = self.Tasks[self:GetCurrentTask()]
@@ -1032,24 +1291,36 @@ function SWEP:PlayerGesture(slot, anim)
     end
     
     if SERVER then
-        net.Start("mwc_tpanim", true)
-        net.WriteUInt(slot, 2)
-        net.WriteInt(anim, 12)
-        net.WriteEntity(owner)
         if (game.SinglePlayer()) then
+            net.Start("mwc_tpanim", true)
+            net.WriteUInt(slot, 2)
+            net.WriteInt(anim, 12)
+            net.WriteEntity(owner)
             net.Send(owner)
+        elseif self.m_MPShotBatch ~= nil then
+            self.m_MPShotBatch.animSlot = slot
+            self.m_MPShotBatch.anim = anim
         else
             local filter = RecipientFilter()
             filter:AddPVS(owner:GetPos())
             if (owner:IsPlayer()) then
                 filter:RemovePlayer(owner)
             end
-            net.Send(filter)
+            if filter:GetCount() > 0 then
+                net.Start("mwc_tpanim", true)
+                net.WriteUInt(slot, 2)
+                net.WriteInt(anim, 12)
+                net.WriteEntity(owner)
+                net.Send(filter)
+            end
         end
     end
 end
 
 function SWEP:OnReloaded()
+    if MWC_ClearWeaponTemplateCache then
+        MWC_ClearWeaponTemplateCache(self:GetClass())
+    end
     if (self.Customization != nil) then
         self:BuildCustomizedGun()
     else
@@ -1100,8 +1371,6 @@ function SWEP:GetIdleAnimation()
 end
 
 --meme marine
-local LastHoldType = nil
-
 function SWEP:SetShouldHoldType(force)
     if (!IsValid(self:GetOwner())) then
         return
@@ -1125,11 +1394,10 @@ function SWEP:SetShouldHoldType(force)
         fullht = self.HoldTypes[self:GetCurrentHoldType()][ht].Standing
     end
     
-    if LastHoldType != fullht || force then
+    if self.m_LastHoldType ~= fullht or force then
         self:SetHoldType(fullht)
+        self.m_LastHoldType = fullht
     end
-    
-    LastHoldType = fullht
 end
 
 --ttt support

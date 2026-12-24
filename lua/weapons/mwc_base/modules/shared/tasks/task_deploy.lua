@@ -27,7 +27,7 @@ function task:OnSet(weapon)
         seqIndex = "Idle"
     end
     
-    if (weapon:GetOwner():GetInfoNum("mgbase_underbarrelswitch", 1) <= 0) then
+    if (weapon:GetOwner():GetInfoNum("mwc_underbarrelswitch", 1) <= 0) then
         weapon:RemoveFlag("UsingUnderbarrel")
     end
 
@@ -80,7 +80,7 @@ function task:SetupDataTables(weapon)
 end
 
 function task:Initialize(weapon)
-    if (weapon:GetAnimation("Equip") != nil && GetConVar("mgbase_sv_firstdraws"):GetInt() > 0) then
+    if (weapon:GetAnimation("Equip") != nil && GetConVar("mwc_sv_firstdraws"):GetInt() > 0) then
         weapon:AddFlag("PlayFirstDraw")
     end
 end

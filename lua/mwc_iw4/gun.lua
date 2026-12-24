@@ -54,13 +54,19 @@ function SWEP:GetTranslatedAnimIndex(index)
         local quick = UNDERBARREL_QUICK[index]
         if quick and animations[quick] then index = quick end
         local empty = UNDERBARREL_EMPTY[index]
-        if empty and animations[empty] and self:Clip2() <= 0 then return empty end
+        if empty and not (self.m_bInMeleeQuickRaise and index == "Underbarrel_Draw_Quick")
+            and animations[empty] and self:Clip2() <= 0 then
+            return empty
+        end
         return index
     end
     local aimed = AIMED[index]
     if aimed and animations[aimed] and self:GetAimDelta() > 0.5 then index = aimed end
     local empty = EMPTY[index]
-    if empty and animations[empty] and self:Clip1() <= 0 then return empty end
+    if empty and not (self.m_bInMeleeQuickRaise and index == "Draw_Quick")
+        and animations[empty] and self:Clip1() <= 0 then
+        return empty
+    end
     return index
 end
 
@@ -104,7 +110,7 @@ end
 function SWEP:GetIdleAnimation()
     if self:HasFlag("Sprinting") then
         if self:HasFlag("UsingUnderbarrel") then return "Underbarrel_Sprint_Loop" end
-        return self:HasFlag("SuperSprint") and "Super_Sprint_Loop" or "Sprint_Loop"
+        return "Sprint_Loop"
     end
     if self:HasFlag("UsingUnderbarrel") then return "Underbarrel_Idle" end
     return "Idle"

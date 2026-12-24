@@ -4,7 +4,7 @@ ENT.RenderGroup = RENDERGROUP_TRANSLUCENT
 ENT.bWhizz = false
 
 local flareMaterial = Material("sprites/orangecore1_gmod")
-local cvBulletDLight = CreateClientConVar("mgbase_fx_bullet_dlight", "0", true, false,
+local cvBulletDLight = CreateClientConVar("mwc_fx_bullet_dlight", "0", true, false,
 	"Enable per-bullet dynamic lights (expensive on shotguns and full-auto).", 0, 1)
 
 function ENT:DrawTranslucent(flags)
@@ -13,7 +13,8 @@ function ENT:DrawTranslucent(flags)
 		self.m_ShadowDestroyed = true
 	end
 
-	if self:GetVelocity():LengthSqr() <= 1 then
+	local speed = self.GetBulletSpeed and self:GetBulletSpeed() or self:GetVelocity():Length()
+	if speed <= 1 then
 		return
 	end
 	
@@ -65,13 +66,12 @@ function ENT:Think()
 	end
 
 	--fork: Ghosts' whizby (mwc_bullet_fx) at the round's closest point to the eye, once it's within the far radius
-	local velocity = self:GetVelocity()
-	local speed = velocity:Length()
-	if (speed <= 1) then
+	local speed = self.GetBulletSpeed and self:GetBulletSpeed() or self:GetVelocity():Length()
+	if speed <= 1 then
 		return
 	end
 
-	local dir = velocity / speed
+	local dir = self:GetAngles():Forward()
 	local eye = EyePos()
 	local ahead = (eye - self:GetPos()):Dot(dir)
 	-- only as the round arrives (a tenth of a second out), not when its line first lines up with the eye

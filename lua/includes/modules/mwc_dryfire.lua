@@ -2,7 +2,7 @@
 -- CG_EntityEvent 0x48FD20 plays it).
 -- - A pull on an empty magazine with nothing to reload from clicks, then the gun waits 500 ms (weaponTime). Held,
 --   an automatic gun clicks again each time that runs out. With spare ammo IW reloads instead; here a gun only does
---   that with mgbase_autoreload on, so with it off the empty magazine clicks too.
+--   that with mwc_autoreload on, so with it off the empty magazine clicks too.
 -- - The shot that leaves no ammo at all clicks as well.
 -- - The shooter hears the gun's emptyFireSoundPlayer and everyone else its emptyFireSound. A gun with segmented
 --   (shell-by-shell) reloads never clicks.
@@ -75,7 +75,7 @@ local function dry(weapon)
     if not weapon:IsEmpty() then return false end
     if weapon:Ammo1() <= 0 then return true end
     local owner = weapon:GetOwner()
-    return IsValid(owner) and owner:IsPlayer() and owner:GetInfoNum("mgbase_autoreload", 1) < 1
+    return IsValid(owner) and owner:IsPlayer() and owner:GetInfoNum("mwc_autoreload", 1) < 1
 end
 
 -- The trigger, held: a fresh pull, or an automatic gun's next try, clicks a dry gun

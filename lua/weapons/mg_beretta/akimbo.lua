@@ -65,7 +65,7 @@ function SWEP:UpdateAkimbo()
 end
 
 local function hasAny(self, flags, forReload)
-    local sprintReloads = GetConVar("mgbase_sv_sprintreloads")
+    local sprintReloads = GetConVar("mwc_sv_sprintreloads")
     local throughSprint = forReload and sprintReloads ~= nil and sprintReloads:GetBool()
     for _, flag in ipairs(flags) do
         if self:HasFlag(flag) and not (throughSprint and flag == "Sprinting") then return true end
@@ -85,7 +85,7 @@ local function wantsLeftReload(self, owner)
     if self:GetAkimboReloading() or hasAny(self, BLOCKING_FLAGS, true) or not canReloadLeft(self) then return false end
     if owner:KeyDown(IN_RELOAD) then return true end
     return self:GetAkimboClip() <= 0 and CurTime() >= self:GetAkimboNextFire()
-        and owner:GetInfoNum("mgbase_autoreload", 1) >= 1
+        and owner:GetInfoNum("mwc_autoreload", 1) >= 1
 end
 
 local function leftReloadElapsed(self, kind)
@@ -150,7 +150,7 @@ local function leftReloadThink(self, owner)
 end
 
 local function leftDry(self, owner)
-    return self:GetAkimboClip() <= 0 and (self:Ammo1() <= 0 or owner:GetInfoNum("mgbase_autoreload", 1) < 1)
+    return self:GetAkimboClip() <= 0 and (self:Ammo1() <= 0 or owner:GetInfoNum("mwc_autoreload", 1) < 1)
 end
 
 local function fireLeft(self, owner)
@@ -411,7 +411,7 @@ function SWEP:DrawAkimboViewModelParts(vm)
     end
 end
 
-local cvWorldModel = GetConVar("mgbase_debug_wmrender")
+local cvWorldModel = GetConVar("mwc_debug_wmrender")
 
 function SWEP:DrawAkimboWorldModel(flags)
     if not self:IsAkimbo() or cvWorldModel and cvWorldModel:GetInt() <= 0 then return end

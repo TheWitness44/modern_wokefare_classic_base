@@ -3,14 +3,12 @@ require("mwc_scopes")
 require("mwc_thermal")
 ATTACHMENT.Base = "att_sight_reticle"
 
-local cvScopeGlint = CreateConVar("mgbase_sv_scope_glint", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY},
+local cvScopeGlint = CreateConVar("mwc_sv_scope_glint", "1", {FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY},
     "Enable light-responsive scope glint on optics aimed toward you.")
 
 if (SERVER) then
     return
 end
-
-ATTACHMENT._RTTexture = GetRenderTarget("mw19_rt", 512, 512)
 
 local BaseClass = MWC_GetAttachmentBaseClass(ATTACHMENT.Base)
 function ATTACHMENT:Init(weapon)
@@ -19,6 +17,8 @@ function ATTACHMENT:Init(weapon)
     self.hideModel = ClientsideModel(self.Optic.HideModel, weapon.RenderGroup)
     self.hideModel:SetMoveType(MOVETYPE_NONE)
     self.hideModel:SetNoDraw(true)
+    ---@diagnostic disable-next-line: param-type-mismatch
+    self.hideModel:RemoveEFlags(EFL_USE_PARTITION_WHEN_NOT_SOLID)
 end
 
 function ATTACHMENT:OnRemove(weapon)
@@ -26,6 +26,18 @@ function ATTACHMENT:OnRemove(weapon)
 
     if (IsValid(self.hideModel)) then
         self.hideModel:Remove()
+    end
+end
+
+function ATTACHMENT:Appearance(model, category)
+    BaseClass.Appearance(self, model, category)
+    if model and (model == self.m_Model or model == self.m_TpModel) and IsValid(model) then
+        if model._cachedLensGroup == nil then
+            model._cachedLensGroup = model:FindBodygroupByName(self.Optic.LensBodygroup or "lens")
+        end
+        if model._cachedLensGroup >= 0 then
+            model:SetBodygroup(model._cachedLensGroup, 1)
+        end
     end
 end
 
@@ -37,7 +49,7 @@ function ATTACHMENT:Render(weapon, model)
     --fork: models without a lens bodygroup (MW3's MK14 scope) keep their glass; the stencil below never draws the
     --housing inside the lens window anyway
     local mdl = self.m_Model
-    if not IsValid(mdl) then return end
+    if not mdl or not IsValid(mdl) then return end
     if mdl._cachedLensGroup == nil then
         mdl._cachedLensGroup = mdl:FindBodygroupByName(self.Optic.LensBodygroup or "lens")
     end
@@ -45,27 +57,15 @@ function ATTACHMENT:Render(weapon, model)
 
     if lensGroup >= 0 then
         local targetBg = bCanRemoveBodygroup and 0 or 1
-        if mdl._cachedLensBg ~= targetBg then
-            mdl._cachedLensBg = targetBg
+        if mdl:GetBodygroup(lensGroup) ~= targetBg then
             mdl:SetBodygroup(lensGroup, targetBg)
         end
     end
 
     if (!bCanRemoveBodygroup) then
         self.m_Model:DrawModel()
-
-        if (!self.m_bRemovedRT) then
-            render.PushRenderTarget(self._RTTexture, 0, 0, 1024, 1024)
-            render.PopRenderTarget()
-            self.Optic.LensHideMaterial:SetTexture("$basetexture", self._RTTexture)
-            self.m_bRemovedRT = true
-        end
-
         return
     end
-
-    self.m_bRemovedRT = false
-    self:UpdateLens()
 
     render.SetStencilWriteMask(0xFF)
     render.SetStencilTestMask(0xFF)
@@ -110,20 +110,8 @@ function ATTACHMENT:Render(weapon, model)
     render.SetStencilEnable(false)
     render.ClearStencil()
 
-    self:DoReticleStencil(self.hideModel, self.Reticle, weapon)
-end
-
---fork: the lens window is clear glass, as in the games (MW2019's refraction tint and parallax shadow are gone); the
---lens plug only needs a transparent texture to mark the window for the reticle stencil
-function ATTACHMENT:UpdateLens()
-    if (mwc_scopes.GetReticleAttachment(self) == nil) then
-        return
-    end
-
-    render.PushRenderTarget(self._RTTexture, 0, 0, 1024, 1024)
-    render.Clear(0, 0, 0, 0)
-    render.PopRenderTarget()
-    self.Optic.LensHideMaterial:SetTexture("$basetexture", self._RTTexture)
+    -- Stencil-only pass: hideModel masks the reticle without writing color, avoiding RT/alpha black-lens bugs
+    self:DoReticleStencil(self.hideModel, self.Reticle, weapon, true)
 end
 
 local glintMaterial = Material("sprites/glow04_noz")

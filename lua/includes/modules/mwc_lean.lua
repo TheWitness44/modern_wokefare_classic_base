@@ -14,7 +14,7 @@
 -- camera, the viewmodel, the bullets and the hit checks all take it; the view offset only gets the sideways part,
 -- since the engine owns its height. Other players see the upper body bend so the head moves as far as the eye
 -- (ValveBiped spine bones, solved against the reference skeleton), with the neck taking back part of the tilt.
--- Ghosts turns contextual lean off with a profile option; here that's mgbase_cl_contextual_lean.
+-- Ghosts turns contextual lean off with a profile option; here that's mwc_cl_contextual_lean.
 AddCSLuaFile()
 module("mwc_lean", package.seeall)
 
@@ -28,7 +28,7 @@ local GUN_SCALE = 0.375
 local CLAMP_HULL = 8
 local MIN_ADS_TIME = 0.05
 
-local contextual = CLIENT and CreateClientConVar("mgbase_cl_contextual_lean", "1", true, false,
+local contextual = CLIENT and CreateClientConVar("mwc_cl_contextual_lean", "1", true, false,
     "Ghosts' contextual lean: aiming at the edge of cover leans out around it", 0, 1)
 
 local function isProne(ply)
@@ -124,8 +124,15 @@ function Update(weapon)
     local dt = FrameTime()
     if direction ~= 0 then
         fraction = math.Approach(fraction, direction * limit, dt / adsTime(weapon, "Ads_In") * limit)
-    else
+    elseif fraction ~= 0 then
         fraction = math.Approach(fraction, 0, dt / adsTime(weapon, "Ads_Out") * limit)
+    else
+        if ply.m_MWCLeaning then
+            ply.m_MWCLeaning = nil
+            applyEye(ply, 0)
+            if SERVER then applyBody(ply, 0) end
+        end
+        return
     end
 
     -- stopped short of walls
@@ -252,6 +259,8 @@ local function sideBlocked(ply, eye, forward, right)
     return trace(scratchStart, scratchEnd, MASK_PLAYERSOLID, ply).Fraction < 1
 end
 
+local scratchEye, scratchFwd, scratchRight = Vector(), Vector(), Vector()
+
 local function think(ply, weapon)
     releaseLean()
     state.canLeft, state.canRight = false, false
@@ -259,16 +268,16 @@ local function think(ply, weapon)
     local aiming = enabled and weapon:HasFlag("Aiming")
 
     local facing = false
-    local eye, forward, right
     if enabled then
-        eye = ply:GetPos()
-        eye.z = eye.z + ply:GetCurrentViewOffset().z
+        local pos = ply:GetPos()
+        scratchEye:SetUnpacked(pos.x, pos.y, pos.z + ply:GetCurrentViewOffset().z)
         local angles = ply:EyeAngles()
-        forward = angles:Forward()
-        right = angles:Right()
-        right.z = 0
-        right:Normalize()
-        facing, state.canLeft, state.canRight = probe(ply, eye, forward, right)
+        local pRad, yRad = math.rad(angles.p), math.rad(angles.y)
+        local cp, sp = math.cos(pRad), math.sin(pRad)
+        local cy, sy = math.cos(yRad), math.sin(yRad)
+        scratchFwd:SetUnpacked(cp * cy, cp * sy, -sp)
+        scratchRight:SetUnpacked(sy, -cy, 0)
+        facing, state.canLeft, state.canRight = probe(ply, scratchEye, scratchFwd, scratchRight)
     end
 
     if not aiming then
@@ -304,7 +313,7 @@ local function think(ply, weapon)
     end
 
     if (not state.canLeft and state.leanLeft) or (not state.canRight and not state.leanLeft) then
-        if sideBlocked(ply, eye, forward, right) then
+        if sideBlocked(ply, scratchEye, scratchFwd, scratchRight) then
             state.adsNoLean, state.leaning, state.facedAtAds = true, false, false
             return
         end

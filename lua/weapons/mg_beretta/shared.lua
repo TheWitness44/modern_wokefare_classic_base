@@ -229,7 +229,9 @@ function SWEP:GetTranslatedAnimIndex(index)
     if self:GetAimDelta() > 0.5 then
         if index == "Fire" then index = "Fire_Ads" elseif index == "Fire_Last" then index = "Fire_Last_Ads" end
     end
-    if EMPTY[index] and self:Clip1() <= 0 then index = EMPTY[index] end
+    if EMPTY[index] and not (self.m_bInMeleeQuickRaise and index == "Draw_Quick") and self:Clip1() <= 0 then
+        index = EMPTY[index]
+    end
     if self.Tactical then return TACTICAL[index] or index end
     return index
 end

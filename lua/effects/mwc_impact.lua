@@ -13,6 +13,7 @@ end)
 
 function EFFECT:Init(data)
     if mwc_bullet_fx.PlayImpact(data) then return end
+    data:SetFlags(0)
     blocking = true
     util.Effect("Impact", data, false)
     blocking = false

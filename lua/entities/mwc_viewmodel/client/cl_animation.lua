@@ -1,7 +1,32 @@
 require("mwc_math")
 require("mwc_scopes")
 
-local reloadDeltaLerp = 1
+local poseParamIdCache = {}
+
+local function setFastPoseParam(vm, name, val)
+    local mdl = vm:GetModel()
+    if not mdl then return end
+    if vm.m_PoseCacheModel ~= mdl then
+        vm.m_PoseCacheModel = mdl
+        local map = poseParamIdCache[mdl]
+        if not map then
+            map = {}
+            poseParamIdCache[mdl] = map
+        end
+        vm.m_PoseIdMap = map
+        vm.m_PoseValMap = {}
+    end
+    local map = vm.m_PoseIdMap
+    local id = map[name]
+    if id == nil then
+        local looked = vm:LookupPoseParameter(name)
+        id = (looked ~= nil and looked >= 0) and looked or false
+        map[name] = id
+    end
+    if not id then return end
+    vm.m_PoseValMap[id] = val
+    vm:SetPoseParameter(id, val)
+end
 
 ENT.m_AimDeltaLerp = 0
 ENT.m_LocomotionDeltaLerp = 0
@@ -22,6 +47,8 @@ ENT.m_MiscGripLerp = 0
 ENT.m_LastSprayRounds = 0
 ENT.m_InspectSpeed = 1
 ENT.m_UpdateDelta = 0
+
+local reloadDeltaLerp = 1
 
 local function playIdleAnimation(vm, seqIndex)
     local w = vm:GetOwner()
@@ -115,16 +142,16 @@ local function locomotion(vm)
         vm.m_bMoveStarted = false
     end
 	
-	vm:SetPoseParameter("jog_loop", math.min(jogDelta * aimDelta, aimDelta))
-    vm:SetPoseParameter("walk_loop", math.min(slowWalkDelta * aimDelta, aimDelta))
+    setFastPoseParam(vm, "jog_loop", math.min(jogDelta * aimDelta, aimDelta))
+    setFastPoseParam(vm, "walk_loop", math.min(slowWalkDelta * aimDelta, aimDelta))
 
     --fork: the hip to ADS blend for models with an "ads" pose parameter (the held-aim hand pose)
-    vm:SetPoseParameter("ads", vm.m_AimDeltaLerp)
+    setFastPoseParam(vm, "ads", vm.m_AimDeltaLerp)
 
     --freefall loop
     local z = math.min(vel.z, 0)
     local delta = math.min(math.min(z + 500, 0) / -1100, 1)
-    vm:SetPoseParameter("freefall_loop", delta * Lerp(vm.m_AimDeltaLerp, 1, 0.1))
+    setFastPoseParam(vm, "freefall_loop", delta * Lerp(vm.m_AimDeltaLerp, 1, 0.1))
 
     --jumping and landing
     if vm.m_bOnGround != onGround then
@@ -140,13 +167,13 @@ local function locomotion(vm)
     --sprint
     local sprintPoint = p:GetRunSpeed() / walkSpeed
     local sprintDelta = (vm.m_LocomotionDeltaLerp - 1) / (sprintPoint - 1)
-    vm:SetPoseParameter("sprint_loop", math.min(sprintDelta, aimDelta) * aimDelta * reloadDeltaLerp)
-    vm:SetPoseParameter("super_sprint_loop", math.min(sprintDelta, aimDelta) * aimDelta * reloadDeltaLerp)
+    local spVal = math.min(sprintDelta, aimDelta) * aimDelta * reloadDeltaLerp
+    setFastPoseParam(vm, "sprint_loop", spVal)
 
     --the offset when moving in general
     local offsetDelta = mwc_math.CosineInterp(vm.m_LocomotionDeltaLerp * math.Clamp(1 - sprintDelta, 0, 1), 0, 1)
     offsetDelta = offsetDelta * (1 - math.Clamp(vm.m_AimDeltaLerp * 2, 0, 1))
-    vm:SetPoseParameter("jog_offset", offsetDelta)
+    setFastPoseParam(vm, "jog_offset", offsetDelta)
 
     --after fire reshoulder
     if vm.m_LastSprayRounds != w:GetSprayRounds() && !w:HasFlag("BipodDeployed") then
@@ -198,38 +225,44 @@ local function grips(vm)
     local w = vm:GetOwner()
 
     if w.GripPoseParameters then
-        for i, pp in pairs(w.GripPoseParameters) do
-            vm:SetPoseParameter(pp, 0)
+        for _, pp in pairs(w.GripPoseParameters) do
+            if pp ~= vm.m_LeftHandGripPoseParameter then
+                setFastPoseParam(vm, pp, 0)
+            end
         end
 
         vm.m_LeftHandGripLerp = math.Approach(vm.m_LeftHandGripLerp, vm.m_LeftHandGripTarget, 10 * RealFrameTime())
 
         if vm.m_LeftHandGripPoseParameter then
-            vm:SetPoseParameter(vm.m_LeftHandGripPoseParameter, vm.m_LeftHandGripLerp)
+            setFastPoseParam(vm, vm.m_LeftHandGripPoseParameter, vm.m_LeftHandGripLerp)
         end
     end
 
     if w.GripPoseParameters2 then
-        for i, pp in pairs(w.GripPoseParameters2) do
-            vm:SetPoseParameter(pp, 0)
+        for _, pp in pairs(w.GripPoseParameters2) do
+            if pp ~= vm.m_RightHandGripPoseParameter then
+                setFastPoseParam(vm, pp, 0)
+            end
         end
 
         vm.m_RightHandGripLerp = math.Approach(vm.m_RightHandGripLerp, vm.m_RightHandGripTarget, 10 * RealFrameTime())
 
         if vm.m_RightHandGripPoseParameter then
-            vm:SetPoseParameter(vm.m_RightHandGripPoseParameter, vm.m_RightHandGripLerp)
+            setFastPoseParam(vm, vm.m_RightHandGripPoseParameter, vm.m_RightHandGripLerp)
         end
     end
 
     if w.GripPoseParameters3 then
-        for i, pp in pairs(w.GripPoseParameters3) do
-            vm:SetPoseParameter(pp, 0)
+        for _, pp in pairs(w.GripPoseParameters3) do
+            if pp ~= vm.m_MiscGripPoseParameter then
+                setFastPoseParam(vm, pp, 0)
+            end
         end
 
         vm.m_MiscGripLerp = math.Approach(vm.m_MiscGripLerp, vm.m_MiscGripTarget, 10 * RealFrameTime())
 
         if vm.m_MiscGripPoseParameter then
-            vm:SetPoseParameter(vm.m_MiscGripPoseParameter, vm.m_MiscGripLerp)
+            setFastPoseParam(vm, vm.m_MiscGripPoseParameter, vm.m_MiscGripLerp)
         end
     end
 end
@@ -240,14 +273,24 @@ end
 --2026-10-19). The idle pauses where it is, so nothing jumps, and plays on when the sight comes down.
 local function holdScopedIdle(vm)
     local w = vm:GetOwner()
-    local idle = w:GetTranslatedAnimIndex(w:GetIdleAnimation())
+    if w:GetAimDelta() < 1 then
+        if vm.m_ScopedIdleHeld then
+            vm.m_ScopedIdleHeld = nil
+            local idle = w:GetTranslatedAnimIndex(w:GetIdleAnimation())
+            if vm.m_LastSequenceIndex == idle then vm:SetPlaybackRate(1) end
+        end
+        return
+    end
     local sight = w:GetSight()
-    local hold = vm.m_LastSequenceIndex == idle and w:GetAimDelta() >= 1 and mwc_scopes.IsEnabled(sight)
+    local idle = w:GetTranslatedAnimIndex(w:GetIdleAnimation())
+    local hold = vm.m_LastSequenceIndex == idle and mwc_scopes.IsEnabled(sight)
         and mwc_scopes.IsLensOpen(w, sight)
 
     if hold then
-        vm:SetPlaybackRate(0)
-        vm.m_ScopedIdleHeld = true
+        if not vm.m_ScopedIdleHeld then
+            vm:SetPlaybackRate(0)
+            vm.m_ScopedIdleHeld = true
+        end
     elseif vm.m_ScopedIdleHeld then
         vm.m_ScopedIdleHeld = nil
         if vm.m_LastSequenceIndex == idle then vm:SetPlaybackRate(1) end
@@ -300,11 +343,11 @@ end
 function ENT:SetPoseParameters()
     local w = self:GetOwner()
 
-    self:SetPoseParameter("aim_offset", self.m_AimDeltaLerp)
-    self:SetPoseParameter("hybrid_offset", w:GetAimMode())
-    self:SetPoseParameter("firemode_offset", w:GetFiremode() - 1)
-    self:SetPoseParameter("empty_offset",  mwc_math.btn(w:Clip1() <= 0 || !w:HasFlag("Rechambered")))
-    self:SetPoseParameter("bipod", mwc_math.btn(w:HasFlag("BipodDeployed")))
+    setFastPoseParam(self, "aim_offset", self.m_AimDeltaLerp)
+    setFastPoseParam(self, "hybrid_offset", w:GetAimMode())
+    setFastPoseParam(self, "firemode_offset", w:GetFiremode() - 1)
+    setFastPoseParam(self, "empty_offset", mwc_math.btn(w:Clip1() <= 0 or not w:HasFlag("Rechambered")))
+    setFastPoseParam(self, "bipod", mwc_math.btn(w:HasFlag("BipodDeployed")))
 
     w:SetPoseParameters(self)
     holdAmmoBelt(self, w)
@@ -335,7 +378,12 @@ function ENT:Think()
         local targetCycle = self.m_LastSequenceIndex == "Ads_In" && 0.5 || 0.98
 
         if (self:GetCycle() >= targetCycle) then
-            playIdleAnimation(self, w:GetIdleAnimation())
+            local curAnim = w:GetAnimation(self.m_LastSequenceIndex)
+            if curAnim and curAnim.SettleAnimation and not w:HasFlag("Aiming") and not w:HasFlag("UsingUnderbarrel") and w:GetCurrentTask() == 0 then
+                self:PlayAnimation(curAnim.SettleAnimation, true)
+            else
+                playIdleAnimation(self, w:GetIdleAnimation())
+            end
         end 
 
         --states

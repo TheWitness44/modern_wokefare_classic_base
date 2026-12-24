@@ -1,5 +1,5 @@
--- Ghosts (IW6) hit registration for mg_base weapons, enabled by mgbase_sv_hitreg 1. Bullets become hitscan rounds with
--- IW6's spread and penetration, traced against player hitboxes rewound by up to mgbase_sv_ghosts_rewind_ms. Live
+-- Ghosts (IW6) hit registration for mg_base weapons, enabled by mwc_sv_hitreg 1. Bullets become hitscan rounds with
+-- IW6's spread and penetration, traced against player hitboxes rewound by up to mwc_sv_ghosts_rewind_ms. Live
 -- entities are never moved, so Source's own lag compensation is untouched. The shooter's client predicts the impacts
 -- and reports actor hits the server missed; the server re-traces each report against its own records before it
 -- applies any damage.
@@ -11,15 +11,15 @@ module("mwc_hitreg", package.seeall)
 local clamp = math.Clamp
 
 local MAX_REWIND_MS = 1000
-local mode = CreateConVar("mgbase_sv_hitreg", "0", {FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY},
+local mode = CreateConVar("mwc_sv_hitreg", "0", {FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY},
     "0: existing Modern ballistics; 1: Ghosts hitscan and bounded rewind", 0, 1)
-local maxRewind = CreateConVar("mgbase_sv_ghosts_rewind_ms", "400", {FCVAR_ARCHIVE, FCVAR_REPLICATED},
+local maxRewind = CreateConVar("mwc_sv_ghosts_rewind_ms", "400", {FCVAR_ARCHIVE, FCVAR_REPLICATED},
     "Ghosts maximum player/NPC rewind in milliseconds (0 disables rewind)", 0, MAX_REWIND_MS)
-local bodyTolerance = CreateConVar("mgbase_sv_ghosts_body_tolerance", "2", {FCVAR_ARCHIVE, FCVAR_REPLICATED},
+local bodyTolerance = CreateConVar("mwc_sv_ghosts_body_tolerance", "2", {FCVAR_ARCHIVE, FCVAR_REPLICATED},
     "Maximum body hitbox edge allowance for verified client hit reports, in Source units (head unchanged)", 0, 4)
-local nearMiss = CreateConVar("mgbase_sv_ghosts_nearmiss", "4", {FCVAR_ARCHIVE, FCVAR_REPLICATED},
+local nearMiss = CreateConVar("mwc_sv_ghosts_nearmiss", "4", {FCVAR_ARCHIVE, FCVAR_REPLICATED},
     "Ghosts actor head/body near-miss allowance per hitbox axis, in Source units (0 disables)", 0, 6)
-local debugHitreg = CreateConVar("mgbase_debug_hitreg", "0", {FCVAR_ARCHIVE, FCVAR_REPLICATED},
+local debugHitreg = CreateConVar("mwc_debug_hitreg", "0", {FCVAR_ARCHIVE, FCVAR_REPLICATED},
     "Debug Ghosts hitreg traces, rewound hitboxes, and unacknowledged client hits (requires developer 1)", 0, 1)
 
 local function enabled() return mode:GetBool() end
@@ -385,8 +385,40 @@ end
 local NPC_SEARCH_PAD = 32
 local FLESH = util.GetSurfaceIndex("flesh")
 
+local perfState = {
+    liveNPCs = weakTable(),
+    seeded = false,
+    traceData = {mask = MASK_SHOT},
+    filterList = {},
+    coverData = {mask = MASK_SHOT},
+    coverFilter = {},
+    cvRange = nil
+}
+
+local function ensureNPCTracking()
+    if perfState.seeded then return end
+    perfState.seeded = true
+    for _, ent in ents.Iterator() do
+        if IsValid(ent) and (ent:IsNPC() or ent:IsNextBot()) then
+            perfState.liveNPCs[ent] = true
+        end
+    end
+end
+
+hook.Add("OnEntityCreated", "MWC_HitregTrackNPCs", function(ent)
+    if IsValid(ent) and (ent:IsNPC() or ent:IsNextBot()) then
+        perfState.liveNPCs[ent] = true
+    end
+end)
+
+hook.Add("EntityRemoved", "MWC_HitregTrackNPCs", function(ent)
+    perfState.liveNPCs[ent] = nil
+end)
+
 -- Populate NPCs/NextBots along the ray using rewound history when available (or current pose for near-miss)
 local function addRayNPCs(context, start, finish, allowance, ignored)
+    ensureNPCTracking()
+    if next(perfState.liveNPCs) == nil then return false end
     local pad = math.max(allowance, 0) + NPC_SEARCH_PAD + (context.rewind and context.rewind > 0 and 96 or 0)
     local reach = Vector(pad, pad, pad)
     local checked = context.checkedNPCs or {}
@@ -452,16 +484,67 @@ local function closestBoxContact(start, delta, box)
 end
 
 local function coverClear(start, hit, owner, target)
-    local cover = util.TraceLine({start = start, endpos = hit, mask = MASK_SHOT,
-        filter = function(e) return e ~= owner and e ~= target and not e:IsPlayer() end})
+    local fl = perfState.coverFilter
+    local n = 1
+    fl[1] = owner
+    if IsValid(target) and target ~= owner then
+        n = n + 1
+        fl[n] = target
+    end
+    for _, p in player.Iterator() do
+        if p ~= owner and p ~= target then
+            n = n + 1
+            fl[n] = p
+        end
+    end
+    for i = n + 1, #fl do fl[i] = nil end
+    ---@type Trace
+    local cd = perfState.coverData
+    cd.start = start
+    cd.endpos = hit
+    cd.filter = fl
+    local cover = util.TraceLine(cd)
     return not cover.Hit and not cover.StartSolid
 end
 
+local function buildTraceFilter(owner, targets, ignored)
+    local hasExtra = next(ignored) ~= nil
+    if not hasExtra then
+        for _, frames in pairs(targets) do
+            if not frames.nearOnly then
+                hasExtra = true
+                break
+            end
+        end
+    end
+    if not hasExtra then return owner end
+    local fl = perfState.filterList
+    local n = 1
+    fl[1] = owner
+    for ent in pairs(ignored) do
+        if ent ~= owner then
+            n = n + 1
+            fl[n] = ent
+        end
+    end
+    for ent, frames in pairs(targets) do
+        if not frames.nearOnly and ent ~= owner and not ignored[ent] then
+            n = n + 1
+            fl[n] = ent
+        end
+    end
+    for i = n + 1, #fl do fl[i] = nil end
+    return fl
+end
+
 local function trace(context, start, finish, ignored)
-    local tr = util.TraceLine({start = start, endpos = finish, mask = MASK_SHOT, filter = function(e)
-        local frames = context.targets[e]
-        return e ~= context.owner and not ignored[e] and (not frames or frames.nearOnly)
-    end})
+    ---@type Trace
+    local td = perfState.traceData
+    td.start = start
+    td.endpos = finish
+    td.filter = buildTraceFilter(context.owner, context.targets, ignored)
+    local tr = util.TraceLine(td)
+    if next(context.targets) == nil then return tr end
     local delta = finish - start
     for p, frames in pairs(context.targets) do
         if not isTarget(p) or ignored[p] or frames.nearOnly and not context.nearMissPass then continue end
@@ -525,6 +608,7 @@ local function traceShot(context, start, finish, ignored)
         tr = trace(context, start, finish, ignored)
         if tr.StartSolid or tr.AllSolid or isActor(tr.Entity) then return tr end
     end
+    if next(context.targets) == nil then return tr end
     return trace({owner = context.owner, targets = context.targets, nearMissPass = true, padding = allowance},
         start, finish, ignored)
 end
@@ -581,7 +665,7 @@ local function walkRound(context, start, dir, range, pen, visit)
         -- find the exit before damage can break or move what was hit
         local exit = pass < max and depth > 0
             and findExit(context, tr, dir, mwc_penetration.SearchDepth(pen, depth, energy))
-        if visit(tr, energy) or not exit then return tr end
+        if visit(tr, energy, pass) or not exit then return tr end
         -- a body's thickness runs from its own front (mwc_penetration.FindExit's MWCEntry), not a padded contact
         energy = mwc_penetration.Remaining(pen, energy, (exit.MWCEntry or tr.HitPos):Distance(exit.HitPos), depth,
             mwc_penetration.Depth(pen, exit))
@@ -594,31 +678,35 @@ end
 -- Impacts and damage
 
 -- Ghosts' impact sound with Source's visuals (mwc_bullet_fx)
-local function impact(tr, excludeOwner, weapon)
-    mwc_bullet_fx.Impact(tr, weapon, excludeOwner)
+local function impact(tr, excludeOwner, weapon, pass)
+    mwc_bullet_fx.Impact(tr, weapon, excludeOwner, pass)
 end
+
+local postFireBulletsData = {
+    AmmoType = "",
+    Force = 1,
+    HullSize = 0,
+    Num = 1,
+    Tracer = 0,
+    TracerName = "Tracer",
+    Spread = vector_origin
+}
 
 -- Fires Source's PostEntityFireBullets hook so external tools (e.g. gmod_perfutils hitreg_debugger)
 -- see Ghosts hitscan rounds the same way they see Entity:FireBullets().
 local function notifyPostFireBullets(owner, weapon, bullet, tr, dir, range)
     if not tr or not IsValid(owner) then return end
-    hook.Run("PostEntityFireBullets", owner, {
-        Attacker = owner,
-        Inflictor = weapon,
-        AmmoType = "",
-        Damage = bullet and bullet.Damage and bullet.Damage[1] or 0,
-        Force = 1,
-        Distance = range or 56756,
-        HullSize = 0,
-        Num = 1,
-        Tracer = 0,
-        TracerName = "Tracer",
-        Src = tr.StartPos,
-        Dir = dir,
-        Spread = vector_origin,
-        IgnoreEntity = owner,
-        Trace = tr
-    })
+    local hooks = hook.GetTable().PostEntityFireBullets
+    if not hooks or next(hooks) == nil then return end
+    postFireBulletsData.Attacker = owner
+    postFireBulletsData.Inflictor = weapon
+    postFireBulletsData.Damage = bullet and bullet.Damage and bullet.Damage[1] or 0
+    postFireBulletsData.Distance = range or 56756
+    postFireBulletsData.Src = tr.StartPos
+    postFireBulletsData.Dir = dir
+    postFireBulletsData.IgnoreEntity = owner
+    postFireBulletsData.Trace = tr
+    hook.Run("PostEntityFireBullets", owner, postFireBulletsData)
 end
 
 local DEBUG_MESSAGE = "mwc_hitreg_debug"
@@ -1032,7 +1120,7 @@ if SERVER then
         hook.Add(name, "MWC_GhostsHitreg", clearPlayer)
     end
     hook.Add("PostCleanupMap", "MWC_GhostsHitreg", clearAll)
-    cvars.AddChangeCallback("mgbase_sv_hitreg", clearAll, "MWC_GhostsHitreg")
+    cvars.AddChangeCallback("mwc_sv_hitreg", clearAll, "MWC_GhostsHitreg")
 end
 
 -- Firing
@@ -1054,8 +1142,9 @@ function Fire(weapon, hitpos, shotIndex)
     -- the shooter's client plays the impacts at once and only once; singleplayer has no client fire task, so its
     -- server plays them
     if CLIENT and (game.SinglePlayer() or not IsFirstTimePredicted() or owner ~= LocalPlayer()) then return true end
+    perfState.cvRange = perfState.cvRange or GetConVar("mwc_sv_range")
     local range = weapon.GetBulletMaxRange and weapon:GetBulletMaxRange(bullet)
-        or (weapon:MetersToHU(bullet.Range) * GetConVar("mgbase_sv_range"):GetFloat())
+        or (weapon:MetersToHU(bullet.Range) * (perfState.cvRange and perfState.cvRange:GetFloat() or 1))
     if range <= 0 then return true end
 
     local time = now()
@@ -1076,14 +1165,18 @@ function Fire(weapon, hitpos, shotIndex)
     local pen = mwc_penetration.Profile(weapon)
     local seed = shotSeed(weapon, shotIndex)
 
-    for pellet = 1, math.max(1, bullet.NumBullets) do
+    local numPellets = math.max(1, bullet.NumBullets)
+    local tracerHits = bullet.Tracer and {} or nil
+    mwc_bullet_fx.BeginBatch()
+
+    for pellet = 1, numPellets do
         local pelletSeed = seed
         local dir
         dir, seed = spreadDirection(angles, cone, seed)
         local actorHit, damagedProp, claimed, claimedPos, visited = false, false, nil, nil, false
         -- the round's current leg, and the path before it: a ricochet starts a new leg
         local legStart, legDir, travelled = start, dir, 0
-        local function visit(tr, energy)
+        local function visit(tr, energy, pass)
             visited = true
             local actor = isActor(tr.Entity)
             -- prediction traces the same round, but only the server damages anything
@@ -1099,7 +1192,7 @@ function Fire(weapon, hitpos, shotIndex)
             notifyPostFireBullets(owner, weapon, bullet, tr, legDir, range)
             debugDrawShot(context, tr, actor)
             -- world impacts show at once, blood only from the server: a predicted miss can't fake a hit
-            if SERVER or not actor then impact(tr, not actor and excludeOwner or nil, weapon) end
+            if SERVER or not actor then impact(tr, not actor and excludeOwner or nil, weapon, pass) end
         end
         local last = walkRound(context, start, dir, range, pen, visit)
         if not visited and last then
@@ -1139,9 +1232,56 @@ function Fire(weapon, hitpos, shotIndex)
                     shotIndex, pellet)
             end
         end
-        if bullet.Tracer then weapon:FireTracer(firstHit, true, excludeOwner ~= nil) end
+        if tracerHits then tracerHits[#tracerHits + 1] = firstHit end
+    end
+
+    mwc_bullet_fx.FlushBatch()
+    if tracerHits and #tracerHits > 0 then
+        if weapon.FireTracers then
+            weapon:FireTracers(tracerHits, true, excludeOwner ~= nil)
+        else
+            for i = 1, #tracerHits do
+                weapon:FireTracer(tracerHits[i], true, excludeOwner ~= nil)
+            end
+        end
     end
     return true
+end
+
+-- Traces a single flight segment of a physical projectile (e.g. APS underwater dart) using Ghosts'
+-- rewound hitboxes, near-miss allowance, penetration, and Ghosts damage/location/strider delivery.
+-- Returns hit (bool), lastTrace (table), remainingEnergy (number).
+function TraceProjectileStep(weapon, owner, startPos, endPos, travelled, energy)
+    if not SERVER then return false, nil, energy or 1 end
+    if not IsValid(weapon) or not IsValid(owner) then return false, nil, energy or 1 end
+    local bullet = getProfile(weapon)
+    if not bullet then return false, nil, energy or 1 end
+    local delta = endPos - startPos
+    local dist = delta:Length()
+    if dist <= 0.001 then return false, nil, energy or 1 end
+    local dir = delta / dist
+
+    local context = makeContext(owner, serverTime())
+    local pen = mwc_penetration.Profile(weapon)
+    local currentEnergy = energy or 1
+    local hitAny = false
+    local visited = false
+    local function visit(tr, segEnergy)
+        visited = true
+        hitAny = true
+        currentEnergy = segEnergy
+        applyDamage(weapon, owner, tr, dir, startPos, segEnergy, travelled or 0)
+        notifyPostFireBullets(owner, weapon, bullet, tr, dir, dist)
+        debugDrawShot(context, tr, isActor(tr.Entity))
+        impact(tr, nil, weapon)
+    end
+    local last = walkRound(context, startPos, dir, dist, pen, visit)
+    if not visited and last then
+        notifyPostFireBullets(owner, weapon, bullet, last, dir, dist)
+        debugDrawShot(context, last, false)
+    end
+    mwc_bullet_fx.Whizby(owner, startPos, last and last.HitPos or endPos, weapon)
+    return hitAny, last, currentEnergy
 end
 
 -- Settings

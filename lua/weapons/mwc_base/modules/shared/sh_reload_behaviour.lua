@@ -1,11 +1,19 @@
 AddCSLuaFile()
 
 function SWEP:GetMaxClip1WithChamber()
-    if self.CanChamberRound and self:HasFlag("Rechambered") and self:GetMaxClip1() > 0 then
-        return self:GetMaxClip1() + 1
+    local maxClip = self:GetMaxClip1()
+    if maxClip <= 0 then return maxClip end
+
+    local debugMag = self.GetDebugMagSize and self:GetDebugMagSize() or 0
+    if debugMag > 0 then
+        return debugMag
     end
 
-    return self:GetMaxClip1()
+    if self.CanChamberRound and self:HasFlag("Rechambered") then
+        return maxClip + 1
+    end
+
+    return maxClip
 end
 
 function SWEP:IsLoopReload()

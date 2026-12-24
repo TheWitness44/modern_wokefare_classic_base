@@ -9,7 +9,6 @@ SWEP.StatDefinitions = {
     ["SWEP.Animations.Rechamber.Fps"] = "RechamberSpeed",
     ["SWEP.Cone.Ads"] = "AimAccuracy",
     ["SWEP.Cone.Hip"] = "Accuracy",
-    ["SWEP.Cone.TacStance"] = "TacAccuracy",
     ["SWEP.Cone.Increase"] = "ConeIncrease",
     ["SWEP.Animations.Reload.Fps"] = "ReloadSpeed",
     ["SWEP.Animations.Reload_Empty.Fps"] = "ReloadSpeed",
@@ -164,11 +163,6 @@ SWEP.StatInfo = {
     },
 	["AimAccuracy"] = {
         Name = "ADS Spread",
-        ProIfMore = false,
-        ShowPercentage = true
-    },
-    ["TacAccuracy"] = {
-        Name = "Tac-Stance Spread",
         ProIfMore = false,
         ShowPercentage = true
     },

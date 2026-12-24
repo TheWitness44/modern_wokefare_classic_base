@@ -10,7 +10,7 @@ function ATTACHMENT:Stats(weapon)
     weapon.Secondary.Ammo = "SMG1_Grenade"
     weapon.Secondary.ClipSize = 1
     weapon.Secondary.RPM = 100
-    weapon.Secondary.Sound = Sound("MW.M203")
+    weapon.Secondary.Sound = Sound("MWC.M203")
 
     weapon.Secondary.Projectile = {
         Class = "mwc_40mm",

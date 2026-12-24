@@ -6,6 +6,7 @@ AddCSLuaFile()
 MWC_IW4_CAMO_COVERAGE = {
     ["models/mwc/aa12/aa12_2"] = {"cmask", "models/mwc/aa12/weapon_aa12_2_col_detail_black_paint_b_cmask"},
     ["models/mwc/acr/magpul_masada"] = {"cmask", "models/mwc/acr/weapon_magpul_masada_new_col_cmask"},
+    ["models/mwc/acr/magpul_masada_metal"] = {"cmask", "models/mwc/acr/weapon_magpul_masada_new_col_cmask"},
     ["models/mwc/ak47/ak47_tactical"] = {"cmask", "models/mwc/ak47/weapon_ak_tactical_col_detail_kaki_paint_cmask"},
     ["models/mwc/ak47/ak47_tactical_plastic"] = {"cmask", "models/mwc/ak47/weapon_ak_tactical_col_detail_kaki_paint_cmask"},
     ["models/mwc/at4/at4"] = {"cmask", "models/mwc/at4/weapon_at4_col_cmask"},

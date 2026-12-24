@@ -181,7 +181,7 @@ if SERVER then return end
 
 local icon = Material("mwc/icons/iw7_fists/weapon")
 SWEP.WepSelectIcon = surface.GetTextureID("mwc/icons/iw7_fists/weapon")
-killicon.Add("mg_fists", "mwc/icons/iw7_fists/kill", Color(255, 255, 255, 255))
+killicon.Add("mg_iw7_fists", "mwc/icons/iw7_fists/kill", Color(255, 255, 255, 255))
 
 function SWEP:DrawWeaponSelection(x, y, width, height, alpha)
     local w = math.min(width - 12, (height - 12) * 2)

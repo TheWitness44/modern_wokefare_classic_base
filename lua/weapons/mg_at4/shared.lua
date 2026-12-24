@@ -559,8 +559,8 @@ function SWEP:DrawFiremode()
     if self:HasFlag("Holstering") or self:IsFists() then return end
     local x, y = ScrW() * 0.5, ScrH() * 0.8
     local text = self:HasFlag("Lowered") and "LOWERED" or "DISPOSABLE"
-    draw.SimpleText(text, "mgbase_firemode", x + 1, y + 1, mwbShadow, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-    draw.SimpleText(text, "mgbase_firemode", x, y, mwbWhite, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+    draw.SimpleText(text, "mwc_firemode", x + 1, y + 1, mwbShadow, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+    draw.SimpleText(text, "mwc_firemode", x, y, mwbWhite, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
 end
 
 function SWEP:Crosshair()

@@ -74,7 +74,7 @@ SWEP.Firemodes = {
 SWEP.IWSpread = {Stand = {5, 7}, Ducked = {5, 7}, Prone = {5, 7},
     DecayRate = 5, FireAdd = 1, TurnAdd = 0, MoveAdd = 0, DuckedDecay = 1, ProneDecay = 1,
     Ads = 5.5}
-SWEP.Cone = {Hip = 0.6, Ads = 0, Increase = 0.012, AdsMultiplier = 0, Max = 1.4, DecaySpeed = 0.8}
+SWEP.Cone = {Hip = 1.0, Ads = 1.1, Increase = 0.012, AdsMultiplier = 0, Max = 1.4, DecaySpeed = 0.8}
 SWEP.AkimboStats = {
     IWSpread = {Stand = {7, 9}, Ducked = {7, 9}, Prone = {7, 9}},
     MaxAmmo = 80,

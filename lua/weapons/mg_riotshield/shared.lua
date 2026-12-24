@@ -55,7 +55,7 @@ SWEP.Primary.RPM = 60
 SWEP.QuickKnifeOwn = {
     Animation = "Melee_Own", ChargeAnimation = "Melee_Own",
     SwipeDelay = 0.23, ChargeDelay = 0.23, SwipeTime = 1.36, ChargeTime = 1.36,
-    Damage = 50,
+    Damage = 50, NoQuickRaise = true, NoKnifeBlood = true,
     SwingSound = "mwc_iw4s.melee_riotshield_swing_plr", SwingSoundOthers = "mwc_iw4s.melee_riotshield_swing",
     HitSound = "mwc_iw4s.melee_riotshield_impact_plr", MissSound = "mwc_iw4s.melee_riotshield_other_plr"
 }

@@ -96,9 +96,13 @@ function CanHold(weapon)
         and weapon:GetAimModeDelta() <= weapon.m_hybridSwitchThreshold
 end
 
+local function curvePYR(clock, scoped)
+    if scoped then return math.sin(clock), math.sin(clock * 0.7), 0 end
+    return math.sin(clock), math.sin(clock * 0.7), math.sin(clock * 0.5)
+end
+
 local function curve(clock, scoped)
-    if scoped then return Angle(math.sin(clock), math.sin(clock * 0.7), 0) end
-    return Angle(math.sin(clock), math.sin(clock * 0.7), math.sin(clock * 0.5))
+    return Angle(curvePYR(clock, scoped))
 end
 
 if SERVER then
@@ -150,17 +154,42 @@ if SERVER then
         return idle.Ads.Amount * math.Clamp((now - weapon.m_IdleFullAdsTime - lerp.Start) / lerp.Time, 0, 1)
     end
 
+    local idleStateScratch, idleMetaScratch, idleRatesScratch = Vector(), Vector(), Vector()
+    local idleSwayScratch = Angle()
+
     -- The snapshot clients evaluate the sway from (nil for none): the clock, the amplitude and the clock's rate; the
     -- curve and the server time; and the breath, as timer, holding and scale.
     function Publish(weapon, clock, amplitude, rate, scoped, breath)
         if not clock then
-            weapon:SetScopeIdleMeta(Vector(CURVE_NONE, CurTime(), 0))
-            weapon:SetScopeIdleRates(Vector())
+            if weapon.m_LastIdleCurve ~= CURVE_NONE then
+                idleMetaScratch:SetUnpacked(CURVE_NONE, CurTime(), 0)
+                idleRatesScratch:SetUnpacked(0, 0, 0)
+                weapon:SetScopeIdleMeta(idleMetaScratch)
+                weapon:SetScopeIdleRates(idleRatesScratch)
+                weapon.m_LastIdleCurve = CURVE_NONE
+            end
             return
         end
-        weapon:SetScopeIdleState(Vector(clock, amplitude, rate))
-        weapon:SetScopeIdleMeta(Vector(scoped and CURVE_SCOPE or CURVE_WEAPON, CurTime(), 0))
-        weapon:SetScopeIdleRates(Vector(breath.timer, breath.holding and 1 or 0, breath.scale))
+        local curveId = scoped and CURVE_SCOPE or CURVE_WEAPON
+        local holdFlag = breath.holding and 1 or 0
+        if rate ~= 0 or amplitude ~= 0 or weapon.m_LastIdleAmp ~= 0 or weapon.m_LastIdleRate ~= 0
+            or weapon.m_LastIdleCurve ~= curveId then
+            idleStateScratch:SetUnpacked(clock, amplitude, rate)
+            idleMetaScratch:SetUnpacked(curveId, CurTime(), 0)
+            weapon:SetScopeIdleState(idleStateScratch)
+            weapon:SetScopeIdleMeta(idleMetaScratch)
+            weapon.m_LastIdleAmp = amplitude
+            weapon.m_LastIdleRate = rate
+            weapon.m_LastIdleCurve = curveId
+        end
+        if weapon.m_LastBreathTimer ~= breath.timer or weapon.m_LastBreathHold ~= holdFlag
+            or weapon.m_LastBreathScale ~= breath.scale then
+            idleRatesScratch:SetUnpacked(breath.timer, holdFlag, breath.scale)
+            weapon:SetScopeIdleRates(idleRatesScratch)
+            weapon.m_LastBreathTimer = breath.timer
+            weapon.m_LastBreathHold = holdFlag
+            weapon.m_LastBreathScale = breath.scale
+        end
     end
 
     -- One tick of the breath and the aimed sway; returns the sway angle. dt is the weapon's time since its last tick.
@@ -168,7 +197,8 @@ if SERVER then
         local idle = weapon.IWIdle
         if not idle or not ply:IsPlayer() then
             Publish(weapon)
-            return Angle()
+            idleSwayScratch:SetUnpacked(0, 0, 0)
+            return idleSwayScratch
         end
         local breath = updateBreath(ply, weapon, wantHold)
         local scale, aim = breath.scale, weapon:GetAimDelta()
@@ -193,9 +223,13 @@ if SERVER then
 
         local clock = weapon.m_IdleClock or 0
         Publish(weapon, clock, amplitude, rate, scoped, breath)
-        local sway = curve(clock, scoped)
-        sway:Mul(amplitude)
-        return sway
+        if amplitude == 0 then
+            idleSwayScratch:SetUnpacked(0, 0, 0)
+            return idleSwayScratch
+        end
+        local sp, sy, sr = curvePYR(clock, scoped)
+        idleSwayScratch:SetUnpacked(sp * amplitude, sy * amplitude, sr * amplitude)
+        return idleSwayScratch
     end
 
     -- A shot ends the hold; player_breath_fire_delay (0) adds nothing to the timer
@@ -213,10 +247,26 @@ function ReadSway(weapon)
     local meta = weapon:GetScopeIdleMeta()
     if meta.x < CURVE_WEAPON - 0.5 then return end
     local state = weapon:GetScopeIdleState()
+    if state.y == 0 then return Angle(0, 0, 0) end
     local dt = math.Clamp(CurTime() - meta.y, 0, SNAPSHOT_LEAD)
     local sway = curve(state.x + state.z * dt, meta.x > CURVE_SCOPE - 0.5)
     sway:Mul(state.y)
     return sway
+end
+
+function ReadSwayInto(weapon, outAng)
+    local meta = weapon:GetScopeIdleMeta()
+    if meta.x < CURVE_WEAPON - 0.5 then return false end
+    local state = weapon:GetScopeIdleState()
+    local amp = state.y
+    if amp == 0 then
+        outAng:SetUnpacked(0, 0, 0)
+        return true
+    end
+    local dt = math.Clamp(CurTime() - meta.y, 0, SNAPSHOT_LEAD)
+    local sp, sy, sr = curvePYR(state.x + state.z * dt, meta.x > CURVE_SCOPE - 0.5)
+    outAng:SetUnpacked(sp * amp, sy * amp, sr * amp)
+    return true
 end
 
 -- The server's breath on the weapon: timer, holding, scale

@@ -35,9 +35,9 @@ for name, file in pairs({
 }) do
     add("mwc_m200." .. name, CHAN_STATIC, 0.4331, 75, 100, "mwc/m200/wpfoly_cheytech_reload_" .. file .. "_v1.wav")
 end
--- MW2's weap_raise_plr and its layer: the same files as MW3's, at MW2's volumes
-add("mwc_iw4.raise", CHAN_STATIC, 0.2869, 75, {90, 120}, "mwc/iw5/common/raise.wav")
-add("mwc_iw4.raise_layer", CHAN_STATIC, 0.1661, 75, 90, variants("mwc/iw5/common/raise_layer", 3))
+-- MW2's weap_raise_plr (misc/wpnarm_2) and its layer (misc/pu_weapon01, 02, 04), MW2's own exports
+add("mwc_iw4.raise", CHAN_STATIC, 0.2869, 75, {90, 120}, "mwc/iw4/common/raise.wav")
+add("mwc_iw4.raise_layer", CHAN_STATIC, 0.1661, 75, 90, variants("mwc/iw4/common/raise_layer", 3))
 -- MW2's mechanism layer, a gun's fire alias's secondary (weapons/mechanism/weap_mech_layer_c1..c8, one a shot):
 -- weap_mech_layer_h_plr for the open shot, weap_mech_layer_s_plr for the suppressed one
 local mechLayer = {}

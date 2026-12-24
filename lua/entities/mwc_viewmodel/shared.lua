@@ -88,32 +88,62 @@ if (CLIENT) then
         self:CreateRig()
         self:CreateGloves()
         self:CreateCHands()
+        self.m_ChildrenDirty = true
 
-        local worldMatrix = Matrix()
+        local camMatrix = Matrix()
+        self.m_CamPos = Vector()
+        self.m_CamAng = Angle()
+        self.m_CamHasOffset = false
         self:AddCallback("BuildBonePositions", function(vm, numbones)
             if not vm.bRendering then
                 return
             end
 
             local owner = vm:GetOwner()
-            if IsValid(owner) and owner.BuildViewModelBonePositions ~= nil then
+            local hasOwnerBoneCb = IsValid(owner) and owner.BuildViewModelBonePositions ~= nil
+            if hasOwnerBoneCb then
                 owner:BuildViewModelBonePositions(vm, numbones)
             end
 
-            local camBone = mwc_utils.LookupBoneCached(vm, "tag_camera")
+            if vm.ClampCHandsShoulders then vm:ClampCHandsShoulders() end
+
+            local mdl = vm:GetModel()
+            if vm.m_CachedCamBoneModel ~= mdl then
+                vm.m_CachedCamBoneModel = mdl
+                local id = mdl and vm:LookupBone("tag_camera") or nil
+                vm.m_CachedCamBone = (id ~= nil and id >= 0) and id or -1
+            end
+
+            local camBone = vm.m_CachedCamBone
             if camBone ~= nil and camBone >= 0 then
                 local matrix = vm:GetBoneMatrix(camBone)
-                --fork: GetInverse returns nil for a singular matrix (tag_camera scaled to zero or collapsed this frame);
-                --the last good camera stays
-                local inverse = matrix ~= nil and matrix:GetInverse()
-
-                if inverse then
-                    worldMatrix:Identity()
-                    worldMatrix:SetTranslation(vm:GetPos())
-                    worldMatrix:SetAngles(vm:GetAngles())
-
-                    self.m_CameraAttachment = inverse * worldMatrix
+                if matrix ~= nil then
+                    local bPos, bAng = matrix:GetTranslation(), matrix:GetAngles()
+                    local vPos, vAng = vm:GetPos(), vm:GetAngles()
+                    if bPos:DistToSqr(vPos) < 1e-8
+                        and math.abs(math.AngleDifference(bAng.p, vAng.p)) < 1e-4
+                        and math.abs(math.AngleDifference(bAng.y, vAng.y)) < 1e-4
+                        and math.abs(math.AngleDifference(bAng.r, vAng.r)) < 1e-4 then
+                        self.m_CamHasOffset = false
+                        self.m_CamPos:SetUnpacked(0, 0, 0)
+                        self.m_CamAng:SetUnpacked(0, 0, 0)
+                    else
+                        local relPos, relAng = WorldToLocal(vPos, vAng, bPos, bAng)
+                        local active = (math.abs(relPos.x) > 1e-4 or math.abs(relPos.y) > 1e-4 or math.abs(relPos.z) > 1e-4
+                            or math.abs(relAng.p) > 1e-4 or math.abs(relAng.y) > 1e-4 or math.abs(relAng.r) > 1e-4)
+                        self.m_CamHasOffset = active
+                        self.m_CamPos:Set(relPos)
+                        self.m_CamAng:Set(relAng)
+                        if active then
+                            camMatrix:Identity()
+                            camMatrix:SetTranslation(relPos)
+                            camMatrix:SetAngles(relAng)
+                            self.m_CameraAttachment = camMatrix
+                        end
+                    end
                 end
+            else
+                self.m_CamHasOffset = false
             end
         end)
 
@@ -138,7 +168,8 @@ local function ensureAnimIDCache(vm)
         return nil, nil
     end
 
-    if (vm.m_AnimIDSource != anims) then
+    local rev = owner.m_StatRevision
+    if (vm.m_AnimIDSource != anims || vm.m_AnimIDRevision != rev) then
         local nameToID = {}
         local idToName = {}
         local id = 0
@@ -148,6 +179,7 @@ local function ensureAnimIDCache(vm)
             idToName[id] = index
         end
         vm.m_AnimIDSource = anims
+        vm.m_AnimIDRevision = rev
         vm.m_AnimNameToID = nameToID
         vm.m_AnimIDToName = idToName
     end
@@ -194,8 +226,12 @@ end
 --fork: one event, marked for SWEP:DoSound when the owner's client runs it too
 local function runEvent(weapon, callback, predicted)
     weapon.m_bPredictedEvent = predicted
+    if CLIENT and not game.SinglePlayer() then
+        weapon.m_bClientEvent = true
+    end
     ProtectedCall(callback, weapon)
     weapon.m_bPredictedEvent = nil
+    weapon.m_bClientEvent = nil
 end
 
 --fork: runs a weapon animation's Events ({Time = seconds, Callback = function(weapon)}), the ported weapons' foley and

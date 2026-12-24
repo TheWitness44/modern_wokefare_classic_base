@@ -11,7 +11,8 @@ local function hasAnim(weapon, anim)
 end
 
 function task:CanSwitch(weapon)
-    if weapon:GetHybrid() && weapon:GetHybrid().OnAnimation then
+    local hybrid = weapon:GetHybrid()
+    if hybrid and hybrid.OnAnimation and not hybrid.AdsOnly then
         return true
     end
 

@@ -3,46 +3,83 @@ require("mwc_quick_knife")
 
 local bSupportsPS2 = render.SupportsPixelShaders_2_0()
 local CV = {}
-local function getCV(name)
+local function getCVInt(name, default)
     local cv = CV[name]
     if cv == nil then
         cv = GetConVar(name)
-        CV[name] = cv
+        if cv ~= nil then
+            CV[name] = cv
+        else
+            return default
+        end
     end
-    return cv
+    return cv:GetInt()
+end
+
+local function syncPoseParams(ent)
+    local poseVals = ent.m_PoseValMap
+    if not poseVals or next(poseVals) == nil then return end
+    for id, val in pairs(poseVals) do
+        ent:SetPoseParameter(id, val)
+    end
+    ent:InvalidateBoneCache()
+end
+
+local function getCachedChildren(ent)
+    local kids = ent.m_CachedChildren
+    if kids == nil or ent.m_ChildrenDirty then
+        kids = ent:GetChildren()
+        ent.m_CachedChildren = kids
+        ent.m_ChildrenDirty = nil
+        return kids
+    end
+    for i = 1, #kids do
+        if not IsValid(kids[i]) then
+            kids = ent:GetChildren()
+            ent.m_CachedChildren = kids
+            return kids
+        end
+    end
+    return kids
 end
 
 local function drawModels(vm, ent, flags)
     --https://github.com/Facepunch/garrysmod-issues/issues/4821
     --i didn't need this before, but now i do :shrug:
-    if (ent:IsEFlagSet(EFL_USE_PARTITION_WHEN_NOT_SOLID)) then
-        ent:RemoveEFlags(EFL_USE_PARTITION_WHEN_NOT_SOLID)
+    if not ent.m_bClearedPartitionFlag then
+        ent.m_bClearedPartitionFlag = true
+        if ent:IsEFlagSet(EFL_USE_PARTITION_WHEN_NOT_SOLID) then
+            ent:RemoveEFlags(EFL_USE_PARTITION_WHEN_NOT_SOLID)
+        end
     end
 
-    local children = ent:GetChildren()
+    local children = getCachedChildren(ent)
     local numChildren = #children
 
-    if (ent:IsEffectActive(EF_BONEMERGE)) then
-        if (ent == vm.m_CHands) then
+    if ent:IsEffectActive(EF_BONEMERGE) then
+        if ent == vm.m_CHands then
             local mdl = ent:GetModel()
             if ent.m_CachedOBBModel ~= mdl then
                 ent.m_CachedOBBModel = mdl
                 ent.m_CachedNegOBBCenter = -ent:OBBCenter()
             end
             ent:SetRenderOrigin(LocalToWorld(ent.m_CachedNegOBBCenter, mwc_math.ZeroAngle, vm:GetRenderOrigin(), vm:GetRenderAngles()))
-        else    
-            if (ent:EntIndex() < 0) then
+        else
+            if ent:EntIndex() < 0 then
                 ent:SetRenderOrigin(vm:GetRenderOrigin())
             end
 
-            if (numChildren > 0) then
+            if numChildren > 0 then
                 --some weird issue on windowed needs this
                 ent:SetupBones()
             end
-        end  
+        end
     end
-    
-    if ((numChildren <= 0 || ent:EntIndex() > 0) && !ent.bAttachmentRenderOverride) then
+
+    if ent.m_IsHandsHelper then
+        local drawHands = ent["DrawHandsDirect"]
+        if drawHands then drawHands(ent, flags) end
+    elseif (numChildren <= 0 or ent:EntIndex() > 0) and not ent.bAttachmentRenderOverride then
         ent:DrawModel(flags)
     end
 
@@ -91,6 +128,7 @@ local function drawCustomizationHighlights(model, flags, refvalue)
             --fork: SetupBones rebuilds the bones, and the viewmodel's BuildBonePositions callback runs the weapon's own
             --pass (BuildViewModelBonePositions: the akimbo EMC's left gun) only while bRendering is set, as ENT:Draw
             --sets it; without it the menu left the left gun where the right hand's clip parks it (USER 2026-10-12)
+            syncPoseParams(model)
             model.bRendering = true
             model:SetupBones()
             model.bRendering = false
@@ -127,9 +165,12 @@ local function drawCustomizationHighlights(model, flags, refvalue)
 end
 
 function ENT:Draw(flags)
-    local isDepthPass = ( bit.band( flags, STUDIO_SSAODEPTHTEXTURE ) != 0 || bit.band( flags, STUDIO_SHADOWDEPTHTEXTURE ) != 0 )
+    if bit.band(flags, STUDIO_SSAODEPTHTEXTURE) ~= 0 or bit.band(flags, STUDIO_SHADOWDEPTHTEXTURE) ~= 0 then
+        return
+    end
+    local isDepthPass = false
 
-    if (getCV("mgbase_debug_vmrender"):GetInt() <= 0) then
+    if getCVInt("mwc_debug_vmrender", 1) <= 0 then
         return
     end
 
@@ -164,6 +205,7 @@ function ENT:Draw(flags)
         self.m_ShadowDisabled = true
     end
 
+    syncPoseParams(self)
     self.bRendering = true
     self:SetupBones() --makes velements and gcal work
     self.bRendering = false
@@ -193,10 +235,10 @@ function ENT:Draw(flags)
         --open: the MW2-style full-scope view where only the scope attachment (drawn by its own
         --Render below) remains. Reloading closes the lens, so ADS reloads play visibly.
         local sight = w:GetSight()
-        local bHideWeapon = sight != nil && sight.Optic != nil && sight.Optic.HideWeapon && mwc_scopes.IsLensOpen(w, sight)
+        local bHideWeapon = sight != nil && sight.Optic != nil && sight.Optic.HideWeapon && mwc_scopes.LensAlpha(w, sight) >= 0.85
         --fork: SWEP:HidesViewModel(), a weapon's own full-screen ADS view (MW2's Javelin CLU: mwc_iw4/launcher.lua)
         bHideWeapon = bHideWeapon or (w.HidesViewModel ~= nil and w:HidesViewModel())
-        --fork: a 2D overlay scope up (mwc_scopes, mgbase_cl_scope_2d) takes the gun and its attachments off the screen,
+        --fork: a 2D overlay scope up (mwc_scopes, mwc_cl_scope_2d) takes the gun and its attachments off the screen,
         --as MW2 does
         local bScope2D = mwc_scopes.Overlay2DUp ~= nil and mwc_scopes.Overlay2DUp(w)
         bHideWeapon = bHideWeapon or bScope2D
@@ -221,9 +263,9 @@ function ENT:Draw(flags)
         mwc_quick_knife.DrawViewModel(self, w, flags)
         if (bOffhand) then mwc_offhand.DrawViewModel(self, w, flags) end
 
-        if !isDepthPass then
+        if not isDepthPass and next(self.m_Particles) ~= nil then
             for name, particleSystem in pairs(self.m_Particles) do
-                if (!particleSystem:IsValid() || particleSystem:IsFinished()) then
+                if not particleSystem:IsValid() or particleSystem:IsFinished() then
                     self.m_Particles[name] = nil
                     continue
                 end
@@ -232,31 +274,67 @@ function ENT:Draw(flags)
             end
         end
 
+        mwc_scopes.EndWeaponMask(bMasked)
+
         --attachments
         --RenderWithoutModel: fork extension for attachments whose visuals are baked into the
         --weapon model (e.g. integral sniper scopes) but still need a Render pass (reticle etc.)
-        local atts = w:GetAllAttachmentsInUse()
-        --fork: they go with the gun while an MW2 offhand item replaces it (mwc_offhand)
-        local attCount = (bOffhand or bScope2D) and 0 or #atts
+        if not bOffhand and not bScope2D then
+            local rev = w.m_StatRevision or 0
+            local roAtts = w.m_RenderOverrideAtts
+            local rnAtts = w.m_RenderNormalAtts
+            if w.m_RenderAttsRev ~= rev then
+                roAtts, rnAtts = nil, nil
+                local atts = w:GetAllAttachmentsInUse()
+                if atts then
+                    for slot = #atts, 1, -1 do
+                        local att = atts[slot]
+                        if att and (att.Model ~= nil or att.RenderWithoutModel) then
+                            if att.RenderOverride then
+                                roAtts = roAtts or {}
+                                roAtts[#roAtts + 1] = att
+                            else
+                                rnAtts = rnAtts or {}
+                                rnAtts[#rnAtts + 1] = att
+                            end
+                        end
+                    end
+                end
+                roAtts = roAtts or false
+                rnAtts = rnAtts or false
+                w.m_RenderOverrideAtts = roAtts
+                w.m_RenderNormalAtts = rnAtts
+                w.m_RenderAttsRev = rev
+            end
 
-        mwc_scopes.EndWeaponMask(bMasked)
-
-        -- Draw optics (RenderOverride) before laser/flashlight shaders so custom screenspace_general
-        -- laser passes cannot leak blend/depth state into opaque scope models and properly depth-test against them.
-        for slot = attCount, 1, -1 do
-            local att = atts[slot]
-
-            if (att.RenderOverride && (IsValid(att.m_Model) || att.RenderWithoutModel)) then
-                att:Render(w, att.m_Model, flags)
+            -- Draw optics (RenderOverride) before laser/flashlight shaders so custom screenspace_general
+            -- laser passes cannot leak blend/depth state into opaque scope models and properly depth-test against them.
+            if roAtts then
+                for i = 1, #roAtts do
+                    local att = roAtts[i]
+                    if IsValid(att.m_Model) or att.RenderWithoutModel then
+                        att:Render(w, att.m_Model, flags)
+                    end
+                end
+            end
+            if rnAtts then
+                for i = 1, #rnAtts do
+                    local att = rnAtts[i]
+                    if IsValid(att.m_Model) or att.RenderWithoutModel then
+                        att:Render(w, att.m_Model, flags)
+                    end
+                end
             end
         end
 
-        for slot = attCount, 1, -1 do
-            local att = atts[slot]
-
-            if (!att.RenderOverride && (IsValid(att.m_Model) || att.RenderWithoutModel)) then
-                att:Render(w, att.m_Model, flags)
-            end
+        --fork: a light's Render (a particle's Render, a projected texture's Update) leaves the bones stale, and the next
+        --read rebuilds them without the akimbo pass (shared.lua's callback runs it only while bRendering): the left gun's
+        --parts and muzzle flash drawn after would sit where the right hand's clip parks it
+        if (w.IsAkimbo != nil && w:IsAkimbo()) then
+            self:InvalidateBoneCache()
+            self.bRendering = true
+            self:SetupBones()
+            self.bRendering = false
         end
 
         render.OverrideBlend(false)
@@ -275,24 +353,32 @@ function ENT:Draw(flags)
             self:SetNoDraw(true)
         end
     else
-        --self.m_CHands:SetNoDraw(false)
-        self.m_CHands:DrawModel(flags)
-        --self.m_CHands:SetNoDraw(true)
+        local ch = self.m_CHands
+        if ch ~= nil and IsValid(ch) then
+            local drawHands = ch["DrawHandsDirect"]
+            if drawHands then
+                drawHands(ch, flags)
+            else
+                ch:DrawModel(flags)
+            end
+        end
         drawCustomizationHighlights(self, flags, MWC_STENCIL_REFVALUE + 17)
 
         --fork: SWEP:DrawViewModelCustomizing(vm), the weapon's own models in the menu (the akimbo EMC's left sight)
-        if (!isDepthPass && w.DrawViewModelCustomizing) then
+        if not isDepthPass and w.DrawViewModelCustomizing then
             ProtectedCall(w.DrawViewModelCustomizing, w, self)
         end
     end
-    
-    for shell, _ in pairs(self.m_Shells) do
-        if (!IsValid(shell)) then
-            self.m_Shells[shell] = nil
-            continue
+
+    if next(self.m_Shells) ~= nil then
+        for shell, _ in pairs(self.m_Shells) do
+            if not IsValid(shell) then
+                self.m_Shells[shell] = nil
+                continue
+            end
+
+            shell:DrawModel(flags)
         end
-        
-        shell:DrawModel(flags)
     end
 
     --fork: the game's first-person shells in flight (mwc_ghostsfx), drawn here so they leave the gun in front of it
@@ -329,7 +415,7 @@ function ENT:ViewBlur()
         return
     end
 
-    if getCV("mgbase_fx_blur"):GetInt() ~= 1 then return end
+    if getCVInt("mwc_fx_blur", 0) ~= 1 then return end
 
     local w = self:GetOwner()
 
@@ -342,7 +428,7 @@ function ENT:ViewBlur()
     --fork fix: the full-ADS optic blur stencil-masks via the sight's hideModel; an Optic sight
     --WITHOUT one (iw4 integral scopes) would mask nothing and blur the ENTIRE screen -- require it
     --fork: a dual render scope blurs only the world around its lens, under the gun (mwc_scopes), so this blur stays off
-    local bOpticAim = (w:GetAimDelta() > 0 && w:GetSight() != nil && w:GetSight().Optic != nil && IsValid(w:GetSight().hideModel) && w:GetAimModeDelta() <= w.m_hybridSwitchThreshold  && w:GetTacStanceDelta() <= w.m_hybridSwitchThreshold)
+    local bOpticAim = (w:GetAimDelta() > 0 && w:GetSight() != nil && w:GetSight().Optic != nil && IsValid(w:GetSight().hideModel) && w:GetAimModeDelta() <= w.m_hybridSwitchThreshold)
         && !mwc_scopes.IsDualRender(w:GetSight()) && !(mwc_scopes.Is2DSight != nil && mwc_scopes.Is2DSight(w:GetSight()))
     local bCanBlur = w:HasFlag("Reloading") || w:HasFlag("Customizing") || bOpticAim || w:HasFlag("Inspecting")
 

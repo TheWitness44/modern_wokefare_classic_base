@@ -4,20 +4,19 @@ require("mwc_input")
 --binds
 --local mbind, sbind, cbind, ibind, fbind = input.LookupBinding(), input.LookupBinding("+zoom"), input.LookupBinding("+menu_context"), input.LookupBinding("+reload"), input.LookupBinding("+grenade1")
 
---CreateClientConVar("mgbase_binds_melee", mbind and input.GetKeyCode(mbind) or "0", true, true)
---CreateClientConVar("mgbase_binds_switchsights", sbind and input.GetKeyCode(sbind) or "0", true, true)
---CreateClientConVar("mgbase_binds_customize", cbind and input.GetKeyCode(cbind) or "0", true, true)
---CreateClientConVar("mgbase_binds_safety", "0", true, true)
---CreateClientConVar("mgbase_binds_inspect", ibind and input.GetKeyCode(ibind) or "0", true, true)
---CreateClientConVar("mgbase_binds_firemode", fbind and input.GetKeyCode(fbind) or "0", true, true)
---CreateClientConVar("mgbase_binds_holster", "0", true, true)
---CreateClientConVar("mgbase_binds_underbarrel", "0", true, true)
+--CreateClientConVar("mwc_binds_melee", mbind and input.GetKeyCode(mbind) or "0", true, true)
+--CreateClientConVar("mwc_binds_switchsights", sbind and input.GetKeyCode(sbind) or "0", true, true)
+--CreateClientConVar("mwc_binds_customize", cbind and input.GetKeyCode(cbind) or "0", true, true)
+--CreateClientConVar("mwc_binds_safety", "0", true, true)
+--CreateClientConVar("mwc_binds_inspect", ibind and input.GetKeyCode(ibind) or "0", true, true)
+--CreateClientConVar("mwc_binds_firemode", fbind and input.GetKeyCode(fbind) or "0", true, true)
+--CreateClientConVar("mwc_binds_holster", "0", true, true)
+--CreateClientConVar("mwc_binds_underbarrel", "0", true, true)
 
-CreateClientConVar("mgbase_binds_doubletap_delay", "0.3", true, true)
+CreateClientConVar("mwc_binds_doubletap_delay", "0.3", true, true)
 
 mwc_input.RegisterBind("melee", "+grenade2")
 mwc_input.RegisterBind("switchsights", "+use")
-mwc_input.RegisterBind("tacstance", "+use")
 mwc_input.RegisterBind("customize", "+menu_context")
 mwc_input.RegisterBind("safety")
 mwc_input.RegisterBind("inspect", "+reload")
@@ -146,17 +145,6 @@ local buttonFunctions = {
         end
     },
 
-    ["tacstance"] = {
-        CanPress = function(weapon)
-            return !weapon:HasFlag("Holstering") 
-                && weapon:CanTacStance()
-        end,
-
-        OnPress = function(weapon)
-            weapon:TacStance()
-        end
-    },
-
     ["holster"] = {
         CanPress = function(weapon)
             return true
@@ -220,24 +208,24 @@ mwc_input.AddDelegate(
     function(ply, bind)
         local w = ply:GetActiveWeapon()
 
-        if IsValid(w) and weapons.IsBasedOn(w:GetClass(), "mwc_base") and w.HandleBind ~= nil then
-            w:HandleBind(bind)
+        if IsValid(w) and weapons.IsBasedOn(w:GetClass(), "mwc_base") and w.MWCHandleBind ~= nil then
+            w:MWCHandleBind(bind)
         end
     end,
     function(ply, bind)
         local w = ply:GetActiveWeapon()
 
-        if IsValid(w) and weapons.IsBasedOn(w:GetClass(), "mwc_base") and w.CanPressBind ~= nil then
-            return w:CanPressBind(bind)
+        if IsValid(w) and weapons.IsBasedOn(w:GetClass(), "mwc_base") and w.MWCCanPressBind ~= nil then
+            return w:MWCCanPressBind(bind)
         end
     end
 )
 
-function SWEP:CanPressBind(bind)
+function SWEP:MWCCanPressBind(bind)
     return buttonFunctions[bind].CanPress(self)
 end
 
-function SWEP:HandleBind(bind)
+function SWEP:MWCHandleBind(bind)
     if SERVER or IsFirstTimePredicted() then
         local tick = engine.TickCount()
         if self.m_LastBindTick == tick and self.m_LastBindName == bind then return end

@@ -48,7 +48,11 @@ local DEFS = {
     iw4 = {
         range = 1500, radius = 0.8, endOffset = 0.5, flarePct = 0.2,
         maps = {default = "mwc/lasers/iw4/laser"},
-        light = {radius = 3, beginOffset = 13, endOffset = -3, bodyTweak = 15, map = "mwc/lasers/iw4/laser_light"}
+        light = {
+            radius = 3, beginOffset = 13, endOffset = -3, bodyTweak = 15,
+            map = "mwc/lasers/iw4/laser_light",
+            spotMap = "mwc/lasers/iw4/laser_light_spot"
+        }
     },
     iw7 = {
         range = 1500, radius = 0.4, endOffset = 1, flarePct = 0.2,
@@ -57,7 +61,7 @@ local DEFS = {
 }
 
 local cvLight = CreateClientConVar("mwc_laser_light", "1", true, false,
-    "Draw the light MW2's lasers throw where they land (MW2's laserLight)", 0, 1)
+    "Draw the light MW2's lasers throw where they land (0 = off, 1 = fast surface glow, 2 = full-scene depth slab)", 0, 2)
 
 local mesh_Position, mesh_Color, mesh_TexCoord, mesh_AdvanceVertex = mesh.Position, mesh.Color, mesh.TexCoord,
     mesh.AdvanceVertex
@@ -75,7 +79,7 @@ local function shadersFound()
     return supported
 end
 
-local beamMaterials, lightMaterials = {}, {}
+local beamMaterials, lightMaterials, surfaceLightMaterials = {}, {}, {}
 
 local function beamMaterial(map)
     local material = beamMaterials[map]
@@ -106,6 +110,20 @@ local function lightMaterial(map)
         ["$vertexcolor"] = "1", ["$cull"] = "1", ["$depthtest"] = "0"
     })
     lightMaterials[map] = material
+    return material
+end
+
+local function surfaceLightMaterial(map)
+    local material = surfaceLightMaterials[map]
+    if material then return material end
+    material = CreateMaterial("mwc_iw_lasers/surface_light/" .. map, "UnlitGeneric", {
+        ["$basetexture"] = map,
+        ["$additive"] = "1",
+        ["$vertexcolor"] = "1",
+        ["$vertexalpha"] = "1",
+        ["$nocull"] = "1"
+    })
+    surfaceLightMaterials[map] = material
     return material
 end
 
@@ -274,6 +292,40 @@ local function drawLight(light, start, dir, hitDistance, hitBody, flare, toView)
     if toView then cam.End3D() end
 end
 
+local surfaceSpotPos = Vector()
+local surfaceSpotNormal = Vector()
+local surfaceQuadColor = Color(255, 255, 255, 255)
+
+local function drawSurfaceLight(light, hitPos, hitNormal, dir, flare, toView)
+    local diameter = light.radius * flare * 2
+    if diameter <= 0 then return end
+    surfaceSpotPos:SetUnpacked(
+        hitPos.x + hitNormal.x * 0.2,
+        hitPos.y + hitNormal.y * 0.2,
+        hitPos.z + hitNormal.z * 0.2
+    )
+    local view = render.GetViewSetup()
+    local eye = EyePos()
+    -- Pull slightly toward eye as well so uneven displacements / prop detail never Z-fight the glow
+    local dx, dy, dz = eye.x - surfaceSpotPos.x, eye.y - surfaceSpotPos.y, eye.z - surfaceSpotPos.z
+    local dLen = math.sqrt(dx * dx + dy * dy + dz * dz)
+    if dLen > 1e-3 then
+        local pull = math.min(0.35, dLen * 0.05) / dLen
+        surfaceSpotPos.x = surfaceSpotPos.x + dx * pull
+        surfaceSpotPos.y = surfaceSpotPos.y + dy * pull
+        surfaceSpotPos.z = surfaceSpotPos.z + dz * pull
+    end
+    surfaceSpotNormal:Set(hitNormal)
+    if hitNormal.x * dx + hitNormal.y * dy + hitNormal.z * dz < 0 then
+        surfaceSpotNormal:Negate()
+    end
+
+    if toView then cam.Start3D(eye, EyeAngles(), view.fov, 0, 0, ScrW(), ScrH(), view.znear, view.zfar) end
+    render.SetMaterial(surfaceLightMaterial(light.spotMap or light.map))
+    render.DrawQuadEasy(surfaceSpotPos, surfaceSpotNormal, diameter, diameter, surfaceQuadColor, 0)
+    if toView then cam.End3D() end
+end
+
 local RESET_MAT = Material("vgui/white")
 local ZERO_VEC = Vector(0, 0, 0)
 
@@ -296,6 +348,12 @@ local function resetRenderState()
     mesh.End()
 end
 
+local laserEndScratch = Vector()
+local laserFinishScratch = Vector()
+local laserFilter = {nil, nil}
+local laserTraceOut = {}
+local laserTraceTbl = {filter = laserFilter, mask = MASK_SHOT, output = laserTraceOut}
+
 -- A laser (kind: "iw4" or "iw7"; map: which of its laser maps, IW7's "ally" or "enemy") from an emitter (pos, the
 -- direction it points). inView: the emitter is the viewmodel's, in its pass (mwc_lasers.BeginView first).
 function Draw(kind, weapon, pos, direction, inView, map)
@@ -306,26 +364,43 @@ function Draw(kind, weapon, pos, direction, inView, map)
     local start, dir = pos, direction
     if inView then start, dir = mwc_lasers.ToWorld(pos), mwc_lasers.ToWorldDirection(direction) end
     local owner = weapon:GetOwner()
-    local tr = util.TraceLine({start = start, endpos = start + dir * def.range, filter = {weapon, owner},
-        mask = MASK_SHOT})
+    laserEndScratch:SetUnpacked(
+        start.x + dir.x * def.range,
+        start.y + dir.y * def.range,
+        start.z + dir.z * def.range
+    )
+    laserFilter[1] = weapon
+    laserFilter[2] = owner
+    laserTraceTbl.start = start
+    laserTraceTbl.endpos = laserEndScratch
+    ---@diagnostic disable-next-line: param-type-mismatch
+    util.TraceLine(laserTraceTbl)
+    local tr = laserTraceOut
     if tr.StartSolid then return end
     local hitDistance = tr.Fraction * def.range
     local length = hitDistance - def.endOffset
     if length <= 0 then return end
 
-    local finish = start + dir * length
-    local flare = 1 + def.flarePct * finish:Distance(EyePos()) * FLARE_SCALE
+    laserFinishScratch:SetUnpacked(
+        start.x + dir.x * length,
+        start.y + dir.y * length,
+        start.z + dir.z * length
+    )
+    local flare = 1 + def.flarePct * laserFinishScratch:Distance(EyePos()) * FLARE_SCALE
     local endAlpha = math_Clamp(math_floor((1 - tr.Fraction) * 255), 0, 255)
     shadersFound()
     drawBeam(def, def.maps[map] or def.maps.default, start, dir, length, endAlpha, flare, inView)
 
     local light = def.light
-    if light and supported and cvLight:GetBool() then
+    local lightMode = light and cvLight:GetInt() or 0
+    if light and lightMode >= 2 and supported then
         lightWantedAt = RealTime()
         -- the scene's depth only exists this frame once the depth pass was asked for, and only for the screen
         if depthFrame == FrameNumber() and target == nil then
-            drawLight(light, start, dir, hitDistance, isBody(tr.Entity), flare, inView)
+            drawLight(light, start, dir, hitDistance, isBody(tr["Entity"]), flare, inView)
         end
+    elseif light and lightMode == 1 and tr.Hit and not tr.HitSky and target == nil then
+        drawSurfaceLight(light, tr.HitPos, tr.HitNormal, dir, flare, inView)
     end
 
     resetRenderState()

@@ -2,6 +2,7 @@ AddCSLuaFile()
 require("mwc_input")
 require("mwc_server_settings")
 require("mwc_hand_rigs")
+require("mwc_weapon_packs")
 
 if (SERVER) then
 	return
@@ -12,7 +13,7 @@ hook.Add("AddToolMenuCategories", "MWC_CustomCategory", function()
 end)
 
 local function getRig()
-	local currentRig = GetConVar("mgbase_rig"):GetString()
+	local currentRig = GetConVar("mwc_rig"):GetString()
 
 	--fork: or a selectable ValveBiped c_arms rig (mwc_hand_rigs)
 	if (MWC_RIGS[currentRig] ~= nil or mwc_hand_rigs.Get(currentRig) ~= nil) then
@@ -28,7 +29,7 @@ local function usesHands()
 end
 
 local function getGloves()
-	local currentGloves = GetConVar("mgbase_gloves"):GetString()
+	local currentGloves = GetConVar("mwc_gloves"):GetString()
 
 	if (MWC_GLOVES[currentGloves] != nil) then
 		return currentGloves
@@ -50,11 +51,11 @@ local function addGloveSkinControls(panel)
 		return
 	end
 
-	panel.gloveSkinBox, panel.gloveSkinLabel = panel:ComboBox("Gloves Skin", "mgbase_gloves_skin")
+	panel.gloveSkinBox, panel.gloveSkinLabel = panel:ComboBox("Gloves Skin", "mwc_gloves_skin")
 
 	--populate the combobox
 	for i, skin in pairs(MWC_GLOVES[getGloves()].Skins) do
-		panel.gloveSkinBox:AddChoice(skin, i - 1, GetConVar("mgbase_gloves_skin"):GetInt() == i - 1)
+		panel.gloveSkinBox:AddChoice(skin, i - 1, GetConVar("mwc_gloves_skin"):GetInt() == i - 1)
 	end
 end
 
@@ -80,12 +81,12 @@ local function addGloveControls(panel)
 	end
 
 	--MODEL
-	panel.gloveModelBox, panel.gloveModelLabel = panel:ComboBox("Gloves", "mgbase_gloves")
+	panel.gloveModelBox, panel.gloveModelLabel = panel:ComboBox("Gloves", "mwc_gloves")
 
 	local oldSelect = panel.gloveModelBox.OnSelect
 	panel.gloveModelBox.OnSelect = function(cb, index, value, data)
 		oldSelect(cb, index, value, data)
-		RunConsoleCommand("mgbase_gloves_skin", "0")
+		RunConsoleCommand("mwc_gloves_skin", "0")
 
 		timer.Simple(0, function()
 			addGloveSkinControls(panel)
@@ -121,11 +122,11 @@ local function addRigSkinControls(panel)
 		return
 	end
 
-	panel.rigSkinBox, panel.rigSkinLabel = panel:ComboBox("Rig Skin", "mgbase_rig_skin")
+	panel.rigSkinBox, panel.rigSkinLabel = panel:ComboBox("Rig Skin", "mwc_rig_skin")
 
 	--populate the combobox
 	for i, skin in pairs(skins) do
-		panel.rigSkinBox:AddChoice(skin, i - 1, GetConVar("mgbase_rig_skin"):GetInt() == i - 1)
+		panel.rigSkinBox:AddChoice(skin, i - 1, GetConVar("mwc_rig_skin"):GetInt() == i - 1)
 	end
 end
 
@@ -139,7 +140,7 @@ local function addRigControls(panel)
 		panel.rigModelLabel:Remove()
 	end
 
-	panel.rigModelBox, panel.rigModelLabel = panel:ComboBox("Rig", "mgbase_rig")
+	panel.rigModelBox, panel.rigModelLabel = panel:ComboBox("Rig", "mwc_rig")
 	panel.rigModelBox:AddChoice("C_Hands", "chands", getRig() == "chands")
 	--fork: selectable ValveBiped c_arms rigs (mwc_hand_rigs)
 	for _, hands in ipairs(mwc_hand_rigs.List()) do
@@ -154,7 +155,7 @@ local function addRigControls(panel)
 	local oldSelect = panel.rigModelBox.OnSelect
 	panel.rigModelBox.OnSelect = function(cb, index, value, data)
 		oldSelect(cb, index, value, data)
-		RunConsoleCommand("mgbase_rig_skin", "0")
+		RunConsoleCommand("mwc_rig_skin", "0")
 
 		timer.Simple(0, function()
 			addRigSkinControls(panel)
@@ -165,8 +166,8 @@ local function addRigControls(panel)
 
 	--fork: the quick melee's look, right under the rig: the knife, or a Zombies in Spaceland hero's quick melee
 	--(mwc_quick_knife, cosmetic only)
-	local quickMeleeBox = panel:ComboBox("Quick melee", "mgbase_quickmelee_hero")
-	local quickMeleeHero = GetConVar("mgbase_quickmelee_hero"):GetString()
+	local quickMeleeBox = panel:ComboBox("Quick melee", "mwc_quickmelee_hero")
+	local quickMeleeHero = GetConVar("mwc_quickmelee_hero"):GetString()
 	quickMeleeBox:SetSortItems(false)
 	quickMeleeBox:AddChoice("Knife", "", quickMeleeHero == "")
 	for _, hero in ipairs(mwc_quick_knife.HeroCosmetics()) do
@@ -222,13 +223,13 @@ hook.Add("PopulateToolMenu", "MWC_MenuSettings", function()
 	spawnmenu.AddToolMenuOption("Options", "mwc_options", "mwc_vmodel", MWCLTL.Get("SpawnMenu_VM_Title"), "", "", function(panel)
 		panel:ClearControls()
 		
-		panel:NumSlider(MWCLTL.Get("SpawnMenu_VM_Text1"), "mgbase_fx_vmfov", 0.5, 1.5, 2)
-		panel:NumSlider(MWCLTL.Get("SpawnMenu_VM_Text2"), "mgbase_fx_vmfov_ads", 0.5, 1.5, 2)
+		panel:NumSlider(MWCLTL.Get("SpawnMenu_VM_Text1"), "mwc_fx_vmfov", 0.5, 1.5, 2)
+		panel:NumSlider(MWCLTL.Get("SpawnMenu_VM_Text2"), "mwc_fx_vmfov_ads", 0.5, 1.5, 2)
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_VM_Help1"))
 
-		panel:NumSlider(MWCLTL.Get("SpawnMenu_VM_Text3"), "mgbase_fx_vmposx", -5, 5, 1)
-		panel:NumSlider(MWCLTL.Get("SpawnMenu_VM_Text4"), "mgbase_fx_vmposy", -5, 5, 1)
-		panel:NumSlider(MWCLTL.Get("SpawnMenu_VM_Text5"), "mgbase_fx_vmposz", -5, 5, 1)
+		panel:NumSlider(MWCLTL.Get("SpawnMenu_VM_Text3"), "mwc_fx_vmposx", -5, 5, 1)
+		panel:NumSlider(MWCLTL.Get("SpawnMenu_VM_Text4"), "mwc_fx_vmposy", -5, 5, 1)
+		panel:NumSlider(MWCLTL.Get("SpawnMenu_VM_Text5"), "mwc_fx_vmposz", -5, 5, 1)
 
 		local divider = vgui.Create("DPanel", panel)
 		divider:SetTall(4)
@@ -244,9 +245,9 @@ hook.Add("PopulateToolMenu", "MWC_MenuSettings", function()
 		panel:Help(MWCLTL.Get("SpawnMenu_HUD_Help0"))
 		
 		local DermaColorCombo = vgui.Create("DColorCombo", panel)
-		DermaColorCombo:SetColor(string.ToColor(GetConVar("mgbase_hud_xhaircolor"):GetString()))
+		DermaColorCombo:SetColor(string.ToColor(GetConVar("mwc_hud_xhaircolor"):GetString()))
 		function DermaColorCombo:OnValueChanged(col)
-			RunConsoleCommand("mgbase_hud_xhaircolor", string.FromColor(col))
+			RunConsoleCommand("mwc_hud_xhaircolor", string.FromColor(col))
 		end
 		
 		panel:AddItem(DermaColorCombo)
@@ -255,8 +256,8 @@ hook.Add("PopulateToolMenu", "MWC_MenuSettings", function()
 		divider:SetTall(4)
 		panel:AddItem(divider)
 
-		local method = math.Clamp(GetConVar("mgbase_hud_xhair"):GetInt(), 0, 2)
-		local combo = panel:ComboBox(MWCLTL.Get("SpawnMenu_HUD_Text1"), "mgbase_hud_xhair")
+		local method = math.Clamp(GetConVar("mwc_hud_xhair"):GetInt(), 0, 2)
+		local combo = panel:ComboBox(MWCLTL.Get("SpawnMenu_HUD_Text1"), "mwc_hud_xhair")
 		combo:SetWide(200)
 		combo:SetSortItems(false)
 		combo:AddChoice(MWCLTL.Get("SpawnMenu_HUD_Text5"), 0, method == 0)
@@ -264,35 +265,35 @@ hook.Add("PopulateToolMenu", "MWC_MenuSettings", function()
 		combo:AddChoice(MWCLTL.Get("SpawnMenu_HUD_Text7"), 2, method == 2)
 		
 		panel:ControlHelp("Static keeps the crosshair centered while the arms still follow spread.")
-		panel:CheckBox(MWCLTL.Get("SpawnMenu_HUD_Text2"), "mgbase_hud_xhairdot")
+		panel:CheckBox(MWCLTL.Get("SpawnMenu_HUD_Text2"), "mwc_hud_xhairdot")
 		panel:ControlHelp("Show a center dot when hip firing.")
 		
 		divider = vgui.Create("DPanel", panel)
 		divider:SetTall(4)
 		panel:AddItem(divider)
 		
-		panel:CheckBox(MWCLTL.Get("SpawnMenu_HUD_Text3"), "mgbase_hud_firemode")
+		panel:CheckBox(MWCLTL.Get("SpawnMenu_HUD_Text3"), "mwc_hud_firemode")
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_HUD_Help3"))
 		
-		panel:CheckBox(MWCLTL.Get("SpawnMenu_HUD_Text4"), "mgbase_hud_controls")
+		panel:CheckBox(MWCLTL.Get("SpawnMenu_HUD_Text4"), "mwc_hud_controls")
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_HUD_Help4"))
 		
-		panel:CheckBox(MWCLTL.Get("SpawnMenu_Effs_Text1"), "mgbase_fx_debris")
+		panel:CheckBox(MWCLTL.Get("SpawnMenu_Effs_Text1"), "mwc_fx_debris")
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_Effs_Help1"))
 
-		panel:CheckBox(MWCLTL.Get("SpawnMenu_Effs_Text2"), "mgbase_fx_blur")
+		panel:CheckBox(MWCLTL.Get("SpawnMenu_Effs_Text2"), "mwc_fx_blur")
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_Effs_Help2"))
 
-		panel:CheckBox("Contextual Lean", "mgbase_cl_contextual_lean")
+		panel:CheckBox("Contextual Lean", "mwc_cl_contextual_lean")
 		panel:ControlHelp("Lean out around cover while aiming.")
 
-		panel:CheckBox("2D Scopes (MW2 / MW3)", "mgbase_cl_scope_2d")
+		panel:CheckBox("2D Scopes (MW2 / MW3)", "mwc_cl_scope_2d")
 		panel:ControlHelp("Use 2D fullscreen overlays for MW2 and MW3 scopes.")
 
-		panel:NumSlider("Dual Render Rate (Hz)", "mgbase_fx_dualrender_hz", 0, 144, 0)
+		panel:NumSlider("Dual Render Rate (Hz)", "mwc_fx_dualrender_hz", 0, 144, 0)
 		panel:ControlHelp("Refresh rate for dual-render scopes. Zero runs every frame.")
 		
-		panel:CheckBox(MWCLTL.Get("SpawnMenu_Effs_Text3"), "mgbase_fx_laser_weaponcolor")
+		panel:CheckBox(MWCLTL.Get("SpawnMenu_Effs_Text3"), "mwc_fx_laser_weaponcolor")
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_Effs_Help3"))
 
 		panel:CheckBox("Muzzle Heat Distortion", "mwc_ghostsfx_heat_distortion")
@@ -302,44 +303,33 @@ hook.Add("PopulateToolMenu", "MWC_MenuSettings", function()
 	spawnmenu.AddToolMenuOption("Options", "mwc_options", "mwc_controls", MWCLTL.Get("SpawnMenu_Cont_Title"), "", "", function(panel)
 		panel:ClearControls()
 		
-		panel:NumSlider(MWCLTL.Get("SpawnMenu_Cont_Text11"), "mgbase_sensitivity_ads", 0.01, 2, 2)
+		panel:NumSlider(MWCLTL.Get("SpawnMenu_Cont_Text11"), "mwc_sensitivity_ads", 0.01, 2, 2)
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_Cont_Help7"))
 
-		panel:NumSlider(MWCLTL.Get("SpawnMenu_Cont_Text12"), "mgbase_sensitivity_tacstance", 0.01, 2, 2)
-		panel:ControlHelp(MWCLTL.Get("SpawnMenu_Cont_Help8"))
-		
-		local method = math.Clamp(GetConVar("mgbase_tacsprint"):GetInt(), 0, 2)
-		local combo = panel:ComboBox(MWCLTL.Get("SpawnMenu_Cont_Text13"), "mgbase_tacsprint")
-		combo:SetWide(200)
-		combo:SetSortItems(false)
-		combo:AddChoice(MWCLTL.Get("SpawnMenu_Cont_Text14"), 0, method == 0)
-		combo:AddChoice(MWCLTL.Get("SpawnMenu_Cont_Text15"), 1, method == 1)
-		combo:AddChoice(MWCLTL.Get("SpawnMenu_Cont_Text16"), 2, method == 2)
-		
-		panel:CheckBox(MWCLTL.Get("SpawnMenu_Cont_Text1"), "mgbase_toggleaim")
+		panel:CheckBox(MWCLTL.Get("SpawnMenu_Cont_Text1"), "mwc_toggleaim")
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_Cont_Help1"))
 		
-		panel:CheckBox(MWCLTL.Get("SpawnMenu_Cont_Text2"), "mgbase_autoreload")
+		panel:CheckBox(MWCLTL.Get("SpawnMenu_Cont_Text2"), "mwc_autoreload")
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_Cont_Help2"))
 		
-		panel:CheckBox(MWCLTL.Get("SpawnMenu_Cont_Text3"), "mgbase_manualrechamber")
+		panel:CheckBox(MWCLTL.Get("SpawnMenu_Cont_Text3"), "mwc_manualrechamber")
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_Cont_Help3"))
 
-		panel:CheckBox(MWCLTL.Get("SpawnMenu_Cont_Text4"), "mgbase_aimassist")
+		panel:CheckBox(MWCLTL.Get("SpawnMenu_Cont_Text4"), "mwc_aimassist")
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_Cont_Help6"))
 
-		panel:CheckBox("Remember Underbarrels", "mgbase_underbarrelswitch")
+		panel:CheckBox("Remember Underbarrels", "mwc_underbarrelswitch")
 		panel:ControlHelp("Keep underbarrels active when switching weapons.")
 
-		panel:CheckBox("Save Firemode", "mgbase_save_firemode")
+		panel:CheckBox("Save Firemode", "mwc_save_firemode")
 		panel:ControlHelp("Remember each weapon's firemode choice across deaths.")
 
 		local divider = vgui.Create("DPanel", panel)
 		divider:SetTall(4)
 		panel:AddItem(divider)
 
-		local method = math.Clamp(GetConVar("mgbase_presetspawnmethod"):GetInt(), 0, 4)
-		local combo = panel:ComboBox(MWCLTL.Get("SpawnMenu_Cont_Text5"), "mgbase_presetspawnmethod")
+		local method = math.Clamp(GetConVar("mwc_presetspawnmethod"):GetInt(), 0, 4)
+		local combo = panel:ComboBox(MWCLTL.Get("SpawnMenu_Cont_Text5"), "mwc_presetspawnmethod")
 		combo:SetWide(200)
 		combo:SetSortItems(false)
 		combo:AddChoice(MWCLTL.Get("SpawnMenu_Cont_Text6"), 0, method == 0)
@@ -361,7 +351,6 @@ hook.Add("PopulateToolMenu", "MWC_MenuSettings", function()
 		addBinder(panel, "Customize", "customize")
 		addBinder(panel, "Firemode", "firemode")
 		addBinder(panel, "Switch Sights", "switchsights")
-		addBinder(panel, "Tac Stance", "tacstance")
 		addBinder(panel, "Melee", "melee")
 		addBinder(panel, "Underbarrels", "underbarrel")
 		addBinder(panel, "Night Vision", "nightvision")
@@ -370,7 +359,7 @@ hook.Add("PopulateToolMenu", "MWC_MenuSettings", function()
 		addBinder(panel, "Holster", "holster")
 		panel:ControlHelp("⬆ Press again while inspecting to stop animation.")
 
-		panel:NumSlider("Double Tap Delay", "mgbase_binds_doubletap_delay", 0.1, 1, 1)
+		panel:NumSlider("Double Tap Delay", "mwc_binds_doubletap_delay", 0.1, 1, 1)
 	end)
 	
 	spawnmenu.AddToolMenuOption("Options", "mwc_options", "mwc_debug", MWCLTL.Get("SpawnMenu_Debug_Title"), "", "", function(panel)
@@ -380,28 +369,30 @@ hook.Add("PopulateToolMenu", "MWC_MenuSettings", function()
 		--built, and its server ConVars could only be changed from the server console
 		panel:ControlHelp("Server admins can access these settings.")
 
-		panel:CheckBox(MWCLTL.Get("SpawnMenu_Debug_Text1"), "mgbase_debug_freeview")
+		panel:CheckBox(MWCLTL.Get("SpawnMenu_Debug_Text1"), "mwc_debug_freeview")
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_Debug_Help1"))
 		
-		panel:CheckBox(MWCLTL.Get("SpawnMenu_Debug_Text4"), "mgbase_debug_crosshair")
+		panel:CheckBox(MWCLTL.Get("SpawnMenu_Debug_Text4"), "mwc_debug_crosshair")
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_Debug_Help3"))
 		
-		panel:CheckBox(MWCLTL.Get("SpawnMenu_Debug_Text7"), "mgbase_debug_range")
+		panel:CheckBox(MWCLTL.Get("SpawnMenu_Debug_Text7"), "mwc_debug_range")
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_Debug_Help6"))
 		
-		panel:CheckBox(MWCLTL.Get("SpawnMenu_Debug_Text8"), "mgbase_debug_projectiles")
+		panel:CheckBox(MWCLTL.Get("SpawnMenu_Debug_Text8"), "mwc_debug_projectiles")
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_Debug_Help7"))
 
-		panel:CheckBox("Ghosts Hitreg Debug", "mgbase_debug_hitreg")
+		panel:CheckBox("Ghosts Hitreg Debug", "mwc_debug_hitreg")
 		panel:ControlHelp("Draw Ghosts hitreg traces, rewound hitboxes, and unacknowledged client hits (requires developer 1).")
 		
-		panel:CheckBox(MWCLTL.Get("SpawnMenu_Debug_Text9"), "mgbase_debug_vmrender")
+		panel:CheckBox(MWCLTL.Get("SpawnMenu_Debug_Text9"), "mwc_debug_vmrender")
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_Debug_Help8"))
 		
-		panel:CheckBox(MWCLTL.Get("SpawnMenu_Debug_Text10"), "mgbase_debug_wmrender")
+		panel:CheckBox(MWCLTL.Get("SpawnMenu_Debug_Text10"), "mwc_debug_wmrender")
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_Debug_Help9"))
 
-		panel:CheckBox(MWCLTL.Get("SpawnMenu_Debug_Text11"), "mgbase_debug_mag")
+		local magEntry = panel:TextEntry(MWCLTL.Get("SpawnMenu_Debug_Text11"), "mwc_debug_mag")
+		magEntry:SetNumeric(true)
+		magEntry:SetUpdateOnType(false)
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_Debug_Help10"))
 
 		mwc_server_settings.Route(panel, true)
@@ -413,84 +404,83 @@ hook.Add("PopulateToolMenu", "MWC_MenuSettings", function()
 		--fork: as the Debug panel, built for everyone, enabled for admins, set through the server (mwc_server_settings)
 		panel:ControlHelp("Server admins can access these settings.")
 
-		panel:NumSlider(MWCLTL.Get("SpawnMenu_SC_Text1"), "mgbase_sv_pvpdamage", 0, 5, 1)
+		panel:NumSlider(MWCLTL.Get("SpawnMenu_SC_Text1"), "mwc_sv_pvpdamage", 0, 5, 1)
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_SC_Help1"))
 		
-		panel:NumSlider(MWCLTL.Get("SpawnMenu_SC_Text2"), "mgbase_sv_pvedamage", 0, 5, 1)
+		panel:NumSlider(MWCLTL.Get("SpawnMenu_SC_Text2"), "mwc_sv_pvedamage", 0, 5, 1)
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_SC_Help2"))
 		
-		panel:NumSlider(MWCLTL.Get("SpawnMenu_SC_Text3"), "mgbase_sv_recoil", 0, 5, 1)
+		panel:NumSlider(MWCLTL.Get("SpawnMenu_SC_Text3"), "mwc_sv_recoil", 0, 5, 1)
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_SC_Help3"))
 		
-		panel:NumSlider(MWCLTL.Get("SpawnMenu_SC_Text4"), "mgbase_sv_accuracy", 0.1, 5, 1)
+		panel:NumSlider(MWCLTL.Get("SpawnMenu_SC_Text4"), "mwc_sv_accuracy", 0.1, 5, 1)
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_SC_Help4"))
 
-		panel:NumSlider(MWCLTL.Get("SpawnMenu_SC_Text5"), "mgbase_sv_range", 0, 5, 1)
+		panel:NumSlider(MWCLTL.Get("SpawnMenu_SC_Text5"), "mwc_sv_range", 0, 5, 1)
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_SC_Help5"))
 
-		panel:NumSlider("Flinch Multiplier", "mgbase_sv_flinch", 0, 5, 2)
+		panel:NumSlider("Flinch Multiplier", "mwc_sv_flinch", 0, 5, 2)
 		panel:ControlHelp("Change aim flinch when taking damage. Zero turns it off.")
 
-		local quickMelee = math.Clamp(GetConVar("mgbase_sv_quickmelee"):GetInt(), 0, 1)
-		local quickMeleeCombo = panel:ComboBox("Quick Melee", "mgbase_sv_quickmelee")
+		local quickMelee = math.Clamp(GetConVar("mwc_sv_quickmelee"):GetInt(), 0, 1)
+		local quickMeleeCombo = panel:ComboBox("Quick Melee", "mwc_sv_quickmelee")
 		quickMeleeCombo:SetWide(200)
 		quickMeleeCombo:SetSortItems(false)
 		quickMeleeCombo:AddChoice("Call of Duty: Ghosts", 0, quickMelee == 0)
 		quickMeleeCombo:AddChoice("Modern Warfare 2", 1, quickMelee == 1)
 		panel:ControlHelp("Choose Ghosts or MW2 quick melee style.")
-		panel:CheckBox("Insane Commando Lunge", "mgbase_sv_insane_commando_lunge")
+		panel:CheckBox("Insane Commando Lunge", "mwc_sv_insane_commando_lunge")
 		panel:ControlHelp("Teleport to your target on melee with Commando.")
 
 		mwc_hitreg.BuildMenu(panel)
 
-		panel:NumSlider("Modern CoD Near-Miss", "mgbase_sv_projectile_nearmiss", 0, 6, 1)
+		panel:NumSlider("Modern CoD Near-Miss", "mwc_sv_projectile_nearmiss", 0, 6, 1)
 		panel:ControlHelp("Modern CoD projectile near-miss hull half-size in Source units (0 disables).")
 
-		panel:NumSlider("Ghosts Near-Miss", "mgbase_sv_ghosts_nearmiss", 0, 6, 1)
+		panel:NumSlider("Ghosts Near-Miss", "mwc_sv_ghosts_nearmiss", 0, 6, 1)
 		panel:ControlHelp("CoD Ghosts actor head/body near-miss allowance in Source units (0 disables).")
 
-		panel:CheckBox("Ghosts Dual Render", "mgbase_sv_ghosts_dualrender")
+		panel:CheckBox("Ghosts Dual Render", "mwc_sv_ghosts_dualrender")
 		panel:ControlHelp("Zoom only through 3x+ scope lenses, blurring the outside view.")
 
-		panel:CheckBox("Scope Glint", "mgbase_sv_scope_glint")
+		panel:CheckBox("Scope Glint", "mwc_sv_scope_glint")
 		panel:ControlHelp("Allow light-based scope glint on optics.")
 
-		panel:CheckBox(MWCLTL.Get("SpawnMenu_SC_Text14"), "mgbase_sv_tacstance")
-		panel:ControlHelp(MWCLTL.Get("SpawnMenu_SC_Help14"))
-
-		panel:CheckBox(MWCLTL.Get("SpawnMenu_SC_Text6"), "mgbase_sv_aimassist")
+		panel:CheckBox(MWCLTL.Get("SpawnMenu_SC_Text6"), "mwc_sv_aimassist")
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_SC_Help6"))
 
-		panel:CheckBox(MWCLTL.Get("SpawnMenu_SC_Text7"), "mgbase_sv_breathing")
+		panel:CheckBox(MWCLTL.Get("SpawnMenu_SC_Text7"), "mwc_sv_breathing")
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_SC_Help7"))
 		
-		panel:CheckBox(MWCLTL.Get("SpawnMenu_SC_Text8"), "mgbase_sv_customization")
+		panel:CheckBox(MWCLTL.Get("SpawnMenu_SC_Text8"), "mwc_sv_customization")
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_SC_Help8"))
 
-		panel:CheckBox("Save Attachments", "mgbase_sv_save_attachments")
+		panel:CheckBox("Save Attachments", "mwc_sv_save_attachments")
 		panel:ControlHelp("Remember each weapon's attachments when spawning it again.")
 
-		panel:CheckBox(MWCLTL.Get("SpawnMenu_SC_Text11"), "mgbase_sv_firstdraws")
+		panel:CheckBox(MWCLTL.Get("SpawnMenu_SC_Text11"), "mwc_sv_firstdraws")
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_SC_Help11"))
 		
-		panel:CheckBox(MWCLTL.Get("SpawnMenu_SC_Text12"), "mgbase_sv_sprintreloads")
+		panel:CheckBox(MWCLTL.Get("SpawnMenu_SC_Text12"), "mwc_sv_sprintreloads")
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_SC_Help12"))
 
-		panel:CheckBox(MWCLTL.Get("SpawnMenu_SC_Text13"), "mgbase_sv_sprintgcal")
+		panel:CheckBox(MWCLTL.Get("SpawnMenu_SC_Text13"), "mwc_sv_sprintgcal")
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_SC_Help13"))
 		
-		panel:TextEntry(MWCLTL.Get("SpawnMenu_SC_Text10"), "mgbase_sv_customization_limit")
+		panel:TextEntry(MWCLTL.Get("SpawnMenu_SC_Text10"), "mwc_sv_customization_limit")
 		panel:ControlHelp(MWCLTL.Get("SpawnMenu_SC_Help10"))
+
+		mwc_weapon_packs.BuildMenu(panel)
 
 		mwc_server_settings.Route(panel)
 	end)
 
 	spawnmenu.AddToolMenuOption("Options", "mwc_options", "mwc_npc_config", "NPC Config", "", "", function(panel)
 		-- NPC Spawns: Vanilla / Randomized MWC / Specific MWC Weapon (with icon + name dropdown picker)
-		local cvNpcMode = GetConVar("mgbase_sv_npc_weapons")
-		local cvNpcClass = GetConVar("mgbase_sv_npc_weapon_class")
+		local cvNpcMode = GetConVar("mwc_sv_npc_weapons")
+		local cvNpcClass = GetConVar("mwc_sv_npc_weapon_class")
 		local npcMode = cvNpcMode and math.Clamp(cvNpcMode:GetInt(), 0, 3) or 0
-		local npcCombo = panel:ComboBox("NPC Spawns", "mgbase_sv_npc_weapons")
+		local npcCombo = panel:ComboBox("NPC Spawns", "mwc_sv_npc_weapons")
 		npcCombo:SetWide(200)
 		npcCombo:SetSortItems(false)
 		npcCombo:AddChoice("Vanilla Weapons", 0, npcMode == 0)
@@ -651,7 +641,7 @@ hook.Add("PopulateToolMenu", "MWC_MenuSettings", function()
 						end
 
 						card.DoClick = function()
-							mwc_server_settings.Request("mgbase_sv_npc_weapon_class", item.class)
+							mwc_server_settings.Request("mwc_sv_npc_weapon_class", item.class)
 							selectedName = item.name
 							selectedIconMat = hasMat and mat or nil
 							if IsValid(popup) then popup:Remove() end
@@ -721,19 +711,19 @@ hook.Add("PopulateToolMenu", "MWC_MenuSettings", function()
 		end
 		updateSpecificVisibility(true)
 
-		panel:NumSlider("NPC Damage Multiplier", "mgbase_sv_npc_damage", 0, 5, 2)
+		panel:NumSlider("NPC Damage Multiplier", "mwc_sv_npc_damage", 0, 5, 2)
 		panel:ControlHelp("Change damage dealt by NPCs using MWC weapons.")
 
-		panel:NumSlider("NPC Spread Multiplier", "mgbase_sv_npc_spread", 0.1, 5, 2)
+		panel:NumSlider("NPC Spread Multiplier", "mwc_sv_npc_spread", 0.1, 5, 2)
 		panel:ControlHelp("Change bullet spread for NPCs using MWC weapons.")
 
-		panel:CheckBox("NPC Weapon Drops", "mgbase_sv_npc_weapon_drops")
+		panel:CheckBox("NPC Weapon Drops", "mwc_sv_npc_weapon_drops")
 		panel:ControlHelp("Allow NPCs using MWC weapons to drop their weapon on death.")
 
 		-- Weapon Restrictions (Weapon Class or Ammo Type)
-		local cvRestrictMode = GetConVar("mgbase_sv_npc_restrict_mode")
+		local cvRestrictMode = GetConVar("mwc_sv_npc_restrict_mode")
 		local rMode = cvRestrictMode and math.Clamp(cvRestrictMode:GetInt(), 0, 1) or 0
-		local restrictCombo = panel:ComboBox("Restriction Mode", "mgbase_sv_npc_restrict_mode")
+		local restrictCombo = panel:ComboBox("Restriction Mode", "mwc_sv_npc_restrict_mode")
 		restrictCombo:SetWide(200)
 		restrictCombo:SetSortItems(false)
 		restrictCombo:AddChoice("Weapon Class", 0, rMode == 0)
@@ -742,20 +732,20 @@ hook.Add("PopulateToolMenu", "MWC_MenuSettings", function()
 
 		local classAllowRows = {}
 		for _, def in ipairs(MWC_NPCWeapons and MWC_NPCWeapons.WEAPON_CLASSES or {}) do
-			local cb = panel:CheckBox("Allow " .. def.name, "mgbase_sv_npc_allow_class_" .. def.id)
+			local cb = panel:CheckBox("Allow " .. def.name, "mwc_sv_npc_allow_class_" .. def.id)
 			classAllowRows[#classAllowRows + 1] = cb:GetParent()
 		end
 
 		local ammoAllowRows = {}
 		for _, def in ipairs(MWC_NPCWeapons and MWC_NPCWeapons.AMMO_TYPES or {}) do
-			local cb = panel:CheckBox("Allow " .. def.name, "mgbase_sv_npc_allow_ammo_" .. def.id)
+			local cb = panel:CheckBox("Allow " .. def.name, "mwc_sv_npc_allow_ammo_" .. def.id)
 			ammoAllowRows[#ammoAllowRows + 1] = cb:GetParent()
 		end
 
 		-- Per-Category Damage Multipliers (Weapon Class or Ammo Type)
-		local cvDmgMode = GetConVar("mgbase_sv_npc_dmg_mode")
+		local cvDmgMode = GetConVar("mwc_sv_npc_dmg_mode")
 		local dMode = cvDmgMode and math.Clamp(cvDmgMode:GetInt(), 0, 1) or 0
-		local dmgCombo = panel:ComboBox("Damage Scaling Mode", "mgbase_sv_npc_dmg_mode")
+		local dmgCombo = panel:ComboBox("Damage Scaling Mode", "mwc_sv_npc_dmg_mode")
 		dmgCombo:SetWide(200)
 		dmgCombo:SetSortItems(false)
 		dmgCombo:AddChoice("Weapon Class", 0, dMode == 0)
@@ -764,13 +754,13 @@ hook.Add("PopulateToolMenu", "MWC_MenuSettings", function()
 
 		local classDmgRows = {}
 		for _, def in ipairs(MWC_NPCWeapons and MWC_NPCWeapons.WEAPON_CLASSES or {}) do
-			local sl = panel:NumSlider(def.name, "mgbase_sv_npc_dmg_class_" .. def.id, 0, 2, 2)
+			local sl = panel:NumSlider(def.name, "mwc_sv_npc_dmg_class_" .. def.id, 0, 2, 2)
 			classDmgRows[#classDmgRows + 1] = sl:GetParent()
 		end
 
 		local ammoDmgRows = {}
 		for _, def in ipairs(MWC_NPCWeapons and MWC_NPCWeapons.AMMO_TYPES or {}) do
-			local sl = panel:NumSlider(def.name, "mgbase_sv_npc_dmg_ammo_" .. def.id, 0, 2, 2)
+			local sl = panel:NumSlider(def.name, "mwc_sv_npc_dmg_ammo_" .. def.id, 0, 2, 2)
 			ammoDmgRows[#ammoDmgRows + 1] = sl:GetParent()
 		end
 
@@ -834,8 +824,11 @@ end
 --sub categories
 hook.Add("PopulateWeapons", "AddWeaponContentMWC", function(pnlContent, tree, node)
 	timer.Simple(0, function()
-		local weaponsList = list.Get("Weapon")
+		if (not IsValid(pnlContent) or not IsValid(tree)) then return end
+		mwc_weapon_packs.SyncWeaponList()
+		local weaponsList = mwc_weapon_packs.GetSavedWeapons()
 		local mgbaseWeapons = {}
+		local trackedNodes = {}
 		
 		--look into every weapon and see if they're from mgbase
 		for _, weapon in pairs(weaponsList) do
@@ -849,33 +842,50 @@ hook.Add("PopulateWeapons", "AddWeaponContentMWC", function(pnlContent, tree, no
 				table.insert(mgbaseWeapons[weapon.Category], weapon)
 			end
 		end
+		for _, weapon in pairs(list.Get("Weapon")) do
+			if (weapon.Spawnable and weapon.ClassName == "mw_infil_flare") then
+				if (mgbaseWeapons[weapon.Category] == nil) then
+					mgbaseWeapons[weapon.Category] = {}
+				end
+				table.insert(mgbaseWeapons[weapon.Category], weapon)
+			end
+		end
+
+		local function buildCategoryManifest(categoryName)
+			local manifest = {
+				["Other"] = {} --default header
+			}
+			local count = 0
+			local currentList = list.Get("Weapon")
+			for _, weapon in pairs(currentList) do
+				if (weapon.Category == categoryName and weapon.Spawnable
+					and (weapons.IsBasedOn(weapon.ClassName, "mwc_base") or weapon.ClassName == "mw_infil_flare")
+					and mwc_weapon_packs.IsClassEnabled(weapon.ClassName)) then
+					local actualWeapon = weapons.Get(weapon.ClassName)
+					local sub = actualWeapon and actualWeapon.SubCategory or "Other"
+					if (manifest[sub] == nil) then
+						manifest[sub] = {}
+					end
+					table.insert(manifest[sub], weapon)
+					count = count + 1
+				end
+			end
+			return manifest, count
+		end
 
 		--loop through all weapon categories
 		for _, categoryNode in pairs(tree:Root():GetChildNodes()) do
 			--if the text matches the categories we saved before we replace DoPopulate
-			if (mgbaseWeapons[categoryNode:GetText()] != nil) then
-				local manifest = {
-					["Other"] = {} --default header
-				}
-
-				--order them by subcategory
-				for _, weapon in pairs(mgbaseWeapons[categoryNode:GetText()]) do
-					--get weapon from storeds
-					local actualWeapon = weapons.Get(weapon.ClassName)
-					
-					if (actualWeapon.SubCategory == nil) then
-						table.insert(manifest["Other"], weapon)
-					else
-						if (manifest[actualWeapon.SubCategory] == nil) then
-							manifest[actualWeapon.SubCategory] = {}
-						end
-						table.insert(manifest[actualWeapon.SubCategory], weapon)
-					end
-				end
+			local categoryTitle = categoryNode:GetText()
+			if (mgbaseWeapons[categoryTitle] != nil) then
+				trackedNodes[#trackedNodes + 1] = {node = categoryNode, title = categoryTitle}
 
 				categoryNode.DoPopulate = function(self)
 					-- If we've already populated it - forget it.
 					if (self.PropPanel) then return end
+
+					local manifest = buildCategoryManifest(categoryTitle)
+					local currentList = list.Get("Weapon")
 
 					-- Create the container panel
 					self.PropPanel = vgui.Create("ContentContainer", pnlContent)
@@ -909,7 +919,7 @@ hook.Add("PopulateWeapons", "AddWeaponContentMWC", function(pnlContent, tree, no
 
 							icon.Paint = function(self, aWide, aTall)
 								if (bPossibleBlueprint) then
-									blueprintIconPaint(self, aWide, aTall)
+									MWC_BlueprintIconPaint(self, aWide, aTall)
 								end
 								oldPaint(self, aWide, aTall)
 							end
@@ -920,8 +930,8 @@ hook.Add("PopulateWeapons", "AddWeaponContentMWC", function(pnlContent, tree, no
 								local weaponsBasedOnMe = {}
 
 								--blueprints
-								for _, w in pairs(weaponsList) do
-									if (weapons.IsBasedOn(w.ClassName, ent.ClassName)) then
+								for _, w in pairs(currentList) do
+									if (weapons.IsBasedOn(w.ClassName, ent.ClassName) and mwc_weapon_packs.IsClassEnabled(w.ClassName)) then
 										weaponsBasedOnMe[#weaponsBasedOnMe + 1] = w
 									end
 								end
@@ -939,7 +949,7 @@ hook.Add("PopulateWeapons", "AddWeaponContentMWC", function(pnlContent, tree, no
 										local subIcon = createSpawnIcon(w, menu)
 										local oldPaint = subIcon.Paint
 										subIcon.Paint = function(self, aWide, aTall)
-											blueprintIconPaint(self, aWide, aTall)
+											MWC_BlueprintIconPaint(self, aWide, aTall)
 											oldPaint(self, aWide, aTall)
 										end
 
@@ -961,12 +971,45 @@ hook.Add("PopulateWeapons", "AddWeaponContentMWC", function(pnlContent, tree, no
 				end
 			end
 		end
+
+		local function refreshTrackedNodes()
+			if (not IsValid(pnlContent) or not IsValid(tree)) then return end
+			local selected = tree:GetSelectedItem()
+			for i = 1, #trackedNodes do
+				local entry = trackedNodes[i]
+				local catNode = entry.node
+				if (IsValid(catNode)) then
+					local wasShown = (selected == catNode)
+					local _, count = buildCategoryManifest(entry.title)
+					if (IsValid(catNode.PropPanel)) then
+						catNode.PropPanel:Remove()
+					end
+					catNode.PropPanel = nil
+					catNode:SetVisible(count > 0)
+					if (wasShown) then
+						if (count > 0) then
+							catNode:DoPopulate()
+							pnlContent:SwitchPanel(catNode.PropPanel)
+						elseif (IsValid(pnlContent.SelectedPanel)) then
+							pnlContent.SelectedPanel:SetVisible(false)
+						end
+					end
+				end
+			end
+			tree:InvalidateLayout(true)
+			if (IsValid(tree:Root())) then
+				tree:Root():InvalidateLayout(true)
+			end
+		end
+
+		mwc_weapon_packs.OnChange("spawnmenu", refreshTrackedNodes)
+		refreshTrackedNodes()
 	end) --timer simple
 end)
 
 local specialMat = Material("gui/ps_hover.png")
 local glowMat = Material("particles/fire_glow")
-function blueprintIconPaint(self, aWide, aTall)
+function MWC_BlueprintIconPaint(self, aWide, aTall)
 	if (self.nextGlowSpawn == nil || CurTime() > self.nextGlowSpawn) then
 		if (self.glows == nil) then
 			self.glows = {}

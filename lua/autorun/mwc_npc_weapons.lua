@@ -1,21 +1,22 @@
 AddCSLuaFile()
+require("mwc_weapon_packs")
 
 local FLAGS = {FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY}
 
-local cvNpcMode = CreateConVar("mgbase_sv_npc_weapons", "0", FLAGS,
+local cvNpcMode = CreateConVar("mwc_sv_npc_weapons", "0", FLAGS,
     "NPC weapon spawn mode: 0 = Vanilla Weapons, 1 = Randomized Weapons, 2 = Specific Weapon, 3 = Match Original", 0, 3)
-local cvNpcClass = CreateConVar("mgbase_sv_npc_weapon_class", "", FLAGS,
-    "Specific MWC weapon class given to gun-using NPCs when mgbase_sv_npc_weapons is 2")
-local cvNpcDamage = CreateConVar("mgbase_sv_npc_damage", "1", FLAGS,
+local cvNpcClass = CreateConVar("mwc_sv_npc_weapon_class", "", FLAGS,
+    "Specific MWC weapon class given to gun-using NPCs when mwc_sv_npc_weapons is 2")
+local cvNpcDamage = CreateConVar("mwc_sv_npc_damage", "1", FLAGS,
     "NPC MWC weapon damage multiplier", 0, 5)
-CreateConVar("mgbase_sv_npc_spread", "1", FLAGS,
+CreateConVar("mwc_sv_npc_spread", "1", FLAGS,
     "NPC MWC weapon spread multiplier (higher = wider spread)", 0.1, 5)
-local cvNpcDrops = CreateConVar("mgbase_sv_npc_weapon_drops", "1", FLAGS,
+local cvNpcDrops = CreateConVar("mwc_sv_npc_weapon_drops", "1", FLAGS,
     "Allow NPCs using MWC weapons to drop their weapon on death", 0, 1)
 
-local cvRestrictMode = CreateConVar("mgbase_sv_npc_restrict_mode", "0", FLAGS,
+local cvRestrictMode = CreateConVar("mwc_sv_npc_restrict_mode", "0", FLAGS,
     "NPC weapon restriction mode: 0 = Weapon Class, 1 = Ammo Type", 0, 1)
-local cvDamageMode = CreateConVar("mgbase_sv_npc_dmg_mode", "0", FLAGS,
+local cvDamageMode = CreateConVar("mwc_sv_npc_dmg_mode", "0", FLAGS,
     "NPC per-category damage scaling mode: 0 = Weapon Class, 1 = Ammo Type", 0, 1)
 
 MWC_NPCWeapons = MWC_NPCWeapons or {}
@@ -43,23 +44,24 @@ MWC_NPCWeapons.AMMO_TYPES = {
 local allowClassCvars = {}
 local dmgClassCvars = {}
 for _, def in ipairs(MWC_NPCWeapons.WEAPON_CLASSES) do
-    allowClassCvars[def.id] = CreateConVar("mgbase_sv_npc_allow_class_" .. def.id, "1", FLAGS,
+    allowClassCvars[def.id] = CreateConVar("mwc_sv_npc_allow_class_" .. def.id, "1", FLAGS,
         "Allow NPCs to spawn with " .. def.name, 0, 1)
-    dmgClassCvars[def.id] = CreateConVar("mgbase_sv_npc_dmg_class_" .. def.id, "1", FLAGS,
+    dmgClassCvars[def.id] = CreateConVar("mwc_sv_npc_dmg_class_" .. def.id, "1", FLAGS,
         "NPC damage multiplier for " .. def.name, 0, 2)
 end
 
 local allowAmmoCvars = {}
 local dmgAmmoCvars = {}
 for _, def in ipairs(MWC_NPCWeapons.AMMO_TYPES) do
-    allowAmmoCvars[def.id] = CreateConVar("mgbase_sv_npc_allow_ammo_" .. def.id, "1", FLAGS,
+    allowAmmoCvars[def.id] = CreateConVar("mwc_sv_npc_allow_ammo_" .. def.id, "1", FLAGS,
         "Allow NPCs to spawn with " .. def.name .. " ammo weapons", 0, 1)
-    dmgAmmoCvars[def.id] = CreateConVar("mgbase_sv_npc_dmg_ammo_" .. def.id, "1", FLAGS,
+    dmgAmmoCvars[def.id] = CreateConVar("mwc_sv_npc_dmg_ammo_" .. def.id, "1", FLAGS,
         "NPC damage multiplier for " .. def.name .. " ammo weapons", 0, 2)
 end
 
 local SUBCAT_TO_CLASS = {
     ["Assault Rifles"] = "ar",
+    ["Carbines"] = "ar",
     ["Battle Rifles"] = "ar",
     ["Submachine Guns"] = "smg",
     ["Machine Pistols"] = "smg",
@@ -120,6 +122,9 @@ end
 
 function MWC_NPCWeapons.IsWeaponAllowed(wOrItem)
     if not wOrItem then return false end
+    if mwc_weapon_packs and not mwc_weapon_packs.IsClassEnabled(wOrItem.class or wOrItem.ClassName) then
+        return false
+    end
     local rMode = cvRestrictMode:GetInt()
     if rMode == 1 then
         local ammoId = wOrItem.ammoGroup or MWC_NPCWeapons.GetAmmoGroupId(wOrItem)
@@ -158,7 +163,16 @@ local function isEligibleNPCWeapon(w)
 end
 
 function MWC_NPCWeapons.GetEligibleWeapons(refresh)
-    if cachedList and not refresh then return cachedList end
+    if cachedList and not refresh then
+        local filtered = {}
+        for i = 1, #cachedList do
+            local item = cachedList[i]
+            if not mwc_weapon_packs or mwc_weapon_packs.IsClassEnabled(item.class) then
+                filtered[#filtered + 1] = item
+            end
+        end
+        return filtered
+    end
     local out = {}
     for _, w in ipairs(weapons.GetList()) do
         if isEligibleNPCWeapon(w) then
@@ -176,7 +190,14 @@ function MWC_NPCWeapons.GetEligibleWeapons(refresh)
         return a.name:lower() < b.name:lower()
     end)
     cachedList = out
-    return out
+    local filtered = {}
+    for i = 1, #out do
+        local item = out[i]
+        if not mwc_weapon_packs or mwc_weapon_packs.IsClassEnabled(item.class) then
+            filtered[#filtered + 1] = item
+        end
+    end
+    return filtered
 end
 
 local function registerNPCUsable()

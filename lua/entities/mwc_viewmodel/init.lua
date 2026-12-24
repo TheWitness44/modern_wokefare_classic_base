@@ -9,6 +9,7 @@ AddCSLuaFile("shared.lua")
 --mwc_hybrid_tilt was sent by the Ghosts thermal hybrid's require until that moved to the Ghosts pack (USER 2026-10-26:
 --"attempt to call method 'CalcViewModelView'" on a server without the pack)
 AddCSLuaFile("includes/modules/mwc_iwmotion.lua")
+AddCSLuaFile("includes/modules/mwc_prone_motion.lua")
 AddCSLuaFile("includes/modules/mwc_hybrid_tilt.lua")
 include("shared.lua")
 

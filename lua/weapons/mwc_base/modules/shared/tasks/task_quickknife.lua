@@ -1,7 +1,7 @@
 AddCSLuaFile()
 require("mwc_quick_knife")
 
---fork: the quick knife (Ghosts' or MW2's, mgbase_sv_quickmelee), the melee bind on the guns mwc_quick_knife.Uses picks
+--fork: the quick knife (Ghosts' or MW2's, mwc_sv_quickmelee), the melee bind on the guns mwc_quick_knife.Uses picks
 --(the classic pack's, and any that set SWEP.QuickKnife = true); the rest keep MW Base's bash (task_melee)
 local task = {}
 task.Name = "QuickKnife"
@@ -9,7 +9,7 @@ task.Priority = 254
 task.Flag = "Meleeing"
 
 function task:CanBeSet(weapon)
-    return mwc_quick_knife.Uses(weapon) && weapon:CanMelee()
+    return mwc_quick_knife.Uses(weapon) and weapon:CanMelee()
 end
 
 function task:OnSet(weapon)
@@ -31,6 +31,7 @@ function task:SetupDataTables(weapon)
     weapon:CustomNetworkVar("Entity", "QuickKnifeTarget")
     weapon:CustomNetworkVar("Float", "QuickKnifeStart")
     weapon:CustomNetworkVar("Float", "QuickKnifeContact")
+    weapon:CustomNetworkVar("Float", "QuickKnifeSwingEnd")
     weapon:CustomNetworkVar("Float", "QuickKnifeEnd")
     --fork: MW2's charge: its yaw and distance from the press
     weapon:CustomNetworkVar("Float", "QuickKnifeYaw")
