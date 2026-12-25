@@ -633,8 +633,9 @@ function shellOpt.resolveSpec(name)
         if depth > 4 then return end
         local d = fxTable[fxName]
         if not d or not d.e then return end
+        local modelDone = false
         for _, el in ipairs(d.e) do
-            if el.t == "m" and el.assets and el.assets[1] then
+            if el.t == "m" and not modelDone and el.assets and el.assets[1] then
                 local imp = el.imp
                 local modelPath = shellOpt.nonBlurModelPath(el.assets[1])
                 local impDef = imp and fxTable[imp]
@@ -674,7 +675,7 @@ function shellOpt.resolveSpec(name)
                         upMax = isLink and 38 or 48,
                         sounds = shellOpt.collectRestingSounds(impName),
                     }
-                    return
+                    modelDone = true
                 end
             elseif el.t == "r" and el.fx and el.fx[1] then
                 local before = #out
