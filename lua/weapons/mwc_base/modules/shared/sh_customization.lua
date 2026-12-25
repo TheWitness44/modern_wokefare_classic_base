@@ -134,7 +134,7 @@ local function warnOnce(attachment, key, message)
     end
 
     attachment[key] = true
-    ErrorNoHalt("[mg_base] " .. tostring(attachment.ClassName) .. ": " .. message .. "\n")
+    ErrorNoHalt("[mwc_base] " .. tostring(attachment.ClassName) .. ": " .. message .. "\n")
 end
 
 function SWEP:CreateAttachmentModel(attachment)

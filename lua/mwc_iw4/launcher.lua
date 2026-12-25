@@ -5,7 +5,7 @@ AddCSLuaFile()
 -- * The shot (FireWeapon 0x5505B0): from the eye along the view, through the shot's spread for a rocket (the gun's IW
 --   spread: hip, or adsSpread toward the maximum when fully aimed; Weapon_RocketLauncher_Fire 0x550290 picks the
 --   direction like a bullet's) and straight for the M79's grenade (G_FireGrenade gets none). The rocket is
---   mg_iw4_missile (SWEP.IW4Missile), the M79's grenade the M203's (mg_m203_grenade).
+--   mwc_iw4_missile (SWEP.IW4Missile), the M79's grenade the M203's (mwc_m203_grenade).
 -- * Lock-on, run on the server every 50 ms as MW2's scripts run it (maps/mp/_stinger.gsc StingerUsageLoop for the
 --   Stinger and the AT4-HS, _javelin.gsc JavelinUsageLoop for the Javelin), with WorldPointInReticle_Circle (0x542890):
 --   a point projected through a 65 degree view onto 640x480 lies within a radius of the centre. The Stinger locks
@@ -196,14 +196,14 @@ function SWEP:Projectiles(shotIndex)
     local degrees = mwc_spread.Uses(self) and mwc_spread.Cone(self) * 5 or 0
     local projClass = self.Projectile and self.Projectile.Class
     local missile
-    if projClass == "mg_iw4_hs_missile" then
-        missile = ents.Create("mg_iw4_hs_missile")
-    elseif projClass == "mg_iw4_heat_missile" then
-        missile = ents.Create("mg_iw4_heat_missile")
-    elseif projClass == "mg_iw5_hedm_missile" then
-        missile = ents.Create("mg_iw5_hedm_missile")
+    if projClass == "mwc_iw4_hs_missile" then
+        missile = ents.Create("mwc_iw4_hs_missile")
+    elseif projClass == "mwc_iw4_heat_missile" then
+        missile = ents.Create("mwc_iw4_heat_missile")
+    elseif projClass == "mwc_iw5_hedm_missile" then
+        missile = ents.Create("mwc_iw5_hedm_missile")
     else
-        missile = ents.Create("mg_iw4_missile")
+        missile = ents.Create("mwc_iw4_missile")
     end
     if not IsValid(missile) then return end
     missile.m_Weapon = self

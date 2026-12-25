@@ -2,7 +2,7 @@
 -- the meshes on tag_m203; CoDTools/mwc_mw2_batch_20261009). It bonemerges onto the gun's tag_m203, whose slide and
 -- shell joints the gun's own clips move: its GhostsAnimationSets.iw4_m203 holds the rifle's gl clips while it's
 -- fitted, and the launcher's own switch, shot and reload (mwc_ghosts_attachments.ConfigureAnimations). gl_masada_mp
--- gives one grenade loaded and one spare (startAmmo 2, clipSize 1), a 300 ms shot, the grenade (mg_m203_grenade:
+-- gives one grenade loaded and one spare (startAmmo 2, clipSize 1), a 300 ms shot, the grenade (mwc_m203_grenade:
 -- 2400 units/s, 10 up, armed past 375) and the launcher kick (att_underbarrel_gl's: MW2's gl_mp is MW3's); as with
 -- every mg_base underbarrel, it doesn't aim.
 ATTACHMENT.Base = "att_underbarrel_gl"
@@ -51,7 +51,7 @@ function ATTACHMENT:PostProcess(weapon)
     BaseClass.PostProcess(self, weapon)
     local secondary = weapon.Secondary
     secondary.Bullet = nil
-    secondary.Projectile = {Class = "mg_m203_grenade", Speed = SPEED, ArmTime = ARM_DISTANCE / SPEED}
+    secondary.Projectile = {Class = "mwc_m203_grenade", Speed = SPEED, ArmTime = ARM_DISTANCE / SPEED}
     secondary.Cone = {Hip = 0, Increase = 0, Max = 0}
     -- the animations while the launcher is up; the fire task's "Underbarrel_Fire" goes through this too, hence its
     -- identity entry

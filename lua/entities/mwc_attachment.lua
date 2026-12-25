@@ -55,7 +55,7 @@ function ENT:Attach()
     end
 
     --on client we do this gibberish
-    local identifier = "mg_attachment_fixup"..self:EntIndex()
+    local identifier = "mwc_attachment_fixup"..self:EntIndex()
 
     timer.Create(identifier, 0, 0, function()
         if (!IsValid(weapon)) then

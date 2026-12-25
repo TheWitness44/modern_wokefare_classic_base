@@ -27,7 +27,7 @@ AddCSLuaFile("modules/client/cl_new_customizemenu.lua")
 --fork: a module only client files require never runs on the server, so its own AddCSLuaFile() never sends it (and
 --singleplayer reads it from disk, so only a server shows it missing): the customize menu's
 AddCSLuaFile("includes/modules/mwc_ghosts_ui.lua")
---and the pistols' slide lock (mwc_iw4/gun.lua, mwc_iw4/akimbo.lua, mg_beretta)
+--and the pistols' slide lock (mwc_iw4/gun.lua, mwc_iw4/akimbo.lua, mwc_beretta)
 AddCSLuaFile("includes/modules/mwc_slidelock.lua")
 
 include("shared.lua")

@@ -312,7 +312,7 @@ end
 --
 --The rounds left in the magazine (Clip1) stay nearest the feed tray and every bone past them is scaled to nothing; a
 --reload shows what was left of the old belt until its Refill cycle. Each bone is scaled on its own: a bone's scale
---doesn't reach the bones parented to it. The MW2 LMGs (mg_rpd, mg_m240, mg_mg4) are worked examples.
+--doesn't reach the bones parented to it. The MW2 LMGs (mwc_rpd, mwc_m240, mwc_mg4) are worked examples.
 local BELT_HIDDEN, BELT_SHOWN = Vector(0, 0, 0), Vector(1, 1, 1)
 local BELT_FULL = math.huge
 

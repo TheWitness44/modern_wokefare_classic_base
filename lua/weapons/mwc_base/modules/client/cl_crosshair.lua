@@ -31,8 +31,8 @@ local leanHint = Material("mwc/crosshairs/ghosts/lean_hint.png", "smooth")
 local LEAN_HINT_ARMS = 2
 
 local grenadeProjectiles = {
-    mg_40mm = true,
-    mg_m320_grenade = true
+    mwc_40mm = true,
+    mwc_m320_grenade = true
 }
 
 local hiddenFlags = {

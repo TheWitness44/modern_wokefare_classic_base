@@ -10,14 +10,14 @@ module("mwc_iw4_attachments", package.seeall)
 local data = include("mwc_iw4/attachment_data.lua")
 
 -- the pack's MW2 guns and their MW2 weapon files (the generated ones: CoDTools/mwc_mw2_batch_20261009 mw2_guns.py)
-local WEAPONS = {mg_acr = "masada", mg_m200 = "cheytac", mg_beretta = "beretta",
-    mg_aa12 = "aa12", mg_ak47 = "ak47", mg_aug_hbar = "aug", mg_barrett = "barrett", mg_mw2_deagle = "deserteagle",
-    mg_deagle_gold = "deserteaglegold", mg_f2000 = "fn2000", mg_fal = "fal", mg_famas = "famas", mg_g18 = "glock",
-    mg_l86 = "sa80", mg_m1014 = "m1014", mg_m16a4 = "m16", mg_m21ebr = "m21", mg_m240 = "m240", mg_m4a1 = "m4",
-    mg_m93r = "beretta393", mg_magnum = "coltanaconda", mg_mg4 = "mg4", mg_model1887 = "model1887", mg_mp5k = "mp5k",
-    mg_p90 = "p90", mg_pp2000 = "pp2000", mg_ranger = "ranger", mg_rpd = "rpd", mg_scarh = "scar", mg_spas12 = "spas12",
-    mg_striker = "striker", mg_tar21 = "tavor", mg_tmp = "tmp", mg_ump45 = "ump45", mg_mw2_usp = "usp", mg_uzi = "uzi",
-    mg_vector = "kriss", mg_wa2000 = "wa2000"}
+local WEAPONS = {mwc_acr = "masada", mwc_m200 = "cheytac", mwc_beretta = "beretta",
+    mwc_aa12 = "aa12", mwc_ak47 = "ak47", mwc_aug_hbar = "aug", mwc_barrett = "barrett", mwc_mw2_deagle = "deserteagle",
+    mwc_deagle_gold = "deserteaglegold", mwc_f2000 = "fn2000", mwc_fal = "fal", mwc_famas = "famas", mwc_g18 = "glock",
+    mwc_l86 = "sa80", mwc_m1014 = "m1014", mwc_m16a4 = "m16", mwc_m21ebr = "m21", mwc_m240 = "m240", mwc_m4a1 = "m4",
+    mwc_m93r = "beretta393", mwc_magnum = "coltanaconda", mwc_mg4 = "mg4", mwc_model1887 = "model1887", mwc_mp5k = "mp5k",
+    mwc_p90 = "p90", mwc_pp2000 = "pp2000", mwc_ranger = "ranger", mwc_rpd = "rpd", mwc_scarh = "scar", mwc_spas12 = "spas12",
+    mwc_striker = "striker", mwc_tar21 = "tavor", mwc_tmp = "tmp", mwc_ump45 = "ump45", mwc_mw2_usp = "usp", mwc_uzi = "uzi",
+    mwc_vector = "kriss", mwc_wa2000 = "wa2000"}
 -- the shared library's weapon classes in MW2's
 local CLASSES = {ar = "weapon_assault", smg = "weapon_smg", lmg = "weapon_lmg", sniper = "weapon_sniper",
     dmr = "weapon_sniper", shotgun = "weapon_shotgun", pistol = "weapon_pistol"}

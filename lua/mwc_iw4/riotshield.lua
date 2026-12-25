@@ -1,9 +1,9 @@
 AddCSLuaFile()
 
--- MW2's riot shield (riotshield_mp; gen_lua.py includes this into mg_riotshield):
+-- MW2's riot shield (riotshield_mp; gen_lua.py includes this into mwc_riotshield):
 -- * The shield: maps/mp/gametypes/_class.gsc trackRiotShield attaches weapon_riot_shield_mp to the holder's hand while
 --   it's out and moves it to their back once they switch away (MoveShieldModel), until the weapon is gone. A bullet or a
---   knife that reaches it hits the shield and the holder takes nothing: mg_iw4_riotshield, the shield's box
+--   knife that reaches it hits the shield and the holder takes nothing: mwc_iw4_riotshield, the shield's box
 --   (SWEP.IW4RiotShield), rides the world model's place on the left hand (USER 2026-10-20: on the right hand it
 --   rode over the head and left the holder open), or the back. The stowed shield draws there.
 -- * Blasts: G_RadiusDamage (iw4mp 0x528100) takes a share away for a shield facing the blast (0x550CB0 / 0x550B70: the
@@ -24,7 +24,7 @@ function SWEP:TriggerLogic()
     end
 end
 
-local BLOCKER = "mg_iw4_riotshield"
+local BLOCKER = "mwc_iw4_riotshield"
 local NW_BACK = "MWC_IW4_ShieldBack"
 local NW_BACK_CLASS = "MWC_IW4_ShieldBackClass"
 local HAND = "ValveBiped.Bip01_L_Hand"
@@ -136,7 +136,7 @@ if SERVER then
         local inflictor = dmg:GetInflictor()
         -- AT4 HEAT direct impact completely counters and penetrates the riot shield
         local infClass = IsValid(inflictor) and inflictor:GetClass()
-        if (infClass == "mg_iw4_heat_missile" or infClass == "mg_at4") and dmg:IsDamageType(DMG_DIRECT) then
+        if (infClass == "mwc_iw4_heat_missile" or infClass == "mwc_at4") and dmg:IsDamageType(DMG_DIRECT) then
             return
         end
 
@@ -213,7 +213,7 @@ end
 hook.Add("PostPlayerDraw", "MWC_IW4_RiotShield", function(ply)
     if not ply:GetNW2Bool(NW_BACK) or not ply:Alive() then return end
     local cls = ply:GetNW2String(NW_BACK_CLASS, "")
-    if cls == "" then cls = "mg_riotshield" end
+    if cls == "" then cls = "mwc_riotshield" end
     local stored = weapons.GetStored(cls)
     local def = stored and stored.IW4RiotShield
     if not def then return end

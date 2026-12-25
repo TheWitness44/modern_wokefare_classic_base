@@ -98,7 +98,7 @@ local function drawDbgLine(x, y, text, col)
     draw.SimpleText(text, "DebugFixed", x, y, col or dbgText, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
 end
 
-local blurMaterial = Material("mg/cursorglow")
+local blurMaterial = Material("mwc/ui/customize/cursorglow")
 local mwbWhite = Color(255, 255, 255, 200)
 local mwbRed = Color(230, 0, 30, 255)
 local mwbGrey = Color(127, 127, 127, 150)

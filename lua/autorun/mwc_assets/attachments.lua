@@ -11,10 +11,7 @@ end
 function MWC_LoadAttachment(path, fileName)
     ATTACHMENT = {}
 
-    local prevGetBase = GetAttachmentBaseClass
-    GetAttachmentBaseClass = MWC_GetAttachmentBaseClass
     local ok = mwc_utils.CompileFile(path..fileName)
-    GetAttachmentBaseClass = prevGetBase
 
     if (ok) then
         local name = string.Replace(fileName, ".lua", "")

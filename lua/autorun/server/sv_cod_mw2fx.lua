@@ -57,7 +57,7 @@ function FX.PlayImpact(row, surface, pos, normal)
 end
 
 -- What the clients' effect data holds (data_static/cod_mw2fx: fx.json and ghosts.json, as cl_cod_mw2fx.lua reads
--- them), for a caller with a fallback of its own (mg_iw4_missile while MW2's rocket effects aren't exported)
+-- them), for a caller with a fallback of its own (mwc_iw4_missile while MW2's rocket effects aren't exported)
 local known
 
 local function knownData()

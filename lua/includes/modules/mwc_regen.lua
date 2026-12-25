@@ -12,7 +12,7 @@
 --
 -- Per weapon: SWEP.Regeneration = {TimeMs = n, AddTimeMs = n, Amount = n, ConsumeStock = bool,
 -- DisableWhileFiring = bool}; the weapon registers itself with Track(self) (mg_base weapons: in Initialize). A weapon
--- with a second hand (mg_emc's akimbo) returns it from SWEP:GetRegenHands() as {get = fn, set = fn, nextFire = fn}
+-- with a second hand (mwc_emc's akimbo) returns it from SWEP:GetRegenHands() as {get = fn, set = fn, nextFire = fn}
 -- tables; each hand runs its own timer.
 AddCSLuaFile()
 module("mwc_regen", package.seeall)

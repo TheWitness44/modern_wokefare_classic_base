@@ -32,7 +32,7 @@ function mwc_utils.LookupAttachmentCached(ent, attName)
 end
 
 --fork: GetAttachment reads the pose the engine set up before a BuildBonePositions callback moves bones, so an attachment
---on such a bone (mg_emc's akimbo left gun, which the right-hand clip parks a metre away) comes out where the clip had
+--on such a bone (mwc_emc's akimbo left gun, which the right-hand clip parks a metre away) comes out where the clip had
 --it. An entity lists those attachments in ent.MWCAttachmentBones ({attachment name = bone name, or {bone name, offset}}
 --for a point off the bone, each unrotated on its bone); this gives that bone's index and the offset in its frame (nil
 --for none), so callers read its matrix instead, or nil for a normal attachment. A listed point needn't be a model
@@ -255,11 +255,11 @@ function mwc_utils.LoadInjectors(swep)
     end
 
     if MWC_ATTS ~= nil then
-        local isIW5 = string.StartWith(swepClass, "mg_iw5_") or swepClass == "mg_mk14" or swepClass == "mg_mk14_dmr"
-        local isIW3 = string.StartWith(swepClass, "mg_iw3_")
-        local isIW6NoCamo = swepClass == "mg_iw6_knife_gold"
-            or swepClass == "mg_iw6_pdw_gold"
-        local isIW6 = not isIW6NoCamo and string.StartWith(swepClass, "mg_iw6_")
+        local isIW5 = string.StartWith(swepClass, "mwc_iw5_") or swepClass == "mwc_mk14" or swepClass == "mwc_mk14_dmr"
+        local isIW3 = string.StartWith(swepClass, "mwc_iw3_")
+        local isIW6NoCamo = swepClass == "mwc_iw6_knife_gold"
+            or swepClass == "mwc_iw6_pdw_gold"
+        local isIW6 = not isIW6NoCamo and string.StartWith(swepClass, "mwc_iw6_")
         if isIW5 or isIW3 or isIW6 then
             local camoSlot = nil
             for _, slot in pairs(swep.Customization) do

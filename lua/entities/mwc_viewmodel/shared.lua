@@ -50,7 +50,7 @@ function ENT:Initialize()
 
         --fork: finishes a customization build the weapon put off because this entity didn't exist on the client yet,
         --including when the weapon initializes after it
-        local identifier = "mg_vmbuild_fixup" .. self:EntIndex()
+        local identifier = "mwc_vmbuild_fixup" .. self:EntIndex()
 
         timer.Create(identifier, 0.1, 50, function()
             if (!IsValid(self) || !IsValid(weapon)) then
@@ -321,7 +321,7 @@ function ENT:PlayAnimation(weaponSequenceIndex, bNoTick, startTime, bSilent) --"
     end
 end
 
---fork: an animation marked Continue (a looping idle and the holds based on it: mg_beretta's Tactical Knife) picks up
+--fork: an animation marked Continue (a looping idle and the holds based on it: mwc_beretta's Tactical Knife) picks up
 --where its sequence already is instead of restarting it, so the base's ADS, movement and idle replays don't snap the
 --loop back to its start, and a looping sequence wraps on its own; nil otherwise (from the start)
 function ENT:ContinuedCycle(weaponSequence, sequence)

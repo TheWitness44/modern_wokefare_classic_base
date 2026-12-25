@@ -96,7 +96,7 @@ end
 -- 0 on every one). IW7 has no gun FOV: the gun is drawn at the view's FOV, the zoom's, or cg_fov's for a dual FOV
 -- scope (useDualFOV: the Thermal), whose zoom is only seen through it. IW7GunFov / IW7GunFovAlt keep those for the LUI
 -- units, and a sight with IW7ScopeFraming draws the gun at them (the Scout's and Thermal's screens frame as in IW7).
--- On the EMC the optic's aimed fire clips play (SWEP.IW7Optic: mg_emc's Fire_Ads_<Optic>).
+-- On the EMC the optic's aimed fire clips play (SWEP.IW7Optic: mwc_emc's Fire_Ads_<Optic>).
 function ApplyOpticStats(attachment, weapon)
     local kind = attachment.IW7OpticKind
     local own = weapon.IW7OpticAdsTime and weapon.IW7OpticAdsTime[kind]

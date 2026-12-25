@@ -60,7 +60,7 @@ local DAMAGE_FORCE = 100
 local DAMAGE_ROLL = 4
 local TRACE_BACK = 10
 local FASTER_MELEE_SCALE = 0.65
-local SHIELD_CLASS = "mg_iw4_riotshield"
+local SHIELD_CLASS = "mwc_iw4_riotshield"
 
 local GHOSTS = {
     Model = "models/weapons/mwc/c_quick_knife_iw6.mdl",

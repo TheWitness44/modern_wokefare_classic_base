@@ -160,7 +160,7 @@ end
 local function fireNPCProjectile(self, owner, shootPos, shootDir)
     local def = self.IW4Missile
     if def then
-        local missile = ents.Create("mg_iw4_missile")
+        local missile = ents.Create("mwc_iw4_missile")
         if not IsValid(missile) then return end
         missile:SetWeaponClass(self:GetClass())
         missile:SetPos(shootPos)

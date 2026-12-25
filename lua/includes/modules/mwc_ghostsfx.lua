@@ -103,7 +103,7 @@ end
 -- SWEP:DoParticle(name, att) lands here on both realms. The shooting client plays its own
 -- (predicted) flash; the server tells everyone else. In singleplayer the client runs no
 -- animation events, so the server's message is the owner's flash too. left: an akimbo
--- weapon's left gun (mg_beretta/akimbo.lua), which flashes on its viewmodel's muzzle_le and
+-- weapon's left gun (mwc_beretta/akimbo.lua), which flashes on its viewmodel's muzzle_le and
 -- on its left world gun (GetLeftWorldModel)
 function WeaponParticle(weapon, name, att, left)
     if name ~= "MuzzleFlash" or not weapon.GhostsMuzzleFX or weapon.GhostsHideMuzzleFlash then return end

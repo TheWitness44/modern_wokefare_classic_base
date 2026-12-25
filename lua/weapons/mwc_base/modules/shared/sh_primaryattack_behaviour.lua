@@ -523,7 +523,7 @@ end
 function SWEP:GetTracerOrigin()
     local cfg = self.GhostsMuzzleFX || {}
     local owner = self:GetOwner()
-    --fork: an akimbo weapon's left gun shot (mg_emc) starts at the viewmodel's "muzzle_le", or the left world gun's
+    --fork: an akimbo weapon's left gun shot (mwc_emc) starts at the viewmodel's "muzzle_le", or the left world gun's
     --muzzle
     local left = self.m_AkimboLeftShot || self.m_AkimboLeftTracer
     --fork: confirmed tracers can arrive before the viewmodel and its attachments exist, or after a holster; some ported

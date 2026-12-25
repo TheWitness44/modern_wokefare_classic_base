@@ -68,20 +68,20 @@ local MAT_SURFACES = {
 -- definitions, MW3's WeaponDef (+92). The Masterkey and other guns without one here go by their kind (classOf).
 local CLASSES = {
     -- MW2
-    mg_aa12 = "small", mg_acr = "medium", mg_ak47 = "medium", mg_aug_hbar = "large", mg_barrett = "large",
-    mg_beretta = "small", mg_mw2_deagle = "medium", mg_deagle_gold = "medium", mg_f2000 = "medium", mg_fal = "medium",
-    mg_famas = "medium", mg_g18 = "small", mg_l86 = "large", mg_m1014 = "small", mg_m16a4 = "medium",
-    mg_m200 = "large", mg_m21ebr = "large", mg_m240 = "large", mg_m4a1 = "medium", mg_m93r = "small",
-    mg_magnum = "medium", mg_mg4 = "large", mg_model1887 = "small", mg_mp5k = "small", mg_p90 = "small",
-    mg_pp2000 = "small", mg_ranger = "small", mg_rpd = "large", mg_scarh = "medium", mg_spas12 = "small",
-    mg_striker = "small", mg_tar21 = "medium", mg_tmp = "small", mg_ump45 = "large", mg_mw2_usp = "small",
-    mg_uzi = "small", mg_vector = "small", mg_wa2000 = "large",
+    mwc_aa12 = "small", mwc_acr = "medium", mwc_ak47 = "medium", mwc_aug_hbar = "large", mwc_barrett = "large",
+    mwc_beretta = "small", mwc_mw2_deagle = "medium", mwc_deagle_gold = "medium", mwc_f2000 = "medium", mwc_fal = "medium",
+    mwc_famas = "medium", mwc_g18 = "small", mwc_l86 = "large", mwc_m1014 = "small", mwc_m16a4 = "medium",
+    mwc_m200 = "large", mwc_m21ebr = "large", mwc_m240 = "large", mwc_m4a1 = "medium", mwc_m93r = "small",
+    mwc_magnum = "medium", mwc_mg4 = "large", mwc_model1887 = "small", mwc_mp5k = "small", mwc_p90 = "small",
+    mwc_pp2000 = "small", mwc_ranger = "small", mwc_rpd = "large", mwc_scarh = "medium", mwc_spas12 = "small",
+    mwc_striker = "small", mwc_tar21 = "medium", mwc_tmp = "small", mwc_ump45 = "large", mwc_mw2_usp = "small",
+    mwc_uzi = "small", mwc_vector = "small", mwc_wa2000 = "large",
     -- Ghosts
-    mg_iw6_honeybadger = "medium", mg_iw6_ia2 = "large", mg_iw6_l115 = "large", mg_iw6_ripper = "small",
+    mwc_iw6_honeybadger = "medium", mwc_iw6_ia2 = "large", mwc_iw6_l115 = "large", mwc_iw6_ripper = "small",
     -- MW3
-    mg_mk14 = "medium", mg_mk14_dmr = "medium",
+    mwc_mk14 = "medium", mwc_mk14_dmr = "medium",
     -- Infinite Warfare
-    mg_rpr_evo = "small", mg_widowmaker = "large"
+    mwc_rpr_evo = "small", mwc_widowmaker = "large"
 }
 -- A gun's kind, by its spawn menu subcategory (first match), the way MW2's own guns of that kind mostly go
 local KINDS = {

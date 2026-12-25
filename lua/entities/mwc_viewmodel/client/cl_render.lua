@@ -343,7 +343,7 @@ function ENT:Draw(flags)
         render.SetColorModulation(1, 1, 1)
 
         --fork: SWEP:DrawViewModelOverlay(vm), the weapon's own pass in the viewmodel projection after the gun and its
-        --attachments (mg_rpr_evo: IW7's scope UI through the flip-up screen)
+        --attachments (mwc_rpr_evo: IW7's scope UI through the flip-up screen)
         if (!isDepthPass && w.DrawViewModelOverlay) then
             --fork: the gun's own pass, so not while an MW2 offhand item replaces it (mwc_offhand)
             if not bOffhand and not bScope2D then ProtectedCall(w.DrawViewModelOverlay, w, self) end
@@ -408,7 +408,7 @@ local function drawBlurModels(model, flags)
     end
 end
 
-local blurMaterial = Material("mg/blur.vmt")
+local blurMaterial = Material("mwc/ui/customize/blur.vmt")
 ENT.LerpBlur = 0
 function ENT:ViewBlur()
     if not bSupportsPS2 then

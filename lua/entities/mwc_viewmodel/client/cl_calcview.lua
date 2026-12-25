@@ -491,7 +491,7 @@ ENT.m_OffsetAng = {
     r = mwc_math.CreateSpring(100, 1.5)
 }
 
---fork: SWEP:GetAdsMotion() (opt-in, e.g. mg_rpr_evo) returns the game's own ADS path, the whole viewmodel relative to
+--fork: SWEP:GetAdsMotion() (opt-in, e.g. mwc_rpr_evo) returns the game's own ADS path, the whole viewmodel relative to
 --the camera as the ads_up / ads_down clips move it: {In = keys, Out = keys}, keys {Pos, Angles, Progress} in offset
 --space, In sampled by the aim fraction and Out by its complement. The aim offset and the hip idle offset then ride
 --that path directly (the gun FOV lerps on the same fraction) instead of springing to the aim offset.
@@ -548,7 +548,7 @@ local function offsets(vm, w, p, eyePitchDeg, clampedRft, pos, ang)
             aimPos:Add(sight.AimPos or mwc_math.ZeroVector)
             aimAng:Add(sight.AimAng or mwc_math.ZeroAngle)
         elseif vmOffsets.Irons then
-            --fork: a gun's own irons where its Aim is another sight's line (mg_famas: the F1's irons under the Troy sights)
+            --fork: a gun's own irons where its Aim is another sight's line (mwc_famas: the F1's irons under the Troy sights)
             aimPos:Add(vmOffsets.Irons.Pos)
             aimAng:Add(vmOffsets.Irons.Angles)
         end
@@ -840,7 +840,7 @@ function ENT:CalcViewModelView(pos, ang)
     end
 
     -- viewmodel fov setting
-    --fork: SWEP.HipViewModelFOV, a weapon's own hip viewmodel FOV (mg_rpr_evo matches IW7's hip framing), and
+    --fork: SWEP.HipViewModelFOV, a weapon's own hip viewmodel FOV (mwc_rpr_evo matches IW7's hip framing), and
     --SWEP.AimViewModelFOV, the FOV its aimed Zoom.ViewModelFovMultiplier acts on (the hip FOV by default), so a gun with
     --a wide hip FOV can still frame the shared sights the way the pack's other guns do
     local originalFov = w.HipViewModelFOV

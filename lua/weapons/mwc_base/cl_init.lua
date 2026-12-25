@@ -34,8 +34,6 @@ CreateClientConVar("mwc_sensitivity_ads", "1", true, true, "Sensitivity in ADS."
 
 include("shared.lua")
 
-list.Set( "ContentCategoryIcons", "Modern Warfare", "vgui/mw_logo.png" )
-
 concommand.Add("mwc_generatepreset", function(p, c, args)
     local w = p:GetActiveWeapon()
 
@@ -150,7 +148,7 @@ local function playingAnimation(w, vm, name)
     return false
 end
 
---the viewmodel records the translated name of what it plays, and some guns rename their sprint clips (mg_rpr_evo's AR
+--the viewmodel records the translated name of what it plays, and some guns rename their sprint clips (mwc_rpr_evo's AR
 --mode: Sprint_In -> Sprint_In_AR), so map it back
 local function sprintAnimationName(w, current)
     if (SPRINT_ANIMATIONS[current]) then return current end

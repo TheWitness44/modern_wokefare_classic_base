@@ -1,6 +1,6 @@
 AddCSLuaFile()
 
--- MW2's akimbo for the generated MW2 guns (the M9's, mg_beretta/akimbo.lua, made data-driven; the Akimbo attachment,
+-- MW2's akimbo for the generated MW2 guns (the M9's, mwc_beretta/akimbo.lua, made data-driven; the Akimbo attachment,
 -- att_iw4_akimbo, sets SWEP.Akimbo). mg_base has no dual wield, so the gun carries its own, on MW2's rules (iw4mp.exe):
 -- * MW2 draws dual wield as two whole viewmodels, each playing its hand's clip set (idleAnimR / idleAnimL ...) and
 --   parking the other arm out of view. The viewmodel's "akimbo" bodygroup is a second gun on lgun_* bones (build_vm's

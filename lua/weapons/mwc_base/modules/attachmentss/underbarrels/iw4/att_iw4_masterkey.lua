@@ -96,7 +96,7 @@ local function startPhase(weapon, seq, length, add)
     end
 end
 
--- Whether the reload has been interrupted: the host gun's predicted UnderbarrelInterrupt (mg_acr's SetupDataTables),
+-- Whether the reload has been interrupted: the host gun's predicted UnderbarrelInterrupt (mwc_acr's SetupDataTables),
 -- else a plain field
 local function interrupted(wpn)
     if wpn.GetUnderbarrelInterrupt then return wpn:GetUnderbarrelInterrupt() end

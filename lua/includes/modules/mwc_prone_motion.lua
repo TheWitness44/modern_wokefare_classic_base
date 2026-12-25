@@ -388,23 +388,23 @@ local SETS = {
 }
 
 local GHOSTS_SET = {
-    mg_iw6_honeybadger = "honeybadger",
-    mg_iw6_ia2 = "rifle",
-    mg_iw6_l115 = "rifle",
-    mg_iw6_ripper = "rifle",
-    mg_iw6_ameli = "lmg",
-    mg_iw6_kac = "lmg",
-    mg_iw6_lsat = "lmg",
-    mg_iw6_m27 = "lmg",
-    mg_iw6_m9a1 = "pistol",
-    mg_iw6_magnum = "pistol",
-    mg_iw6_mp443 = "pistol",
-    mg_iw6_p226 = "pistol",
-    mg_iw6_pdw = "pistol",
-    mg_iw6_pdw_gold = "pistol",
-    mg_iw6_knife = "pistol",
-    mg_iw6_knife_gold = "pistol",
-    mg_iw6_venomx = "venomx"
+    mwc_iw6_honeybadger = "honeybadger",
+    mwc_iw6_ia2 = "rifle",
+    mwc_iw6_l115 = "rifle",
+    mwc_iw6_ripper = "rifle",
+    mwc_iw6_ameli = "lmg",
+    mwc_iw6_kac = "lmg",
+    mwc_iw6_lsat = "lmg",
+    mwc_iw6_m27 = "lmg",
+    mwc_iw6_m9a1 = "pistol",
+    mwc_iw6_magnum = "pistol",
+    mwc_iw6_mp443 = "pistol",
+    mwc_iw6_p226 = "pistol",
+    mwc_iw6_pdw = "pistol",
+    mwc_iw6_pdw_gold = "pistol",
+    mwc_iw6_knife = "pistol",
+    mwc_iw6_knife_gold = "pistol",
+    mwc_iw6_venomx = "venomx"
 }
 
 local function profileFor(w)
@@ -418,7 +418,7 @@ local function profileFor(w)
     if not name then
         local cls = w:GetClass()
         name = GHOSTS_SET[cls]
-        if not name and string.StartWith(cls, "mg_iw6_") then
+        if not name and string.StartWith(cls, "mwc_iw6_") then
             name = "rifle"
         end
     end

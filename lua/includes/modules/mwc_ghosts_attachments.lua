@@ -988,57 +988,57 @@ local MW_GHOSTS_OPTICS = {
 -- false excludes an optic that cannot physically fit on that weapon's rail.
 local MW_OPTIC_FITS = {
     -- CoD4 (iw3)
-    mg_iw3_ak47 = {att_ghosts_eotech = {-0.3, 0}, att_ghosts_tracker = false},
-    mg_iw3_ak74u = {att_ghosts_eotech = {-0.3, 0}, att_ghosts_tracker = false},
-    mg_iw3_barrett = {att_ghosts_tracker = false},
-    mg_iw3_dragunov = {att_ghosts_eotech = {-0.3, 0}, att_ghosts_tracker = false},
-    mg_iw3_g3 = {att_ghosts_tracker = false},
-    mg_iw3_m1014 = {att_ghosts_tracker = false},
-    mg_iw3_m14 = {att_ghosts_tracker = false},
-    mg_iw3_m21 = {att_ghosts_tracker = false},
-    mg_iw3_m249 = {att_ghosts_tracker = false},
-    mg_iw3_m40a3 = {att_ghosts_tracker = false},
-    mg_iw3_m60e4 = {att_ghosts_tracker = false},
-    mg_iw3_miniuzi = {att_ghosts_tracker = false},
-    mg_iw3_mp5 = {att_ghosts_tracker = false},
-    mg_iw3_p90 = {att_ghosts_tracker = false},
-    mg_iw3_r700 = {att_ghosts_tracker = false},
-    mg_iw3_rpd = {att_ghosts_tracker = false},
-    mg_iw3_skorpion = {att_ghosts_tracker = false},
-    mg_iw3_w1200 = {att_ghosts_tracker = false},
+    mwc_iw3_ak47 = {att_ghosts_eotech = {-0.3, 0}, att_ghosts_tracker = false},
+    mwc_iw3_ak74u = {att_ghosts_eotech = {-0.3, 0}, att_ghosts_tracker = false},
+    mwc_iw3_barrett = {att_ghosts_tracker = false},
+    mwc_iw3_dragunov = {att_ghosts_eotech = {-0.3, 0}, att_ghosts_tracker = false},
+    mwc_iw3_g3 = {att_ghosts_tracker = false},
+    mwc_iw3_m1014 = {att_ghosts_tracker = false},
+    mwc_iw3_m14 = {att_ghosts_tracker = false},
+    mwc_iw3_m21 = {att_ghosts_tracker = false},
+    mwc_iw3_m249 = {att_ghosts_tracker = false},
+    mwc_iw3_m40a3 = {att_ghosts_tracker = false},
+    mwc_iw3_m60e4 = {att_ghosts_tracker = false},
+    mwc_iw3_miniuzi = {att_ghosts_tracker = false},
+    mwc_iw3_mp5 = {att_ghosts_tracker = false},
+    mwc_iw3_p90 = {att_ghosts_tracker = false},
+    mwc_iw3_r700 = {att_ghosts_tracker = false},
+    mwc_iw3_rpd = {att_ghosts_tracker = false},
+    mwc_iw3_skorpion = {att_ghosts_tracker = false},
+    mwc_iw3_w1200 = {att_ghosts_tracker = false},
     -- MW2 (iw4)
-    mg_ak47 = {att_ghosts_tracker = false},
-    mg_aug_hbar = {att_ghosts_tracker = false},
-    mg_barrett = {att_ghosts_tracker = false},
-    mg_g18 = {att_ghosts_eotech = {0.35, 0}, att_ghosts_tracker = false},
-    mg_m1014 = {att_ghosts_tracker = false},
-    mg_m93r = {att_ghosts_eotech = {0.35, 0}, att_ghosts_tracker = false},
-    mg_p90 = {att_ghosts_tracker = false},
-    mg_pp2000 = {att_ghosts_tracker = false},
-    mg_rpd = {att_ghosts_tracker = false},
-    mg_spas12 = {att_ghosts_tracker = false},
-    mg_striker = {att_ghosts_tracker = false},
-    mg_uzi = {att_ghosts_tracker = false},
+    mwc_ak47 = {att_ghosts_tracker = false},
+    mwc_aug_hbar = {att_ghosts_tracker = false},
+    mwc_barrett = {att_ghosts_tracker = false},
+    mwc_g18 = {att_ghosts_eotech = {0.35, 0}, att_ghosts_tracker = false},
+    mwc_m1014 = {att_ghosts_tracker = false},
+    mwc_m93r = {att_ghosts_eotech = {0.35, 0}, att_ghosts_tracker = false},
+    mwc_p90 = {att_ghosts_tracker = false},
+    mwc_pp2000 = {att_ghosts_tracker = false},
+    mwc_rpd = {att_ghosts_tracker = false},
+    mwc_spas12 = {att_ghosts_tracker = false},
+    mwc_striker = {att_ghosts_tracker = false},
+    mwc_uzi = {att_ghosts_tracker = false},
     -- MW3 (iw5)
-    mg_iw5_aa12 = {att_ghosts_tracker = false},
-    mg_iw5_ak47 = {att_ghosts_tracker = false},
-    mg_iw5_ak74u = {att_ghosts_tracker = false},
-    mg_iw5_dragunov = {att_ghosts_tracker = false},
-    mg_iw5_g18 = {att_ghosts_tracker = false},
-    mg_iw5_m60 = {att_ghosts_tracker = false},
-    mg_iw5_p90 = {att_ghosts_tracker = false},
-    mg_iw5_pecheneg = {att_ghosts_tracker = false},
-    mg_iw5_pp90m1 = {att_ghosts_tracker = false},
-    mg_iw5_skorpion = {att_ghosts_tracker = false},
-    mg_iw5_smaw = {att_ghosts_tracker = false},
-    mg_iw5_spas12 = {att_ghosts_tracker = false},
-    mg_iw5_type95 = {att_ghosts_eotech = {-0.3, 0}, att_ghosts_tracker = false},
-    mg_iw5_usas12 = {att_ghosts_eotech = {-0.4, 0}, att_ghosts_tracker = false},
-    mg_mk14 = {
+    mwc_iw5_aa12 = {att_ghosts_tracker = false},
+    mwc_iw5_ak47 = {att_ghosts_tracker = false},
+    mwc_iw5_ak74u = {att_ghosts_tracker = false},
+    mwc_iw5_dragunov = {att_ghosts_tracker = false},
+    mwc_iw5_g18 = {att_ghosts_tracker = false},
+    mwc_iw5_m60 = {att_ghosts_tracker = false},
+    mwc_iw5_p90 = {att_ghosts_tracker = false},
+    mwc_iw5_pecheneg = {att_ghosts_tracker = false},
+    mwc_iw5_pp90m1 = {att_ghosts_tracker = false},
+    mwc_iw5_skorpion = {att_ghosts_tracker = false},
+    mwc_iw5_smaw = {att_ghosts_tracker = false},
+    mwc_iw5_spas12 = {att_ghosts_tracker = false},
+    mwc_iw5_type95 = {att_ghosts_eotech = {-0.3, 0}, att_ghosts_tracker = false},
+    mwc_iw5_usas12 = {att_ghosts_eotech = {-0.4, 0}, att_ghosts_tracker = false},
+    mwc_mk14 = {
         att_ghosts_vmr = {-3.85, 0, World = {-0.2, 0}},
         att_ghosts_tracker = {-0.3, -0.2939, Bodygroups = {}, World = {0, 0}}
     },
-    mg_mk14_dmr = {
+    mwc_mk14_dmr = {
         att_ghosts_vmr = {-3.85, 0, World = {-0.2, 0}},
         att_ghosts_tracker = {-0.3, -0.2939, Bodygroups = {}, World = {0, 0}}
     }
@@ -1140,8 +1140,8 @@ end
 
 local function wireSingleMWWeapon(cls, weapon, refAcog)
     local game = weapon.SourceGame
-        or (string.find(cls, "^mg_iw3_") and "iw3")
-        or (string.find(cls, "^mg_iw5_") and "iw5")
+        or (string.find(cls, "^mwc_iw3_") and "iw3")
+        or (string.find(cls, "^mwc_iw5_") and "iw5")
     if game ~= "iw3" and game ~= "iw4" and game ~= "iw5" then return end
     local mounts = weapon.UniversalSightMounts
     local slot1 = weapon.Customization and weapon.Customization[1]
@@ -1234,52 +1234,52 @@ local GHOSTS_MW_OPTICS = {
 -- Per-weapon audited adjustments/exclusions for Modern Warfare sights on CoD Ghosts weapons:
 --   {[weaponClass] = {[attClass] = {forward, up, [Bodygroups = ...], [World = {wfwd, wup}]} | false}}
 local GHOSTS_MW_OPTIC_FITS = {
-    mg_iw6_ak12 = {att_iw5_hybrid = {0.6, 0}},
-    mg_iw6_aps = {
+    mwc_iw6_ak12 = {att_iw5_hybrid = {0.6, 0}},
+    mwc_iw6_aps = {
         att_iw3_reddot = {-0.15, 0}, att_iw3_acog = {0.30, 0},
         att_iw4_reddot = {-0.25, 0}, att_iw4_eotech = {-0.35, 0}, att_iw4_acog = {0.20, 0}, att_iw4_thermal = {0.10, 0},
         att_iw5_reddot = {-0.20, 0}, att_iw5_eotech = {-0.45, 0}, att_iw5_acog = {0.10, 0}, att_iw5_thermal = {0.35, 0},
         att_iw5_hybrid = false, att_iw5_hamr = false
     },
-    mg_iw6_arx160 = {att_iw5_hybrid = {0.7, 0}},
-    mg_iw6_bren = {att_iw5_hybrid = {0.8, 0}},
-    mg_iw6_cbjms = {att_iw5_hybrid = {0.7, 0}},
-    mg_iw6_fads = {att_iw5_hybrid = {1.2, 0}, att_iw5_hamr = {0.4, 0}},
-    mg_iw6_fp6 = {att_iw5_hybrid = {1.6, 0}, att_iw5_hamr = {0.5, 0}},
-    mg_iw6_g28 = {att_iw5_hybrid = {0.7, 0}},
-    mg_iw6_gm6 = {att_iw5_hybrid = {0.7, 0}},
-    mg_iw6_honeybadger = {att_iw5_hybrid = {0.6, 0}},
-    mg_iw6_ia2 = {att_iw5_hybrid = {0.7, 0}},
-    mg_iw6_k7 = {att_iw3_acog = {0.5, 0}, att_iw4_acog = {0.5, 0}, att_iw5_acog = {0.5, 0},
+    mwc_iw6_arx160 = {att_iw5_hybrid = {0.7, 0}},
+    mwc_iw6_bren = {att_iw5_hybrid = {0.8, 0}},
+    mwc_iw6_cbjms = {att_iw5_hybrid = {0.7, 0}},
+    mwc_iw6_fads = {att_iw5_hybrid = {1.2, 0}, att_iw5_hamr = {0.4, 0}},
+    mwc_iw6_fp6 = {att_iw5_hybrid = {1.6, 0}, att_iw5_hamr = {0.5, 0}},
+    mwc_iw6_g28 = {att_iw5_hybrid = {0.7, 0}},
+    mwc_iw6_gm6 = {att_iw5_hybrid = {0.7, 0}},
+    mwc_iw6_honeybadger = {att_iw5_hybrid = {0.6, 0}},
+    mwc_iw6_ia2 = {att_iw5_hybrid = {0.7, 0}},
+    mwc_iw6_k7 = {att_iw3_acog = {0.5, 0}, att_iw4_acog = {0.5, 0}, att_iw5_acog = {0.5, 0},
         att_iw4_thermal = {1.0, 0}, att_iw5_thermal = {1.3, 0}, att_iw5_hamr = {0.5, 0}, att_iw5_hybrid = {1.4, 0}},
-    mg_iw6_kriss = {att_iw5_hybrid = {0.7, 0}},
-    mg_iw6_l115 = {att_iw5_hybrid = {0.3, 0}},
-    mg_iw6_m27 = {att_iw5_hybrid = {0.7, 0}},
-    mg_iw6_magnum = {att_iw5_hybrid = false, att_iw5_hamr = {0.4, 0}},
-    mg_iw6_maul = {att_iw5_hybrid = {0.5, 0}},
-    mg_iw6_maverick = {att_iw5_hybrid = {0.7, 0}},
-    mg_iw6_maverick_a2 = {att_iw5_hybrid = {0.7, 0}},
-    mg_iw6_microtar = {att_iw5_hybrid = {0.7, 0}},
-    mg_iw6_mk14 = {att_iw3_acog = {0.6, 0}, att_iw4_acog = {0.8, 0}, att_iw5_acog = {0.8, 0},
+    mwc_iw6_kriss = {att_iw5_hybrid = {0.7, 0}},
+    mwc_iw6_l115 = {att_iw5_hybrid = {0.3, 0}},
+    mwc_iw6_m27 = {att_iw5_hybrid = {0.7, 0}},
+    mwc_iw6_magnum = {att_iw5_hybrid = false, att_iw5_hamr = {0.4, 0}},
+    mwc_iw6_maul = {att_iw5_hybrid = {0.5, 0}},
+    mwc_iw6_maverick = {att_iw5_hybrid = {0.7, 0}},
+    mwc_iw6_maverick_a2 = {att_iw5_hybrid = {0.7, 0}},
+    mwc_iw6_microtar = {att_iw5_hybrid = {0.7, 0}},
+    mwc_iw6_mk14 = {att_iw3_acog = {0.6, 0}, att_iw4_acog = {0.8, 0}, att_iw5_acog = {0.8, 0},
         att_iw4_thermal = {1.15, 0}, att_iw5_thermal = {1.45, 0}, att_iw5_hamr = {0.9, 0}, att_iw5_hybrid = {1.9, 0}},
-    mg_iw6_mk32 = {att_iw5_hybrid = false},
-    mg_iw6_msbs = {att_iw5_hybrid = {0.7, 0}},
-    mg_iw6_mts255 = {att_iw5_hybrid = {1.8, 0}, att_iw5_hamr = {0.6, 0}},
-    mg_iw6_pdw = {att_iw5_hybrid = {0.3, 0}},
-    mg_iw6_pdw_gold = {att_iw5_hybrid = {0.3, 0}},
-    mg_iw6_pp19 = {att_iw5_hybrid = {0.8, 0}},
-    mg_iw6_r5rgp = {att_iw5_hybrid = {0.8, 0}},
-    mg_iw6_ripper = {att_iw4_thermal = {0.3, 0}, att_iw5_thermal = {0.5, 0}, att_iw5_hybrid = {0.4, 0}},
-    mg_iw6_sc2010 = {att_iw5_hybrid = {1.3, 0}, att_iw5_hamr = {0.5, 0}},
-    mg_iw6_svu = {att_iw5_hybrid = false},
-    mg_iw6_usr = {att_iw5_hybrid = {0.8, 0}},
-    mg_iw6_uts15 = {att_iw5_hybrid = {0.6, 0}},
-    mg_iw6_vepr = {att_iw5_hybrid = {0.8, 0}},
-    mg_iw6_vks = {att_iw5_hybrid = {0.7, 0}}
+    mwc_iw6_mk32 = {att_iw5_hybrid = false},
+    mwc_iw6_msbs = {att_iw5_hybrid = {0.7, 0}},
+    mwc_iw6_mts255 = {att_iw5_hybrid = {1.8, 0}, att_iw5_hamr = {0.6, 0}},
+    mwc_iw6_pdw = {att_iw5_hybrid = {0.3, 0}},
+    mwc_iw6_pdw_gold = {att_iw5_hybrid = {0.3, 0}},
+    mwc_iw6_pp19 = {att_iw5_hybrid = {0.8, 0}},
+    mwc_iw6_r5rgp = {att_iw5_hybrid = {0.8, 0}},
+    mwc_iw6_ripper = {att_iw4_thermal = {0.3, 0}, att_iw5_thermal = {0.5, 0}, att_iw5_hybrid = {0.4, 0}},
+    mwc_iw6_sc2010 = {att_iw5_hybrid = {1.3, 0}, att_iw5_hamr = {0.5, 0}},
+    mwc_iw6_svu = {att_iw5_hybrid = false},
+    mwc_iw6_usr = {att_iw5_hybrid = {0.8, 0}},
+    mwc_iw6_uts15 = {att_iw5_hybrid = {0.6, 0}},
+    mwc_iw6_vepr = {att_iw5_hybrid = {0.8, 0}},
+    mwc_iw6_vks = {att_iw5_hybrid = {0.7, 0}}
 }
 
 local function wireSingleGhostsWeapon(cls, weapon, refReflex)
-    local isGhosts = weapon.SourceGame == "iw6" or string.find(cls, "^mg_iw6_") ~= nil
+    local isGhosts = weapon.SourceGame == "iw6" or string.find(cls, "^mwc_iw6_") ~= nil
     if not isGhosts then return end
     local mounts = weapon.UniversalSightMounts
     local slot1 = weapon.Customization and weapon.Customization[1]

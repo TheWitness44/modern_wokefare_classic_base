@@ -1,7 +1,7 @@
 AddCSLuaFile()
 
-EFFECT.Model = Model("models/viper/mw/shells/fx_pistol_shell_lod0.mdl")
-EFFECT.Scale = 0.75
+EFFECT.Model = Model("models/mwc/shells/iw4/fx_pistol_shell.mdl")
+EFFECT.Scale = 0.67
 EFFECT.Force = 100
 EFFECT.Offset = Vector()
 EFFECT.Sounds = {

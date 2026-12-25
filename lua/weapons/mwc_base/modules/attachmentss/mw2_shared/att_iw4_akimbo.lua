@@ -1,5 +1,5 @@
 -- MW2's Akimbo (PERKS_AKIMBO, PERKS_DESC_AKIMBO): a second gun in the left hand, fired on the aim button, with its own
--- magazine and no aiming down sights. The gun does the work (mg_beretta/akimbo.lua); this turns it on with what MW2's
+-- magazine and no aiming down sights. The gun does the work (mwc_beretta/akimbo.lua); this turns it on with what MW2's
 -- <weapon>_akimbo_mp file changes, which the gun lists in SWEP.AkimboStats as that file's values. The hip spread and
 -- the reserve go in as their ratio to the single gun's (its stored SWEP), so other attachments' scaling holds; the
 -- crouched and prone weapon offsets are the akimbo file's own. The akimbo shot is set by the gun (UpdateAkimbo).

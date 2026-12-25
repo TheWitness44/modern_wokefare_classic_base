@@ -1,6 +1,6 @@
 ATTACHMENT.Name = "Attachment"
 ATTACHMENT.Category = "Attachments"
-ATTACHMENT.Icon = Material("mg/genericattachment")
+ATTACHMENT.Icon = Material("mwc/ui/customize/genericattachment")
 ATTACHMENT.RenderOverride = false
 ATTACHMENT.ShowOnWorldModel = true
 function ATTACHMENT:Render(weapon)

@@ -54,4 +54,88 @@ local function migrate()
     file.Write(marker, moved .. " settings carried over from mgbase_* on " .. os.date("%Y-%m-%d"))
 end
 
-hook.Add("InitPostEntity", "MWC_SettingsMigration", migrate)
+local function mapRenamedClass(cls)
+    if not isstring(cls) or not string.StartWith(cls, "mg_") then return nil end
+    local renamed = "mwc_" .. string.sub(cls, 4)
+    if weapons.GetStored(renamed) ~= nil then
+        return renamed
+    end
+    return nil
+end
+
+local function migrateJsonMapKeys(path, globalTbl)
+    if not file.Exists(path, "DATA") then return 0 end
+    local data = util.JSONToTable(file.Read(path, "DATA") or "")
+    if not istable(data) then return 0 end
+
+    local moves = {}
+    for cls, val in pairs(data) do
+        local renamed = mapRenamedClass(cls)
+        if renamed ~= nil then
+            moves[#moves + 1] = {old = cls, new = renamed, val = val}
+        end
+    end
+    if #moves == 0 then return 0 end
+
+    for i = 1, #moves do
+        local m = moves[i]
+        if data[m.new] == nil then
+            data[m.new] = m.val
+        end
+        data[m.old] = nil
+        if istable(globalTbl) then
+            if globalTbl[m.new] == nil then
+                globalTbl[m.new] = m.val
+            end
+            globalTbl[m.old] = nil
+        end
+    end
+
+    file.Write(path, util.TableToJSON(data, true))
+    return #moves
+end
+
+local function migrateClassNames()
+    local marker = "mwc/migrated_mg_to_mwc_classes_" .. (SERVER and "server" or "client") .. ".txt"
+    if file.Exists(marker, "DATA") then return end
+
+    local moved = 0
+    if SERVER then
+        local cv = GetConVar("mwc_sv_npc_weapon_class")
+        local renamed = cv and mapRenamedClass(cv:GetString()) or nil
+        if renamed ~= nil then
+            cv:SetString(renamed)
+            moved = moved + 1
+        end
+    else
+        moved = moved + migrateJsonMapKeys("mwc/favorites.json", rawget(_G, "MWC_FAVORITES"))
+        moved = moved + migrateJsonMapKeys("mwc/selected_presets.json", rawget(_G, "MWC_SELECTED_PRESETS"))
+        moved = moved + migrateJsonMapKeys("mwc/saved_attachments.json", rawget(_G, "MWC_SAVED_ATTACHMENTS"))
+
+        local presets = rawget(_G, "MWC_PRESETS")
+        for _, name in ipairs(file.Find("mwc/presets/*.json", "DATA") or {}) do
+            local path = "mwc/presets/" .. name
+            local preset = util.JSONToTable(file.Read(path, "DATA") or "")
+            if istable(preset) then
+                local renamed = mapRenamedClass(preset.SWEP)
+                if renamed ~= nil then
+                    preset.SWEP = renamed
+                    file.Write(path, util.TableToJSON(preset, true))
+                    local id = string.StripExtension(name)
+                    if istable(presets) and istable(presets[id]) then
+                        presets[id].SWEP = renamed
+                    end
+                    moved = moved + 1
+                end
+            end
+        end
+    end
+
+    file.CreateDir("mwc")
+    file.Write(marker, moved .. " weapon class references carried over from mg_* to mwc_* on " .. os.date("%Y-%m-%d"))
+end
+
+hook.Add("InitPostEntity", "MWC_SettingsMigration", function()
+    migrate()
+    migrateClassNames()
+end)

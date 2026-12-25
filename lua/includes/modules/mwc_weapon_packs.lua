@@ -40,18 +40,18 @@ local function computeMask()
 end
 
 local CLASS_OVERRIDES = {
-    mg_iw7_fists = "mw2"
+    mwc_iw7_fists = "mw2"
 }
 
 local CLASS_PREFIXES = {
-    {"mg_iw3_", "cod4"},
-    {"mg_t4_", "waw"},
-    {"mg_iw5_", "mw3"},
-    {"mg_mk14", "mw3"},
-    {"mg_iw6_", "ghosts"},
-    {"mg_iw7_", "iw"},
-    {"mg_bo2_", "bo2"},
-    {"mg_bo4_", "bo4"}
+    {"mwc_iw3_", "cod4"},
+    {"mwc_t4_", "waw"},
+    {"mwc_iw5_", "mw3"},
+    {"mwc_mk14", "mw3"},
+    {"mwc_iw6_", "ghosts"},
+    {"mwc_iw7_", "iw"},
+    {"mwc_bo2_", "bo2"},
+    {"mwc_bo4_", "bo4"}
 }
 
 local MODEL_MARKERS = {

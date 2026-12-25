@@ -10,7 +10,7 @@ local DIRECT_SIGHT_RANGE_SQR = 1600 * 1600
 local BUDDY_ALERT_RANGE_SQR = 450 * 450
 
 local INTEGRATED_CLASSES = {
-    mg_iw6_honeybadger = true
+    mwc_iw6_honeybadger = true
 }
 
 local function isIntegratedSilencer(weapon)

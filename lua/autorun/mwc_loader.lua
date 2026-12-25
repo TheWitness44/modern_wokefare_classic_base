@@ -80,7 +80,7 @@ end
 
 if mwbInstalled then
     -- Stock MWB is co-installed: prevent its MW19_PreRegisterSWEP from stripping MWC attachments
-    -- out of mwc_base SWEPs (stock MWB checks MW_ATTS on every SWEP with Customization).
+    -- out of mwc_base SWEPs (MWB guns stay with MWB, MWC guns stay with MWC).
     local wrappedMWBFn
     local function wrapMWBHook()
         local tbl = hook.GetTable().PreRegisterSWEP
@@ -95,12 +95,6 @@ if mwbInstalled then
     end
     wrapMWBHook()
     hook.Add("MW19_OnAssetsLoaded", "MWC_WrapMWBPreRegister", wrapMWBHook)
-else
-    -- Standalone MWC (no stock MWB): alias legacy MWBase globals so third-party MWBase guns still work.
-    if MW_ATTS == nil then MW_ATTS = MWC_ATTS end
-    if MW_ATT_INJECTORS == nil then MW_ATT_INJECTORS = MWC_ATT_INJECTORS end
-    if mw_utils == nil then mw_utils = mwc_utils end
-    if GetAttachmentBaseClass == nil then GetAttachmentBaseClass = MWC_GetAttachmentBaseClass end
 end
 
 hook.Add("PreRegisterSWEP", "MWC_PreRegisterSWEP", function(swep, class)

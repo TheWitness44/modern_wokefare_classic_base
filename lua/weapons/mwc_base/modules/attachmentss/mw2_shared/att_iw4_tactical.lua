@@ -1,5 +1,5 @@
 -- MW2's Tactical Knife (MPUI_TACTICAL, PERKS_DESC_TACTICAL): a knife in the left hand under the pistol, with the
--- gun's own clips and melee (MW2's <weapon>_tactical_mp). The gun does the work (mg_beretta: its Tactical_* set, ADS set
+-- gun's own clips and melee (MW2's <weapon>_tactical_mp). The gun does the work (mwc_beretta: its Tactical_* set, ADS set
 -- and knife bodygroup); this turns it on with what the gun lists in SWEP.TacticalStats: the knife hand's sight line,
 -- and the melee mwc_quick_knife plays as the gun's own (SWEP.QuickKnifeOwn).
 ATTACHMENT.Base = "att_iw4_none_akimbo"
