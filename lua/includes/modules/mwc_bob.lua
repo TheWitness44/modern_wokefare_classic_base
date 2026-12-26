@@ -38,6 +38,9 @@ local BOBMOVE = {
 
 -- {horizontal, vertical} amplitude per unit of speed
 local GUN_AMPS = {prone = {0.02, 0.005}, crouch = {0.045, 0.025}, sprint = {0.02, 0.014}, stand = {0.055, 0.025}}
+-- World at War's sprint (SWEP.T4Sprint; t4sp 0x465A30): the same waveforms unscaled, on the view's sprint amplitudes
+-- times the gun's own sprintBob, which the roll ignores. A WaW sprint never passes 1.5 times its 190 run.
+local T4_AMP_MAX, T4_SPRINT_SPEED = 10, 285
 local VIEW_AMPS = {prone = {0.02, 0.005}, crouch = {0.0075, 0.0075}, sprint = {0.02, 0.014}, stand = {0.007, 0.007}}
 
 local function stanceOf(ply)
@@ -76,7 +79,9 @@ local function cycleRate(ply, weapon, stance, sprinting, speed)
     -- the fraction of the current top speed, as Ghosts does
     local maxSpeed = sprinting and ply:GetRunSpeed() or ply:GetWalkSpeed()
     if stance ~= "stand" then maxSpeed = maxSpeed * ply:GetCrouchedWalkSpeed() end
-    return math.min(speed / math.max(maxSpeed, 1), 1) * bobmove * 1000 * CADENCE_SCALE
+    -- a WaW sprint strides at the gun's own sprintScale (t4sp 0x417B40)
+    local cadence = sprinting and weapon.T4Sprint ~= nil and weapon.T4Sprint.Scale or CADENCE_SCALE
+    return math.min(speed / math.max(maxSpeed, 1), 1) * bobmove * 1000 * cadence
 end
 
 local function vertical(cycle, amp)
@@ -103,6 +108,17 @@ function GunAngles(stance, sprinting, cycle, speed, ads)
     local yaw = -math.sin(c) * math.min(base * horizontal, AMP_MAX)
     local roll = math.min(math.sin(c - ROLL_PHASE) * math.min(base * 1.5 * horizontal, AMP_MAX), 0)
     return pitch * GUN_PITCH_SCALE, yaw * GUN_YAW_SCALE, roll * GUN_ROLL_SCALE
+end
+
+-- A WaW gun's sprint bob, in GunAngles' axes
+function T4SprintAngles(sprint, cycle, speed)
+    local c = toRadians(cycle) + GUN_PHASE
+    local base = math.min(speed, T4_SPRINT_SPEED) * GUN_BASE
+    local horizontal, vert = base * VIEW_AMPS.sprint[1], base * VIEW_AMPS.sprint[2]
+    local pitch = -vertical(c, math.min(vert * sprint.BobV, T4_AMP_MAX))
+    local yaw = -math.sin(c) * math.min(horizontal * sprint.BobH, T4_AMP_MAX)
+    local roll = math.min(math.sin(c - ROLL_PHASE) * math.min(horizontal * 1.5, T4_AMP_MAX), 0)
+    return pitch, yaw, roll
 end
 
 local function viewAnglesXY(cycle, vert, horizontal)

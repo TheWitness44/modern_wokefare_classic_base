@@ -219,6 +219,8 @@ local BOB_SPEED_SMOOTH = 12 -- /s: jumps and landings ease the amplitude instead
 
 ENT.m_BobSpeed = 0
 
+ENT.m_T4SprintBob = Angle()
+
 local function moveBob(vm, w, p, onGround, vel, rft, pos, ang)
     if not w.ProceduralMoveBob or not IsValid(p) then return end
 
@@ -227,10 +229,21 @@ local function moveBob(vm, w, p, onGround, vel, rft, pos, ang)
     vm.m_BobSpeed = safeLerp(BOB_SPEED_SMOOTH * ft, vm.m_BobSpeed, speed)
     if vm.m_BobSpeed < 0.001 then
         vm.m_BobSpeed = 0
+        vm.m_T4SprintBob:SetUnpacked(0, 0, 0)
         return
     end
 
-    local pitch, yaw, roll = mwc_bob.GunAngles(stance, sprinting, mwc_bob.ReadCycle(w), vm.m_BobSpeed, vm.m_AimDelta)
+    local cycle = mwc_bob.ReadCycle(w)
+    local pitch, yaw, roll = mwc_bob.GunAngles(stance, sprinting, cycle, vm.m_BobSpeed, vm.m_AimDelta)
+    --fork: World at War's own sprint bob, as far as its sprint pose is in (mwc_iwmotion)
+    local blend = w.T4Sprint ~= nil and vm.m_T4SprintBlend or 0
+    if blend > 0 then
+        local p4, y4, r4 = mwc_bob.T4SprintAngles(w.T4Sprint, cycle, vm.m_BobSpeed)
+        vm.m_T4SprintBob:SetUnpacked(p4 * blend, y4 * blend, r4 * blend)
+        pitch, yaw, roll = lerp(blend, pitch, p4), lerp(blend, yaw, y4), lerp(blend, roll, r4)
+    else
+        vm.m_T4SprintBob:SetUnpacked(0, 0, 0)
+    end
     -- 6x+ optics cut it at ADS like the aim bob
     local scale = lerp(vm.m_AimDelta, 1, mwc_bob.ZoomScale(w))
     -- Ghosts' weapon pitch is nose-down and cAng's nose-up; yaw (left) and roll (clockwise) already agree
@@ -789,12 +802,12 @@ function ENT:CalcViewModelView(pos, ang)
     --with the projection-corrected sway below instead
     local scopedWeight = mwc_scopes.PresentationWeight(w)
     local cameraSway = sight and sight.Optic and sight.Optic.CameraSway
-    --a dual render scope's sway is all on the camera, and the gun turns with it to hold its place on screen (a 2D
-    --overlay scope's too: mwc_scopes)
-    local dualRender = mwc_scopes.IsDualRender(sight) or scope2D
-    self.m_CamSwayLock = self.m_AimDelta * ((cameraSway or dualRender) and 1 or scopedWeight)
+    --a dual render scope's sway is all on the camera, and the gun turns with it to hold its place on screen (a
+    --fullscreen overlay's too: mwc_scopes)
+    local swaysView = mwc_scopes.CameraCarriesSway(w)
+    self.m_CamSwayLock = self.m_AimDelta * ((cameraSway or swaysView) and 1 or scopedWeight)
     -- follow the camera's breathing, which carries no roll (mg_base CalcView)
-    local camBreath = dualRender and mwc_scopes.CameraBreathScale(w) or (1 - scopedWeight) * (1 - self.m_CamSwayLock)
+    local camBreath = swaysView and mwc_scopes.CameraBreathScale(w) or (1 - scopedWeight) * (1 - self.m_CamSwayLock)
     local lb = w.Camera.LerpBreathing
     ang.p = ang.p + lb.p * camBreath
     ang.y = ang.y + lb.y * camBreath
@@ -812,8 +825,12 @@ function ENT:CalcViewModelView(pos, ang)
     mwc_iwmotion.Apply(self, w, cPos, cAng, p, vel, pEye.y, rft)
 
     if rft <= (1 / 14) then
-        addLocalOffset(pos, ang, cPos.x, cPos.y, cPos.z)
-        rotatePYR(ang, cAng.p, cAng.y, cAng.r)
+        if w.T4Sprint ~= nil then
+            mwc_iwmotion.ComposeT4(self, pos, ang, cPos, cAng)
+        else
+            addLocalOffset(pos, ang, cPos.x, cPos.y, cPos.z)
+            rotatePYR(ang, cAng.p, cAng.y, cAng.r)
+        end
     end
 
     --we calculate offsets at the end so movements are aligned to original axis

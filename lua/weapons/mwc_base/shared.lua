@@ -328,6 +328,8 @@ SWEP.CrouchVector = Vector(-1, -1, -1)
 --fork: the movement speed stat (mwc_weapon_movespeed). It has to exist here: BuildCustomizedGun's reset only restores
 --keys the stored table has, so a runtime-only field would compound with every attachment rebuild.
 SWEP.MoveSpeedMultiplier = 1
+--fork: the nation of a WaW scope's fullscreen overlay (mwc_scopes, HasOwnOverlay), or false without one
+SWEP.T4ScopeOverlay = false
 SWEP.FlinchMultiplier = 1
 SWEP.MeleeSpeedMultiplier = 1
 

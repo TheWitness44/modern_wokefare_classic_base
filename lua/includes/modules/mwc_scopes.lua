@@ -90,6 +90,12 @@ function IsLensOpen(weapon, sight)
     return LensAlpha(weapon, sight) > 0
 end
 
+-- Whether the weapon itself draws a fullscreen overlay when aimed, whatever the client's 2D scopes setting: MW2 and MW3's
+-- Javelins and the XM25 (SWEP.IW4AdsOverlay), and WaW's scopes (SWEP.T4ScopeOverlay, the reticle's nation)
+function HasOwnOverlay(weapon)
+    return weapon.IW4AdsOverlay == true or isstring(weapon.T4ScopeOverlay)
+end
+
 -- Sight kick
 --
 -- At full ADS the bullets follow the sight through recoil. The client measures how far the viewmodel's kick has moved
@@ -159,11 +165,15 @@ function PresentationWeight(weapon)
     return weapon.m_ScopePresentation or (isScopeMode(weapon) and 1 or 0)
 end
 
--- A dual render scope leaves the whole sway on the camera, as Ghosts does (see Dual render), and a 2D overlay scope as
--- MW2 does (see 2D overlays)
-function CameraBreathScale(weapon)
+-- A dual render scope leaves the whole sway on the camera, as Ghosts does (see Dual render), and a fullscreen overlay as
+-- MW2 and WaW (t4sp 0x45F4F0) do: it stays in the middle of the screen, so only the view can show where the shot goes
+function CameraCarriesSway(weapon)
     local sight = weapon:GetSight()
-    if IsDualRender(sight) or Is2DSight(sight) then return 1 end
+    return IsDualRender(sight) or Is2DSight(sight) or HasOwnOverlay(weapon)
+end
+
+function CameraBreathScale(weapon)
+    if CameraCarriesSway(weapon) then return 1 end
     return 1 - PresentationWeight(weapon) * weapon:GetAimDelta()
 end
 
@@ -186,8 +196,7 @@ function ApplyViewModelSway(vm, pos, ang, eyePos, eyeAng)
     local lb = w.Camera.LerpBreathing
     local bp, by, br = lb.p * weight, lb.y * weight, lb.r * weight
     if math.abs(bp) < 1e-6 and math.abs(by) < 1e-6 and math.abs(br) < 1e-6 then return end
-    local sight = w:GetSight()
-    if IsDualRender(sight) or Is2DSight(sight) then return end
+    if CameraCarriesSway(w) then return end
     local ratio = math.tan(math.rad(w.ViewModelFOV * 0.5)) / math.tan(math.rad(w.Camera.Fov * 0.5))
     -- roll (the weapon idle curve) turns the gun about the sight line, which no FOV changes
     local sp = math.deg(math.atan(math.tan(math.rad(bp)) * ratio))

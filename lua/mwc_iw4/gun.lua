@@ -78,11 +78,21 @@ function SWEP:CanAim()
     return BaseClass().CanAim(self)
 end
 
+-- Whether the gun is in its underbarrel's clips, the raise and the putaway included (UsingUnderbarrel covers neither)
+local function inUnderbarrelClips(weapon)
+    if weapon:HasFlag("UsingUnderbarrel") then return true end
+    local vm = weapon:GetViewModel()
+    return IsValid(vm) and isstring(vm.m_LastSequenceIndex) and string.StartWith(vm.m_LastSequenceIndex, "Underbarrel_")
+end
+
 -- The ADS clip set: an optic's (mg_base's choice by the sight), else the one of an attachment that swaps the gun's
--- clips where MW2 gives it its own raise (the tactical knife's knife hand, a grip's), else the gun's own
+-- clips where its game gives it its own raise (the tactical knife's knife hand, a grip's, WaW's scopes, which are part
+-- of the gun and carry no reticle to be a sight by), else the gun's own. WaW's rifle grenade has its clips made for the
+-- plain rifle, so there the scope's set is left out.
 function SWEP:GetAdsMotion()
-    local sight = self:GetSight()
-    if self.m_CachedAdsMotionSight == sight and self.m_CachedAdsMotionValid then
+    local sight, underbarrel = self:GetSight(), inUnderbarrelClips(self)
+    if self.m_CachedAdsMotionValid and self.m_CachedAdsMotionSight == sight
+        and self.m_CachedAdsMotionUnderbarrel == underbarrel then
         return self.m_CachedAdsMotion
     end
 
@@ -90,8 +100,8 @@ function SWEP:GetAdsMotion()
     local motions = self.AdsMotions
     if motions ~= nil and sight == nil then
         for _, attachment in pairs(self:GetAllAttachmentsInUse()) do
-            local own = IW4_ATTACHMENTS[attachment.ClassName]
-            if own and motions[own] then
+            local own = IW4_ATTACHMENTS[attachment.ClassName] or attachment.AdsMotion
+            if own and motions[own] and not (underbarrel and attachment.Category == "Sights") then
                 result = motions[own]
                 break
             end
@@ -102,6 +112,7 @@ function SWEP:GetAdsMotion()
     end
 
     self.m_CachedAdsMotionSight = sight
+    self.m_CachedAdsMotionUnderbarrel = underbarrel
     self.m_CachedAdsMotionValid = true
     self.m_CachedAdsMotion = result
     return result

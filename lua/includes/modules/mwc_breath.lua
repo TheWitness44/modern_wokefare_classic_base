@@ -13,10 +13,10 @@
 -- - The idle clock runs while aiming, at the gun's idle speed eased from hip to aimed by the ADS fraction. On a scope it
 --   runs at the breath scale, and Ghosts ticks it a second time at the damped scale (above 1, half the excess); other
 --   sights run it at the damped scale. So holding breath stops it and a gasp speeds it up.
--- - A scope (an overlay sight; here a 3x+ optic, as in mwc_scopes) sways the view, pitch sin(t) and yaw sin(0.7t), by
---   the idle amount x the ADS fraction x the breath scale. Other sights sway the gun with the weapon idle, pitch sin(t),
---   yaw sin(0.7t) and roll sin(0.5t), by the aimed amount x the damped scale. Here the aim carries both, so the bullets
---   stay on the sights, and mg_viewmodel's hip idle carries the hip amount.
+-- - A scope (an overlay sight; here a 3x+ optic or a weapon's own overlay, as in mwc_scopes) sways the view, pitch
+--   sin(t) and yaw sin(0.7t), by the idle amount x the ADS fraction x the breath scale. Other sights sway the gun with
+--   the weapon idle, pitch sin(t), yaw sin(0.7t) and roll sin(0.5t), by the aimed amount x the damped scale. Here the
+--   aim carries both, so the bullets stay on the sights, and mg_viewmodel's hip idle carries the hip amount.
 -- - The amount is 0.01 degrees a unit. MW2 eases it from the hip amount to the aimed one by the ADS fraction. Ghosts
 --   holds it at 0 until full ADS, then ramps the aimed amount in over adsIdleLerpTime after adsIdleLerpStartTime.
 -- - Crouched or prone it takes the gun's idleCrouchFactor or idleProneFactor, eased at 0.5 a second.
@@ -202,7 +202,7 @@ if SERVER then
         end
         local breath = updateBreath(ply, weapon, wantHold)
         local scale, aim = breath.scale, weapon:GetAimDelta()
-        local scoped = mwc_scopes.IsEnabled(weapon:GetSight())
+        local scoped = mwc_scopes.IsEnabled(weapon:GetSight()) or mwc_scopes.HasOwnOverlay(weapon)
 
         local rate = 0
         if aim > 0 then
