@@ -23,6 +23,11 @@ end
 function task:Think(weapon)
     if (CurTime() > weapon:GetNextPrimaryFire()) then
         weapon:AddFlag("UsingUnderbarrel")
+        --fork: WaW's rifle grenade is loaded by fitting it, so one taken off spent goes back on ready to fire
+        if (weapon.Secondary.LoadedByFitting and weapon:Clip2() <= 0 and weapon:Ammo2() > 0) then
+            weapon:SetClip2(1)
+            weapon:GetOwner():SetAmmo(weapon:Ammo2() - 1, weapon:GetSecondaryAmmoType())
+        end
         return true
     end
 

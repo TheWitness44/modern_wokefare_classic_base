@@ -43,6 +43,9 @@ local EMPTY = {Draw = "Draw_Empty", Equip = "Draw_Empty", Draw_Quick = "Draw_Emp
 local AIMED = {Fire = "Fire_Ads", Fire_Last = "Fire_Last_Ads", Rechamber = "Rechamber_Ads"}
 local UNDERBARREL_QUICK = {Draw_Quick = "Underbarrel_Draw_Quick", Holster_Quick = "Underbarrel_Holster_Quick"}
 local UNDERBARREL_EMPTY = {
+    Underbarrel_Idle = "Underbarrel_Idle_Empty", Underbarrel_Off = "Underbarrel_Off_Empty",
+    Underbarrel_Sprint_In = "Underbarrel_Sprint_In_Empty", Underbarrel_Sprint_Loop = "Underbarrel_Sprint_Loop_Empty",
+    Underbarrel_Sprint_Out = "Underbarrel_Sprint_Out_Empty",
     Underbarrel_Draw = "Underbarrel_Draw_Empty", Underbarrel_Draw_Quick = "Underbarrel_Draw_Empty",
     Underbarrel_Holster = "Underbarrel_Holster_Empty", Underbarrel_Holster_Quick = "Underbarrel_Holster_Quick_Empty"
 }

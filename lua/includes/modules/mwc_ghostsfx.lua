@@ -1180,11 +1180,12 @@ function PlayShell(name, pos, ang, view, source)
     end
 
     local fwd, right, up = spawnAng:Forward(), spawnAng:Right(), spawnAng:Up()
+    local speedScale = IsValid(source) and source.EjectSpeedScale or 1
     for i = 1, #specs do
         local spec = specs[i]
-        local spd = spec.speedMin + random() * (spec.speedMax - spec.speedMin)
-        local side = (random() - 0.5) * 28
-        local lift = spec.upMin + random() * (spec.upMax - spec.upMin)
+        local spd = (spec.speedMin + random() * (spec.speedMax - spec.speedMin)) * speedScale
+        local side = (random() - 0.5) * 28 * speedScale
+        local lift = (spec.upMin + random() * (spec.upMax - spec.upMin)) * speedScale
         local vel = Vector(
             baseVel.x + fwd.x * spd + right.x * side + up.x * lift,
             baseVel.y + fwd.y * spd + right.y * side + up.y * lift,

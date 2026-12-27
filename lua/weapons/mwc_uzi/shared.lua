@@ -210,6 +210,8 @@ SWEP.IW4Parts = {
 
 SWEP.Shell = "mwc_shelleject_9mm"
 SWEP.ShellEject = {View = "iw4:shellejects/pistol_view", World = "iw4:shellejects/pistol"}
+SWEP.EjectPoints = {eject = Vector(0.8, -0.35, 2.55)}
+SWEP.EjectAngles = {eject = Angle(-52, -90, 0)}
 
 SWEP.ProceduralMoveBob = true
 SWEP.ProceduralIdleSway = true

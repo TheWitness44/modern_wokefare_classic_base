@@ -686,12 +686,24 @@ function SWEP:DoEjection(attName)
             origin, angles = movedPos, movedAng
         end
     end
-    local point = self.EjectPoints && self.EjectPoints[attName]
-    local gunBone = point && vm:LookupBone("j_gun")
-    local gun = gunBone && vm:GetBoneMatrix(gunBone)
+    --fork: SWEP.EjectPoints[attName] and SWEP.EjectAngles[attName], in j_gun's frame (lgun_j_gun for akimbo
+    --eject_le), override the shell's spawn port and ejection direction where a model's tag_brass sits elsewhere or
+    --aims wrong.
+    local point = self.EjectPoints and (self.EjectPoints[attName] or (attName == "eject_le" and self.EjectPoints.eject))
+    local ejectAng = self.EjectAngles and (self.EjectAngles[attName] or (attName == "eject_le" and self.EjectAngles.eject))
+    if point or ejectAng then
+        local boneName = attName == "eject_le" and "lgun_j_gun" or "j_gun"
+        local gunBone = vm:LookupBone(boneName)
+        local gun = gunBone and gunBone >= 0 and vm:GetBoneMatrix(gunBone)
 
-    if (gun) then
-        origin = gun * point
+        if gun then
+            if point then
+                origin = gun * point
+            end
+            if ejectAng then
+                _, angles = LocalToWorld(vector_origin, ejectAng, vector_origin, gun:GetAngles())
+            end
+        end
     end
 
     --fork (USER 2026-10-19): the game's own shell eject effects, SWEP.ShellEject = {View = ..., World = ...}
@@ -788,7 +800,16 @@ function SWEP:PlayWorldShell(left)
         return
     end
 
-    if (self.MWCConverted ~= nil and self:PlayMWBaseShell(ent, att.Pos, att.Ang, false)) then
+    local worldAng = att.Ang
+    local ejectAng = self.EjectAngles and ((left and self.EjectAngles.eject_le) or self.EjectAngles.eject)
+    if ejectAng then
+        local gunBone = ent:LookupBone("j_gun")
+        local gun = gunBone and gunBone >= 0 and ent:GetBoneMatrix(gunBone)
+        local refAng = gun and gun:GetAngles() or ent:GetAngles()
+        _, worldAng = LocalToWorld(vector_origin, ejectAng, vector_origin, refAng)
+    end
+
+    if (self.MWCConverted ~= nil and self:PlayMWBaseShell(ent, att.Pos, worldAng, false)) then
         return
     end
 
@@ -796,7 +817,7 @@ function SWEP:PlayWorldShell(left)
         return
     end
 
-    mwc_ghostsfx.PlayShell(eject.World, att.Pos, att.Ang, false, self)
+    mwc_ghostsfx.PlayShell(eject.World, att.Pos, worldAng, false, self)
 end
 
 --muzzle flashes play the weapon's Ghosts muzzle effects (SWEP.GhostsMuzzleFX, see mwc_ghostsfx), its Infinite

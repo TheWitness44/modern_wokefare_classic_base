@@ -275,6 +275,8 @@ SWEP.IW4Scope = {
 
 SWEP.Shell = "mwc_shelleject_338"
 SWEP.ShellEject = {View = "iw4:shellejects/rifle_view", World = "iw4:shellejects/rifle"}
+SWEP.EjectPoints = {eject = Vector(-6.1, -0.95, 0.35)}
+SWEP.EjectAngles = {eject = Angle(-30, -90, 0)}
 
 SWEP.ProceduralMoveBob = true
 SWEP.ProceduralIdleSway = true
