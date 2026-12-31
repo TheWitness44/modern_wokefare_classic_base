@@ -130,6 +130,11 @@ function SWEP:LauncherAfterBuild()
     local canBeSet = task.CanBeSet
     function task:CanBeSet(weapon)
         if CurTime() < weapon:GetIW4FireBusy() then return false end
+        local adsFireOnly = weapon.AdsFireOnly
+        if adsFireOnly == nil then adsFireOnly = weapon.IW4Missile ~= nil end
+        if adsFireOnly and weapon:Clip1() > 0 and weapon:GetAimDelta() < 0.95 then
+            return false
+        end
         local lockon = weapon.IW4Lockon
         if lockon and lockon.Kind == "javelin" and not weapon.m_IW4ReleaseFire then
             -- While fully aimed, holding Left-Click primes ground lock and releasing fires once locked.

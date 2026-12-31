@@ -353,11 +353,35 @@ function ENT:SetPoseParameters()
     holdAmmoBelt(self, w)
 end
 
+--fork: the clip changes that come from the server or from a clip ending. SWEP:CalcView runs this before it places the
+--gun, since the offset can go with the clip (SWEP:GetAdsMotion): changed in Think, which comes after the view, a clip
+--was drawn for one frame with the last one's offset. Think runs it too, for a gun no view is drawn for.
+function ENT:AdvanceAnimation()
+    self:ReconcileServerAnims()
+
+    local w = self:GetOwner()
+    if self.m_LastSequenceIndex == "INIT" || !w:IsCarriedByLocalPlayer() || !IsValid(w:GetOwner())
+        || w != w:GetOwner():GetActiveWeapon() then
+        return
+    end
+
+    --we play idle a bit earlier if ads in
+    local targetCycle = self.m_LastSequenceIndex == "Ads_In" && 0.5 || 0.98
+    if self:GetCycle() < targetCycle then return end
+
+    local curAnim = w:GetAnimation(self.m_LastSequenceIndex)
+    if curAnim and curAnim.SettleAnimation and not w:HasFlag("Aiming") and not w:HasFlag("UsingUnderbarrel") and w:GetCurrentTask() == 0 then
+        self:PlayAnimation(curAnim.SettleAnimation, true)
+    else
+        playIdleAnimation(self, w:GetIdleAnimation())
+    end
+end
+
 function ENT:Think()
     local w = self:GetOwner()
     if !IsValid(w) then return end
     
-    self:ReconcileServerAnims()
+    self:AdvanceAnimation()
 
     if !w:IsCarriedByLocalPlayer() || !IsValid(w:GetOwner()) || w != w:GetOwner():GetActiveWeapon() then
         return
@@ -373,18 +397,6 @@ function ENT:Think()
         self.m_AimDeltaLerp = mwc_math.SafeLerp(30 * RealFrameTime(), self.m_AimDeltaLerp, w:GetAimDelta())
         
         self:SetPoseParameters()
-        
-        --we play idle a bit earlier if ads in
-        local targetCycle = self.m_LastSequenceIndex == "Ads_In" && 0.5 || 0.98
-
-        if (self:GetCycle() >= targetCycle) then
-            local curAnim = w:GetAnimation(self.m_LastSequenceIndex)
-            if curAnim and curAnim.SettleAnimation and not w:HasFlag("Aiming") and not w:HasFlag("UsingUnderbarrel") and w:GetCurrentTask() == 0 then
-                self:PlayAnimation(curAnim.SettleAnimation, true)
-            else
-                playIdleAnimation(self, w:GetIdleAnimation())
-            end
-        end 
 
         --states
         locomotion(self)

@@ -36,6 +36,7 @@ function SWEP:CalcView(ply, pos, ang, fov)
     local vm = self:GetViewModel()
     
     if IsValid(vm) and getCVInt("mwc_debug_vmrender", 1) >= 1 then
+        vm:AdvanceAnimation()
         scratchVPos:Set(pos)
         scratchVAng:Set(ang)
 

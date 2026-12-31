@@ -284,12 +284,26 @@ function SWEP:CanTrackEntity(ent)
     || ent.LVS --LVS
 end
 
-function SWEP:AdjustMouseSensitivity()
-    local mul = GetConVar("mwc_sensitivity_ads"):GetFloat()
+local cvSensitivityAds = CLIENT and GetConVar("mwc_sensitivity_ads") or nil
 
-    if self:GetAimModeDelta() < 0.9 then
-        mul = mul * self.Zoom.FovMultiplier
+function SWEP:AdjustMouseSensitivity()
+    if not cvSensitivityAds then
+        cvSensitivityAds = GetConVar("mwc_sensitivity_ads")
+    end
+    local mul = cvSensitivityAds and cvSensitivityAds:GetFloat() or 1
+    local zoom = self.Zoom.FovMultiplier
+    if self.Camera and self.Camera.GhostsNativeFOV then
+        zoom = self.Camera.GhostsNativeFOV / 65
     end
 
-	return Lerp(self:GetAimDelta(), 1, mul)
+    if self:GetAimModeDelta() < 0.9 then
+        mul = mul * zoom
+    end
+
+    local delta = self:GetZoomDelta()
+    if mwc_scopes ~= nil and mwc_scopes.UsesDualRender ~= nil and mwc_scopes.UsesDualRender(self) then
+        delta = mwc_scopes.DualBlend(self) ~= nil and 1 or 0
+    end
+
+    return Lerp(delta, 1, mul)
 end

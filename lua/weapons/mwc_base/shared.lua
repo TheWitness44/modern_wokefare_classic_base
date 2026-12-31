@@ -139,6 +139,18 @@ function clearBaseClass(t)
     end
 end
 
+--fork: a copy of an attachment, with the name and description it goes by on this gun (SWEP.AttachmentText[class] =
+--{Name = , Description = }, either may be left out)
+function SWEP:CopyAttachment(attachmentClass)
+    local att = table.Copy(self:GetStoredAttachment(attachmentClass))
+    local text = self.AttachmentText and self.AttachmentText[attachmentClass]
+    if (text) then
+        att.Name = text.Name or att.Name
+        att.Description = text.Description or att.Description
+    end
+    return att
+end
+
 function SWEP:GetStoredAttachment(ind)
     if (istable(ind)) then
         PrintTable(ind)
@@ -898,7 +910,7 @@ function SWEP:CreateAttachmentForUse(attachmentClass, custTable)
     --reload the attachment for developer
     mwc_utils.ReloadAttachment(attachmentClass)
     
-    local att = table.Copy(self:GetStoredAttachment(attachmentClass))
+    local att = self:CopyAttachment(attachmentClass)
     att.Slot = slot
     att.Index = 1
     
@@ -1104,6 +1116,7 @@ function SWEP:Equip(owner)
         end
         return
     end
+    self:AttachmentFunction("Equip")
     if (self.m_bDefaultReserveGiven) then return end
 
     timer.Simple(0, function()
@@ -1231,7 +1244,7 @@ function SWEP:OnRemove()
 end
 
 function SWEP:GetPrimaryDelay()
-    return 60 / self.Primary.RPM
+    return 60 / self.Primary.RPM * mwc_perks.FireScale(self:GetOwner())
 end
 
 function SWEP:GetTranslatedAnimIndex(seqIndex)
@@ -1270,7 +1283,7 @@ function SWEP:GetAnimLength(seqIndex, length)
     
     length = length || seq.Length
     
-    --fork: the owner's perks speed up the reloads and the sprint drop (mwc_perks)
+    --fork: the owner's perks speed up the reloads, the bolt and the sprint drop (mwc_perks)
     local pb = seq.Fps / 30 * mwc_perks.AnimRate(self, seqIndex)
     return length / pb
 end

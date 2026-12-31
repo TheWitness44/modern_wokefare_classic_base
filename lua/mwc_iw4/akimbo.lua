@@ -19,7 +19,7 @@ AddCSLuaFile()
 --   (0x475520). It also reloads a hand whose magazine is dry once that hand isn't firing or sprinting
 --   (mwc_autoreload, as for the right gun). The rounds go in at reloadAddTime (0x4749C0), and the hand is free at
 --   reloadTime, or reloadEmptyTime when its magazine is empty (0x474AE0); a segmented reload (the 1887's) loads a shell
---   a phase, as the right hand's (mwc_iw4/gun.lua). Sleight of Hand speeds both up (mwc_perks).
+--   a phase, as the right hand's (mwc_iw4/gun.lua). Sleight of Hand speeds both up, Double Tap the shots (mwc_perks).
 -- * A sprint sends both hands to the sprint raise (0x476C90). A weapon change or an offhand throw gives the left hand
 --   its drop timer (0x474D40, 0x477F10). Each of these ends a left reload, the sprint unless mg_base's sprint reloads
 --   are on (mwc_sv_sprintreloads, as for the right gun). The right hand's reload is mg_base's own Reload task.
@@ -257,14 +257,14 @@ local function fireLeft(self, owner)
     local clip = self:GetAkimboClip() - 1
     local rechamber = self.AkimboLeft.Rechamber
     local worked = rechamber ~= nil and clip > 0
-    local delay = self:GetPrimaryDelay()
+    local delay, fireScale = self:GetPrimaryDelay(), mwc_perks.FireScale(owner)
     local baseTime = leftAutoFire(self) and math.max(self:GetAkimboNextFire(), CurTime()) or CurTime()
-    local nextFire = baseTime + delay + (worked and rechamber.Gate or 0)
+    local nextFire = baseTime + delay + (worked and rechamber.Gate * fireScale or 0)
     local burst, fired = self.Primary.BurstRounds or 1, 0
     if burst > 1 then
         fired = self:GetAkimboBurst() + 1
         if fired >= burst or clip <= 0 then
-            nextFire = CurTime() + (self.Primary.BurstDelay or delay)
+            nextFire = CurTime() + (self.Primary.BurstDelay and self.Primary.BurstDelay * fireScale or delay)
             fired = 0
         end
     end
@@ -291,7 +291,7 @@ local function fireLeft(self, owner)
     self.m_AkimboLeftShot = nil
     mwc_ghostsfx.WeaponParticle(self, "MuzzleFlash", "muzzle_le", true)
     if worked then
-        playLeftMarks(self, rechamber.Marks, 1 / CLIP_FPS, delay, rechamber.Eject)
+        playLeftMarks(self, rechamber.Marks, fireScale / CLIP_FPS, delay, rechamber.Eject)
     elseif rechamber == nil and self.Shell then
         self:DoEjection("eject_le")
     end
@@ -402,7 +402,7 @@ end
 local function leftShotWorked(self, shotTime, delay)
     local rechamber = self.AkimboLeft.Rechamber
     return rechamber ~= nil and self:GetAkimboClip() > 0
-        and self:GetAkimboNextFire() - shotTime > delay + rechamber.Gate * 0.5
+        and self:GetAkimboNextFire() - shotTime > delay + rechamber.Gate * mwc_perks.FireScale(self:GetOwner()) * 0.5
 end
 
 -- The left hand's weapon state, named as the mg_base task the right hand would be running for it: its shot until the
@@ -500,7 +500,7 @@ local function leftShot(self, helper, left)
     local delay = self:GetPrimaryDelay()
     local worked = leftShotWorked(self, shotTime, delay)
     if worked and since >= delay then
-        local cycle = (since - delay) / (left.Rechamber.Frames / CLIP_FPS)
+        local cycle = (since - delay) / (left.Rechamber.Frames / CLIP_FPS * mwc_perks.FireScale(self:GetOwner()))
         if cycle < 1 then return left.Rechamber.Clip, cycle end
         return
     end

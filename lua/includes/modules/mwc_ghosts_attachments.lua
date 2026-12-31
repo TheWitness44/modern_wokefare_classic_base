@@ -766,7 +766,7 @@ local RAIL_SIGHTS = {
 -- Fitted as the scopes were (CoDTools/scope_fit), the height from the Ghosts tags that sit on their rails.
 local SIGHT_FITS = {
     c_iw6_mk14 = {att_ghosts_vmr = {0.5222, -0.0037}, att_ghosts_tracker = {0.863, -0.0037}},
-    c_iw6_svu = {att_ghosts_vmr = {-0.5578, -0.0203}},
+    c_iw6_svu = {att_ghosts_vmr = {-0.5578, -0.0203}, att_ghosts_tracker = false},
     c_iw6_g28 = {att_ghosts_vmr = {0.32, -0.0395}, att_ghosts_tracker = {0, -0.0786}},
     c_iw6_gm6 = {att_ghosts_reflex = {0, 0.112}, att_ghosts_eotech = {0, 0.0759}, att_ghosts_vmr = {0, 0.112},
         att_ghosts_tracker = {0, 0.112}},
@@ -784,8 +784,8 @@ local function addRailSights(weapon, viewmodel)
     local fits = SIGHT_FITS[viewmodel] or {}
     for _, sight in ipairs(RAIL_SIGHTS) do
         local name, family = sight[1], sight[2]
-        if not loaded(name) then continue end
         local fit = fits[name]
+        if not loaded(name) or fit == false then continue end
         local shift = fit and Vector(0, fit[1], fit[2]) or Vector()
         local own = weapon.UniversalSightMounts[name]
         local mount = copyMount(own or acog)

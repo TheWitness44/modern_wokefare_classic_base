@@ -936,7 +936,7 @@ local function openCategoryList(categoryName, weapon, buttonFrom)
         for i, attachmentClass in pairs(attachmentClasses) do
             if MWC_ATTS[attachmentClass] == nil then continue end
             
-            local att = table.Copy(weapon:GetStoredAttachment(attachmentClass))
+            local att = weapon:CopyAttachment(attachmentClass)
             att.Index = i
             local inUse = weapon:GetAttachmentInUseForSlot(slot)
             if att.Category == categoryName && isMenuAttachment(att, i) && (inUse == nil || inUse.ClassName != attachmentClass) then

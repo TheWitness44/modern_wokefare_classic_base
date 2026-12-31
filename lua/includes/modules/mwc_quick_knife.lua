@@ -1,6 +1,7 @@
 -- The classic pack's quick melee in place of MW Base's bash: every gun in the "Classic CoD" category, and any other
--- mg_base gun that sets SWEP.QuickKnife = true (false opts a gun out). The knife isn't a weapon. Two games' knives, by
--- the server's mwc_sv_quickmelee: Call of Duty: Ghosts' (0) or Modern Warfare 2's (1).
+-- mg_base gun that sets SWEP.QuickKnife = true (false opts a gun out). The knife isn't a weapon. The server's
+-- mwc_sv_quickmelee picks the game: Call of Duty: Ghosts' knife (0), Modern Warfare 2's (1), and World at War's
+-- KA-BAR (2) and Bowie Knife (3), which the World at War pack registers (RegisterStyle).
 --
 -- GHOSTS (iw6mp64_ship, IDA; meleeOverrideValues is false on MP guns, so engine defaults apply):
 --   start 0x140234A40        standing lunge target picks stab (MELEE_STAND_HIT) or crouched-victim stab
@@ -39,6 +40,20 @@
 --                            WEAPON_MELEE_END (15, during quickRaiseTime) — NOT during MELEE_FIRE (14).
 --   trace 0x54F780           from 10 units behind eye, 64 long, 9 rays to 10x10 box; 135 + rand % 5 damage (0x54FAA0),
 --                            EV_MELEE_BLOOD (53 -> 0x4B6A60) on tag_knife_fx, melee_knife_hit_shield on riot shields.
+--
+-- WORLD AT WAR (t4sp, IDA; the zombies guns' weapon files):
+--   target 0x4022D0/0x402660 the same aim list as MW2: nearest to the crosshair within 128, box overlapping the centre
+--                            320x240 of 640x480.
+--   start 0x403580/0x420E70  a target 64 or more away sets the charge: stab, contact at 150 ms, 1000 ms swing. Nearer, or
+--                            with no target: slash, contact at 50 ms, 500 ms swing. The clips are fitted to those times
+--                            (0x464080), and the quick raise follows.
+--   lunge 0x419FC0/0x413620  starts at sqrt(2 * 1200 * dist) along the target's yaw, in the air too, and slows by 1200 u/s
+--                            a second until it runs out, with forward held (0x41A350), so not below a run.
+--   view 0x4032C0            toward the target at 40x/s before contact only.
+--   trace 0x54F980           from the eye, 64 long: the centre ray, then the corners of a 20x20 box, then across that box's
+--                            top and bottom. The first thing hit is it, walls too.
+--   damage 0x54FF60          meleeDamage (150 on the zombies guns) + rand % 5. With the Bowie (specialty_altmelee)
+--                            perk_altMeleeDamage in its place, which Der Riese sets to 1000, and the Bowie's own clips.
 AddCSLuaFile()
 require("mwc_hitreg")
 require("mwc_perks")
@@ -47,11 +62,12 @@ require("mwc_iw7_melee")
 module("mwc_quick_knife", package.seeall)
 
 local styleConVar = CreateConVar("mwc_sv_quickmelee", "0", {FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY},
-    "The classic pack's quick melee: 0 Ghosts' knife, 1 Modern Warfare 2's knife.", 0, 1)
+    "The classic pack's quick melee: 0 Ghosts' knife, 1 Modern Warfare 2's knife, 2 World at War's knife, 3 World at " ..
+    "War's Bowie Knife. The last two need the World at War pack.", 0, 3)
 local insaneConVar = CreateConVar("mwc_sv_insane_commando_lunge", "0", {FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY},
     "Meme: with Commando, the quick melee teleports to whoever the crosshair is on, at any distance, and lunges.", 0, 1)
 
-STYLE_GHOSTS, STYLE_MW2 = 0, 1
+STYLE_GHOSTS, STYLE_MW2, STYLE_WAW, STYLE_WAW_BOWIE = 0, 1, 2, 3
 MODE_NONE, MODE_SWIPE, MODE_UPPER, MODE_LOWER = 0, 1, 2, 3
 RESULT_PENDING, RESULT_MISS, RESULT_HIT = 0, 1, 2
 
@@ -62,7 +78,10 @@ local TRACE_BACK = 10
 local FASTER_MELEE_SCALE = 0.65
 local SHIELD_CLASS = "mwc_iw4_riotshield"
 
+local SMALL_SWING = {["Submachine Guns"] = true, ["Pistols"] = true, ["Machine Pistols"] = true}
+
 local GHOSTS = {
+    Name = "Call of Duty: Ghosts",
     Model = "models/weapons/mwc/c_quick_knife_iw6.mdl",
     Damage = 135,
     SwipeTime = 0.8,
@@ -96,6 +115,7 @@ local GHOSTS = {
 }
 
 local MW2 = {
+    Name = "Modern Warfare 2",
     Model = "models/weapons/mwc/c_quick_knife_iw4.mdl",
     Damage = 135,
     SwipeDelay = 0.079,
@@ -114,10 +134,65 @@ local MW2 = {
     Anims = {
         slice = {Frames = 23},
         stab = {Frames = 35, Sounds = {{0, "mwc_iw4.melee.knife_stab"}}}
-    }
+    },
+    Sounds = {
+        Swing = "mwc_iw4.melee.swing_plr",
+        SwingSmall = "mwc_iw4.melee.swing_plr",
+        SwingOthers = "mwc_iw4.melee.swing_large",
+        SwingSmallOthers = "mwc_iw4.melee.swing_small",
+        HitBody = "mwc_iw4.melee.knife_hit_body",
+        HitOther = "mwc_iw4.melee.knife_hit_other"
+    },
+    SmallSwing = SMALL_SWING
+}
+
+-- World at War's rules, under each knife RegisterStyle adds
+local WAW = {
+    SwipeDelay = 0.05,
+    ChargeDelay = 0.15,
+    SwipeTime = 0.5,
+    ChargeTime = 1,
+    Range = 64,
+    Spread = 10,
+    TargetRange = 128,
+    MaxChargeDist = 255,
+    ChargeFriction = 1200,
+    ChargeRunSpeed = 190,
+    ChargeRunAccel = 1710,
+    ViewTurnRate = 40,
+    Region = 0.5
 }
 
 local STYLES = {[STYLE_GHOSTS] = GHOSTS, [STYLE_MW2] = MW2}
+
+-- A quick melee with World at War's rules, one of the server's choices: Name (the menu's), Model, Damage, Sounds and
+-- SmallSwing (as MW2's above) and Anims (slice and stab, each with Seq, the model's sequence, Frames at 30 fps, and
+-- Sounds at those frames). Any rule can be given too.
+function RegisterStyle(style, def)
+    STYLES[style] = setmetatable(def, {__index = WAW})
+end
+
+function Styles()
+    return STYLES
+end
+
+-- a client without the pack a style came with sees MW2's knife
+local function dataOf(style)
+    return STYLES[style] or MW2
+end
+
+-- The server's choice, or Ghosts' knife when the pack it came with isn't there. A shared MWC_QuickMeleeStyle hook can
+-- return another style in its place (a gamemode's own).
+local function chosenStyle()
+    local style = styleConVar:GetInt()
+    if not STYLES[style] then style = STYLE_GHOSTS end
+    local override = hook.Run("MWC_QuickMeleeStyle", style)
+    return STYLES[override] and override or style
+end
+
+local function usesWaWRules(style)
+    return dataOf(style).ChargeFriction ~= nil
+end
 
 local HERO_MODEL = "models/weapons/mwc/c_iw7_hero_melee.mdl"
 local HERO_SOUND = "mwc_iw7_hero_melee."
@@ -233,25 +308,24 @@ local INSANE = {
 
 local FAN = {{0.5, 0}, {-0.5, 0}, {0, 0.5}, {0, -0.5}, {1, 1}, {-1, 1}, {1, -1}, {-1, -1}}
 
-local SMALL_SWING = {["Submachine Guns"] = true, ["Pistols"] = true, ["Machine Pistols"] = true}
-
 local frictionConVar = GetConVar("sv_friction")
 local stopSpeedConVar = GetConVar("sv_stopspeed")
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- state: one networked int per weapon:
---   mode (0..3) + 4 * prone + 8 * result (0..3) + 32 * style + 64 * insane + 128 * own + 256 * raised + 512 * bleed
+--   mode (0..3) + 4 * prone + 8 * result (0..3) + 32 * style (0..3) + 128 * insane + 256 * own + 512 * raised
+--   + 1024 * bleed
 
 local function readState(weapon)
     local s = weapon:GetQuickKnifeState()
     return s % 4,
         math.floor(s / 4) % 2 == 1,
         math.floor(s / 8) % 4,
-        math.floor(s / 32) % 2,
-        math.floor(s / 64) % 2 == 1,
+        math.floor(s / 32) % 4,
         math.floor(s / 128) % 2 == 1,
         math.floor(s / 256) % 2 == 1,
-        math.floor(s / 512) % 2 == 1
+        math.floor(s / 512) % 2 == 1,
+        math.floor(s / 1024) % 2 == 1
 end
 
 local function writeState(weapon, mode, prone, result, style, insane, own, raised, bleed)
@@ -260,10 +334,10 @@ local function writeState(weapon, mode, prone, result, style, insane, own, raise
         + (prone and 4 or 0)
         + result * 8
         + style * 32
-        + (insane and 64 or 0)
-        + (own and 128 or 0)
-        + (raised and 256 or 0)
-        + (bleed and 512 or 0)
+        + (insane and 128 or 0)
+        + (own and 256 or 0)
+        + (raised and 512 or 0)
+        + (bleed and 1024 or 0)
     )
 end
 
@@ -298,7 +372,7 @@ local function effectiveStyle(weapon)
         end
         return STYLE_MW2
     end
-    return styleConVar:GetInt() == STYLE_MW2 and STYLE_MW2 or STYLE_GHOSTS
+    return chosenStyle()
 end
 
 function Uses(weapon)
@@ -308,7 +382,8 @@ function Uses(weapon)
 end
 
 -- WEAPON_MELEE_END (15): WEAP_QUICK_RAISE (Draw_Quick, never Draw_Empty) on any weapon with knifeModel != NULL.
--- MW2 runs the full quickRaiseTime (iw4mp 0x477E90); Ghosts caps WEAPON_MELEE_END at 350 ms (iw6mp64 0x1402347D0).
+-- MW2 (iw4mp 0x477E90) and World at War run the full quickRaiseTime; Ghosts caps WEAPON_MELEE_END at 350 ms
+-- (iw6mp64 0x1402347D0).
 local function postMeleeQuickRaise(weapon, style, ownTable)
     if ownTable and ownTable.NoQuickRaise then return nil, 0 end
     local getAnim = weapon.GetAnimation
@@ -363,20 +438,26 @@ end
 
 -- CoD melee start gates:
 -- * Cannot re-melee during MELEE_INIT (13), MELEE_FIRE (14), or WEAPON_MELEE_END (15).
--- * MW2 (0x476420): blocked whenever fWeaponPosFrac > 0 on a 2D overlay scope (IW4AdsOverlay).
+-- * MW2 (0x476420) and World at War (0x421110): blocked whenever fWeaponPosFrac > 0 on a 2D overlay scope
+--   (IW4AdsOverlay).
 -- * Ghosts (0x140231DA0): blocked at full ADS (fWeaponPosFrac == 1.0) on a 2D overlay scope without canMeleeWithScope.
 function CanStart(weapon)
     if IsActive(weapon) then return false end
     local style = effectiveStyle(weapon)
     if weapon.IW4AdsOverlay == true then
         local aim = weapon.GetAimDelta and weapon:GetAimDelta() or 0
-        if style == STYLE_MW2 then
-            if aim > 0 then return false end
-        else
+        if style == STYLE_GHOSTS then
             if aim >= 1 and not weapon.CanMeleeWithScope then return false end
+        else
+            if aim > 0 then return false end
         end
     end
     return true
+end
+
+-- How long World at War's lunge lasts: until its friction has used up its speed
+local function waWLungeTime(weapon, style)
+    return math.sqrt(2 * weapon:GetQuickKnifeDist() / dataOf(style).ChargeFriction)
 end
 
 -- A lunge drives the player's velocity (SetupMove), so movement add-ons leave it alone meanwhile.
@@ -386,6 +467,9 @@ function IsLunging(weapon)
     local mode, _, result, style = readState(weapon)
     if mode == MODE_NONE then return false end
     local now, contact = CurTime(), weapon:GetQuickKnifeContact()
+    if usesWaWRules(style) then
+        return now < weapon:GetQuickKnifeStart() + waWLungeTime(weapon, style)
+    end
     if style == STYLE_MW2 then
         if weapon:GetQuickKnifeDist() <= 0 then return false end
         return now < contact + engine.TickInterval()
@@ -552,15 +636,16 @@ local function headVisible(ply, ent)
     return tr.Fraction >= 1 or tr.Entity == ent
 end
 
--- MW2: the aim-assist target nearest the crosshair whose box overlaps the centre 320x240 region (0x4608B0)
-local function mw2Target(ply)
+-- MW2 (0x4608B0) and World at War (0x402660): the aim-assist target nearest the crosshair whose box overlaps the
+-- centre 320x240 region, and how far away it is
+local function regionTarget(ply, data)
     local movetype = ply:GetMoveType()
     if movetype == MOVETYPE_NOCLIP or movetype == MOVETYPE_OBSERVER then return nil end
-    local range = mwc_perks.Has(ply, "specialty_extendedmelee") and MW2.TargetRangeCommando or MW2.TargetRange
+    local range = mwc_perks.Has(ply, "specialty_extendedmelee") and data.TargetRangeCommando or data.TargetRange
     local desired = ply:IsPlayer() and ply.GetInfoNum and ply:GetInfoNum("fov_desired", 75) or 75
     local current = ply:GetFOV()
     if current <= 1 then current = desired end
-    local region = MW2.Region * math.tan(math.rad(desired * 0.5)) / math.tan(math.rad(current * 0.5))
+    local region = data.Region * math.tan(math.rad(desired * 0.5)) / math.tan(math.rad(current * 0.5))
     local origin, eye, fwd = ply:GetPos(), ply:EyePos(), ply:GetAimVector()
     local best, bestKey, bestDist
     for _, ent in ipairs(ents.FindInSphere(origin, range)) do
@@ -581,7 +666,8 @@ local function mw2Target(ply)
 end
 
 function FindLungeTarget(ply)
-    if styleConVar:GetInt() == STYLE_MW2 then return (mw2Target(ply)) end
+    local style = chosenStyle()
+    if style ~= STYLE_GHOSTS then return (regionTarget(ply, dataOf(style))) end
     local lungeTarget = ghostsTargets(ply, IsValid(ply) and ply:GetActiveWeapon() or nil)
     return lungeTarget
 end
@@ -599,9 +685,10 @@ local function emit(weapon, name)
     end
 end
 
-local function emitSwipe(weapon)
+local function emitSwipe(weapon, data)
     local own = istable(weapon.QuickKnifeOwn) and weapon.QuickKnifeOwn or nil
-    local mine = own and own.SwingSound or "mwc_iw4.melee.swing_plr"
+    local sounds, small = data.Sounds, data.SmallSwing[weapon.SubCategory]
+    local mine = own and own.SwingSound or small and sounds.SwingSmall or sounds.Swing
     if CLIENT then
         if IsFirstTimePredicted() then weapon:EmitSound(mine) end
     elseif game.SinglePlayer() then
@@ -609,7 +696,7 @@ local function emitSwipe(weapon)
     elseif own and own.SwingSoundOthers then
         weapon:EmitSound(own.SwingSoundOthers)
     else
-        weapon:EmitSound(SMALL_SWING[weapon.SubCategory] and "mwc_iw4.melee.swing_small" or "mwc_iw4.melee.swing_large")
+        weapon:EmitSound(small and sounds.SwingSmallOthers or sounds.SwingOthers)
     end
 end
 
@@ -632,8 +719,9 @@ local function impactSound(style, tr, living, own, hitShield)
     if hitShield then
         return "mwc_iw4s.melee_knife_hit_shield"
     end
-    if style == STYLE_MW2 then
-        return (living or FLESH[tr.MatType]) and "mwc_iw4.melee.knife_hit_body" or "mwc_iw4.melee.knife_hit_other"
+    if style ~= STYLE_GHOSTS then
+        local sounds = dataOf(style).Sounds
+        return (living or FLESH[tr.MatType]) and sounds.HitBody or sounds.HitOther
     end
     if living or FLESH[tr.MatType] then return "MWC_Ghosts.Knife.HitBody" end
     if tr.MatType == MAT_SLOSH then return "MWC_Ghosts.Knife.HitWater" end
@@ -686,6 +774,22 @@ local function mw2Trace(ply, context)
     return closest
 end
 
+local function waWTrace(ply, context, data)
+    local ang = ply:EyeAngles()
+    local eye = ply:EyePos()
+    local reach = eye + ang:Forward() * data.Range
+    local side, up = ang:Right() * data.Spread, ang:Up() * data.Spread
+    local topLeft, topRight = reach - side + up, reach + side + up
+    local bottomLeft, bottomRight = reach - side - up, reach + side - up
+    return traceRay(ply, context, eye, reach)
+        or traceRay(ply, context, eye, topLeft)
+        or traceRay(ply, context, eye, topRight)
+        or traceRay(ply, context, eye, bottomLeft)
+        or traceRay(ply, context, eye, bottomRight)
+        or traceRay(ply, context, topLeft, topRight)
+        or traceRay(ply, context, bottomLeft, bottomRight)
+end
+
 local function stopVictim(ent)
     if ent:IsPlayer() then
         ent:SetVelocity(-ent:GetVelocity())
@@ -708,7 +812,7 @@ end
 
 local function hurt(weapon, ply, tr, lunge, style, useOwn)
     local ent = tr.Entity
-    local data = STYLES[style]
+    local data = dataOf(style)
     local own = useOwn and ownMelee(weapon) or nil
     local gknife = istable(weapon.QuickKnifeGhosts) and weapon.QuickKnifeGhosts or nil
     local damage = (own and own.Damage or gknife and gknife.Damage or data.Damage) + math.random(0, DAMAGE_ROLL)
@@ -742,6 +846,12 @@ local function hurt(weapon, ply, tr, lunge, style, useOwn)
     ent:TakeDamageInfo(dmg)
 end
 
+-- MWC_MeleeSwing (server): the swing's middle line, for what stands in its way without stopping a trace (map glass)
+local function announceSwing(ply, tr, range)
+    local eye = ply:EyePos()
+    hook.Run("MWC_MeleeSwing", ply, eye, tr and tr.HitPos or eye + ply:EyeAngles():Forward() * range)
+end
+
 local function resolve(weapon)
     local ply = weapon:GetOwner()
     local mode, prone, _, style, insane, own, raised = readState(weapon)
@@ -751,12 +861,17 @@ local function resolve(weapon)
     local lagCompensate = SERVER and context == nil
     if lagCompensate then ply:LagCompensation(true) end
     local tr
-    if style == STYLE_MW2 then
+    if usesWaWRules(style) then
+        tr = waWTrace(ply, context, dataOf(style))
+    elseif style == STYLE_MW2 then
         tr = mw2Trace(ply, context)
     else
         tr = ghostsTrace(ply, lunge and GHOSTS.RangeCharge or GHOSTS.RangeSwipe, context)
     end
     if lagCompensate then ply:LagCompensation(false) end
+    if SERVER then
+        announceSwing(ply, tr, dataOf(style).Range or lunge and GHOSTS.RangeCharge or GHOSTS.RangeSwipe)
+    end
 
     local hitEnt = tr ~= nil and tr.Entity or nil
     local hitShield = hitEnt ~= nil and isShieldEntity(hitEnt)
@@ -843,12 +958,16 @@ local function startGhosts(weapon, ply, now)
     return target, MODE_SWIPE, prone, now, now + GHOSTS.SwipeTime * perkScale, false
 end
 
+local function isMantling(ply)
+    return ply.IW4IsMantling ~= nil and ply:IW4IsMantling() == true
+end
+
 -- MW2 (0x4608B0 + 0x470370 + 0x470400 + 0x476290):
 --   * ANY valid target with chargeDist = floor(dist - 30) > 0 (on ground, not mantling) sets QuickKnifeDist and lunges!
 --   * 0 < chargeDist <= 64 (dist 31..94): plays slice (SwipeDelay 79 ms, SwipeTime 800 ms) and lunges over 79 ms!
 --   * chargeDist > 64 (dist > 94): plays stab (ChargeDelay 100 ms, ChargeTime 1159 ms) and lunges over 100 ms!
 local function startMW2(weapon, ply, now, timers, useOwn)
-    local target, dist = mw2Target(ply)
+    local target, dist = regionTarget(ply, MW2)
     local mode = MODE_SWIPE
     weapon:SetQuickKnifeDist(0)
     weapon:SetQuickKnifeYaw(0)
@@ -857,8 +976,7 @@ local function startMW2(weapon, ply, now, timers, useOwn)
         local spine = spinePos(target)
         weapon:SetQuickKnifeYaw((spine - ply:EyePos()):Angle().y)
         local onGround = ply:IsOnGround() and ply:GetMoveType() == MOVETYPE_WALK
-        local mantling = ply.IW4IsMantling ~= nil and ply:IW4IsMantling() == true
-        if chargeDist > 0 and onGround and not mantling then
+        if chargeDist > 0 and onGround and not isMantling(ply) then
             weapon:SetQuickKnifeDist(chargeDist)
             if chargeDist > MW2.Range then
                 mode = MODE_UPPER
@@ -871,6 +989,22 @@ local function startMW2(weapon, ply, now, timers, useOwn)
         return target, mode, false, now + timers.ChargeDelay, now + timers.ChargeTime, useOwn
     end
     return target, mode, false, now + timers.SwipeDelay, now + timers.SwipeTime, useOwn
+end
+
+-- World at War (0x403580 + 0x420E70): a target at arm's length or nearer gets the slash; a farther one the stab and a
+-- lunge the whole way to it
+local function startWaW(weapon, ply, now, data)
+    local target, dist = regionTarget(ply, data)
+    weapon:SetQuickKnifeDist(0)
+    weapon:SetQuickKnifeYaw(0)
+    if target == nil or dist < data.Range or isProne(ply) then
+        return target or NULL, MODE_SWIPE, false, now + data.SwipeDelay, now + data.SwipeTime, false
+    end
+    if ply:GetMoveType() == MOVETYPE_WALK and not isMantling(ply) then
+        weapon:SetQuickKnifeYaw((spinePos(target) - ply:EyePos()):Angle().y)
+        weapon:SetQuickKnifeDist(math.min(math.floor(dist), data.MaxChargeDist))
+    end
+    return target, MODE_UPPER, false, now + data.ChargeDelay, now + data.ChargeTime, false
 end
 
 local function insaneTarget(ply)
@@ -944,7 +1078,7 @@ local function startInsane(weapon, ply, now, style, timers, useOwn)
     if land == nil then return nil end
     weapon:SetQuickKnifeWarp(land)
 
-    if style == STYLE_MW2 then
+    if style ~= STYLE_GHOSTS then
         local dist = land:Distance(target:GetPos())
         local spine = spinePos(target)
         weapon:SetQuickKnifeYaw((spine - land):Angle().y)
@@ -966,12 +1100,15 @@ function Start(weapon)
     local own = ownMelee(weapon)
     local style = effectiveStyle(weapon)
     local defaultOwn = own ~= nil and style == STYLE_MW2
-    local timers = defaultOwn and own or MW2
+    local data = dataOf(style)
+    local timers = defaultOwn and own or data
 
     local target, mode, prone, contact, swingEnd, useOwn = startInsane(weapon, ply, now, style, timers, defaultOwn)
     local insane = target ~= nil
     if not insane then
-        if style == STYLE_MW2 then
+        if usesWaWRules(style) then
+            target, mode, prone, contact, swingEnd, useOwn = startWaW(weapon, ply, now, data)
+        elseif style == STYLE_MW2 then
             target, mode, prone, contact, swingEnd, useOwn = startMW2(weapon, ply, now, timers, defaultOwn)
         else
             target, mode, prone, contact, swingEnd, useOwn = startGhosts(weapon, ply, now)
@@ -1013,9 +1150,9 @@ function Start(weapon)
     local hero = not useOwn and not gknife and heroOf(ply)
     if hero then
         emitOnce(weapon, hero.Sounds.Swing)
-        if style ~= STYLE_MW2 and mode == MODE_SWIPE then resolve(weapon) end
-    elseif style == STYLE_MW2 then
-        emitSwipe(weapon)
+        if style == STYLE_GHOSTS and mode == MODE_SWIPE then resolve(weapon) end
+    elseif style ~= STYLE_GHOSTS then
+        emitSwipe(weapon, data)
     elseif mode == MODE_SWIPE then
         emit(weapon, "MWC_Ghosts.Knife.Swing")
         if contact <= now then resolve(weapon) end
@@ -1157,6 +1294,30 @@ local function mw2Lunge(ply, mv, weapon, contact, now)
     mv:SetUpSpeed(0)
 end
 
+-- World at War (0x419FC0, 0x413620): off at the speed its friction uses up over the distance, down to a run
+local function waWLunge(ply, mv, weapon, style, now)
+    local data = dataOf(style)
+    local elapsed = now - weapon:GetQuickKnifeStart()
+    if elapsed >= waWLungeTime(weapon, style) then return end
+    local dir = Angle(0, weapon:GetQuickKnifeYaw(), 0):Forward()
+    local vel, dt = mv:GetVelocity(), FrameTime()
+    local speed
+    if elapsed < dt * 1.5 then
+        speed = math.sqrt(2 * data.ChargeFriction * weapon:GetQuickKnifeDist())
+    else
+        -- from the speed it has, so whatever it ran into has stopped it
+        speed = math.max(vel.x * dir.x + vel.y * dir.y - data.ChargeFriction * dt, 0)
+        if speed < data.ChargeRunSpeed then
+            speed = math.min(speed + data.ChargeRunAccel * dt, data.ChargeRunSpeed)
+        end
+    end
+    vel.x, vel.y = precompensate(ply, dir.x * speed, dir.y * speed)
+    mv:SetVelocity(vel)
+    mv:SetForwardSpeed(0)
+    mv:SetSideSpeed(0)
+    mv:SetUpSpeed(0)
+end
+
 local function warp(mv, weapon)
     local land = weapon:GetQuickKnifeWarp()
     if land:IsZero() then return end
@@ -1172,7 +1333,9 @@ hook.Add("SetupMove", "MWCQuickKnife_Lunge", function(ply, mv)
     if mode == MODE_NONE then return end
     if insane and (mode == MODE_UPPER or mode == MODE_LOWER) then warp(mv, weapon) end
     local now, contact = CurTime(), weapon:GetQuickKnifeContact()
-    if style == STYLE_MW2 then
+    if usesWaWRules(style) then
+        waWLunge(ply, mv, weapon, style, now)
+    elseif style == STYLE_MW2 then
         if weapon:GetQuickKnifeDist() > 0 then
             mw2Lunge(ply, mv, weapon, contact, now)
         end
@@ -1242,17 +1405,19 @@ hook.Add("CreateMove", "MWCQuickKnife_ViewTurn", function(cmd)
         local want = delta:Angle()
         ang.p = math.Clamp(math.NormalizeAngle(want.p), -89, 89)
         ang.y = math.NormalizeAngle(want.y)
-    elseif style == STYLE_MW2 then
+    elseif style ~= STYLE_GHOSTS then
         -- iw4mp 0x4608B0: view tracks ONLY during MELEE_INIT (13: now < contact) and WEAPON_MELEE_END
         -- (15: now >= swingEnd and now < finish), NEVER during MELEE_FIRE (14: contact <= now < swingEnd)!
-        if now >= contact and now < swingEnd then return end
+        -- World at War (t4sp 0x4032C0): only during MELEE_INIT.
+        if now >= contact and (now < swingEnd or usesWaWRules(style)) then return end
         local delta = spinePos(target) - eye
         if delta:LengthSqr() < 1e-4 then return end
         local want = delta:Angle()
         local wantP = math.Clamp(math.NormalizeAngle(want.p), -89, 89)
         local dt = FrameTime()
-        ang.p = math.Clamp(diffTrackAngle(wantP, ang.p, MW2.ViewTurnRate, dt), -89, 89)
-        ang.y = diffTrackAngle(want.y, ang.y, MW2.ViewTurnRate, dt)
+        local rate = dataOf(style).ViewTurnRate
+        ang.p = math.Clamp(diffTrackAngle(wantP, ang.p, rate, dt), -89, 89)
+        ang.y = diffTrackAngle(want.y, ang.y, rate, dt)
     else
         if not ghostsShouldTurnView(mode, prone, result, start, contact, swingEnd, now) then return end
         local delta = spinePos(target) - eye
@@ -1352,7 +1517,7 @@ local function currentAnim(weapon, now, style)
     local start = nwFloat(weapon, "GetQuickKnifeStart")
     local t = now - start
     if mode == MODE_SWIPE then return "slice", t, false end
-    if style == STYLE_MW2 then return "stab", t, true end
+    if style ~= STYLE_GHOSTS then return "stab", t, true end
     local contact = nwFloat(weapon, "GetQuickKnifeContact") - start
     if result == RESULT_MISS and t >= contact then
         local miss = missAnim(mode, prone)
@@ -1422,7 +1587,7 @@ function UpdateViewModel(weapon, vm, pos, ang)
         return
     end
 
-    local data = STYLES[style]
+    local data = dataOf(style)
     local gknife = istable(weapon.QuickKnifeGhosts) and weapon.QuickKnifeGhosts or nil
     local hero = not gknife and heroCosmetic()
     local rigData = hero and (hero._Rig or HERO_RIG) or (gknife and gknife.Model and {Model = gknife.Model} or data)
@@ -1434,7 +1599,7 @@ function UpdateViewModel(weapon, vm, pos, ang)
     local baseDuration = (mode == MODE_SWIPE) and data.SwipeTime or data.ChargeTime
     local rateScale = baseDuration / swingDuration
 
-    local seqName, seqTime, frames = name, t * rateScale, anim.Frames
+    local seqName, seqTime, frames = anim.Seq or name, t * rateScale, anim.Frames
     if hero then
         local rawSeq, rawTime = heroClip(hero, weapon, now)
         seqName, seqTime = rawSeq, rawTime * rateScale

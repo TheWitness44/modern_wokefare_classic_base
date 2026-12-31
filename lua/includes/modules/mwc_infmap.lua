@@ -13,6 +13,12 @@ function WorldPosition(ent, pos)
     return InfMap.unlocalize_vector(pos, ent.CHUNK_OFFSET)
 end
 
+-- Server: the reverse, a world position as the engine gives it in ent's chunk.
+function EnginePosition(ent, pos)
+    if not InfMap or not ent.CHUNK_OFFSET then return pos end
+    return InfMap.unlocalize_vector(pos, -ent.CHUNK_OFFSET)
+end
+
 -- pos as ply's client sees it, or nil when it's out of that client's reach. Off InfMap, pos itself.
 function ClientPosition(pos, ply)
     if not InfMap or not ply.CHUNK_OFFSET then return pos end

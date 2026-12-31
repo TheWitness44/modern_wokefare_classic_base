@@ -62,11 +62,18 @@ local LIFT = 1
 local PROBE = 8
 local WATER_DEPTH = 60
 
+-- what a launcher can set on its own grenades, by the same names in its Projectile
+local LAUNCHER_STATS = {"ImpactDamage", "InnerDamage", "OuterDamage", "ExplosionRadius"}
+
 function ENT:Initialize()
     BaseClass.Initialize(self)
+    local shot = self.Projectile
+    for _, stat in ipairs(LAUNCHER_STATS) do
+        if shot[stat] then self[stat] = shot[stat] end
+    end
     local phys = self:GetPhysicsObject()
     if IsValid(phys) then
-        phys:SetVelocityInstantaneous(self:GetAngles():Forward() * self.Projectile.Speed + Vector(0, 0, SPEED_UP))
+        phys:SetVelocityInstantaneous(self:GetAngles():Forward() * shot.Speed + Vector(0, 0, shot.SpeedUp or SPEED_UP))
     end
 end
 

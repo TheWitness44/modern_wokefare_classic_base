@@ -118,6 +118,16 @@ local function getOrCreateCamoMaterial(camoKey, detailTex, isGold, isIW6Gold, pa
         end
     end
 
+    local illumMask = orig:GetString("$selfillummask")
+    if illumMask and illumMask ~= "" then
+        params["$selfillum"] = "1"
+        params["$selfillummask"] = illumMask
+        local illumTint = orig:GetVector("$selfillumtint")
+        if illumTint and (illumTint.x ~= 0 or illumTint.y ~= 0 or illumTint.z ~= 0) then
+            params["$selfillumtint"] = vecToVMT(illumTint, "[1 1 1]")
+        end
+    end
+
     CreateMaterial(cacheId, "VertexLitGeneric", params)
     camoMatCache[cacheId] = true
     return "", "!" .. cacheId

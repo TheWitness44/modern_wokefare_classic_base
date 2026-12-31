@@ -8,5 +8,8 @@
     "$phongfresnelranges" "[0.2 0.5 1]"
     "$envmap" "env_cubemap"
     "$envmaptint" "[0.01 0.01 0.01]"
+    "$selfillum" "1"
+    "$selfillummask" "models/mwc/usp/weapon_usp_illum"
+    "$selfillumtint" "[0.45 1.75 0.45]"
     "$nocull" "1"
 }

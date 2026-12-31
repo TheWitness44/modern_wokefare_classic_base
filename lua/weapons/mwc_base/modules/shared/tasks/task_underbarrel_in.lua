@@ -11,6 +11,8 @@ function task:CanBeSet(weapon)
         && weapon:GetUnderbarrel() != nil --an underbarrel attachment must actually be mounted
         && weapon:GetAnimation("Underbarrel_On")
         && !weapon:HasFlag("UsingUnderbarrel")
+        --fork: a launcher loaded by fitting its grenade needs one to fit
+        && (!weapon.Secondary.LoadedByFitting || weapon:Clip2() > 0 || weapon:Ammo2() > 0)
 end
 
 function task:OnSet(weapon)

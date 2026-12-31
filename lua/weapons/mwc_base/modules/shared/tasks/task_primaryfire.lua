@@ -19,7 +19,8 @@ function task:GetBurstRounds(weapon)
 end
 
 function task:GetBurstDelay(weapon)
-    return weapon.Primary.BurstDelay || weapon:GetPrimaryDelay()
+    local delay = weapon.Primary.BurstDelay
+    return delay && delay * mwc_perks.FireScale(weapon:GetOwner()) || weapon:GetPrimaryDelay()
 end
 
 function task:ShouldAutoFire(weapon)

@@ -11,7 +11,7 @@ mwc_iw7_melee.AddSounds("mwc_quickmelee_template.", "mwc/quickmelee_template/", 
 })
 
 -- Registers a custom quick melee option in MW Options -> Viewmodel -> Quick Melee.
--- Timing, reach, lunge, and damage stay governed by the server's Quick Melee style (Ghosts or MW2).
+-- Timing, reach, lunge, and damage stay governed by the server's Quick Melee style (Ghosts, MW2 or World at War).
 mwc_quick_knife.RegisterCosmetic({
     Id = "custom_quickmelee_template",
     Name = "Custom Quick Melee",

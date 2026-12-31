@@ -422,13 +422,14 @@ hook.Add("PopulateToolMenu", "MWC_MenuSettings", function()
 		panel:NumSlider("Flinch Multiplier", "mwc_sv_flinch", 0, 5, 2)
 		panel:ControlHelp("Change aim flinch when taking damage. Zero turns it off.")
 
-		local quickMelee = math.Clamp(GetConVar("mwc_sv_quickmelee"):GetInt(), 0, 1)
+		local quickMelee = GetConVar("mwc_sv_quickmelee"):GetInt()
 		local quickMeleeCombo = panel:ComboBox("Quick Melee", "mwc_sv_quickmelee")
 		quickMeleeCombo:SetWide(200)
 		quickMeleeCombo:SetSortItems(false)
-		quickMeleeCombo:AddChoice("Call of Duty: Ghosts", 0, quickMelee == 0)
-		quickMeleeCombo:AddChoice("Modern Warfare 2", 1, quickMelee == 1)
-		panel:ControlHelp("Choose Ghosts or MW2 quick melee style.")
+		for style, melee in SortedPairs(mwc_quick_knife.Styles()) do
+			quickMeleeCombo:AddChoice(melee.Name, style, quickMelee == style)
+		end
+		panel:ControlHelp("Which game's quick melee: its damage, reach, lunge, timing and look.")
 		panel:CheckBox("Insane Commando Lunge", "mwc_sv_insane_commando_lunge")
 		panel:ControlHelp("Teleport to your target on melee with Commando.")
 
@@ -878,6 +879,7 @@ hook.Add("PopulateWeapons", "AddWeaponContentMWC", function(pnlContent, tree, no
 			--if the text matches the categories we saved before we replace DoPopulate
 			local categoryTitle = categoryNode:GetText()
 			if (mgbaseWeapons[categoryTitle] != nil) then
+				categoryNode:SetIcon("mwc/icons/mw2_shared/spawnmenu_akimbo.png")
 				trackedNodes[#trackedNodes + 1] = {node = categoryNode, title = categoryTitle}
 
 				categoryNode.DoPopulate = function(self)

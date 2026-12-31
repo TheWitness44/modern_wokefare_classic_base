@@ -3,6 +3,7 @@ AddCSLuaFile("shared.lua")
 
 include("shared.lua")
 require("mwc_infmap")
+require("mwc_nextbot_hits")
 
 ENT.bCollided = false
 ENT.Model = Model("models/Items/AR2_Grenade.mdl")
@@ -50,6 +51,7 @@ function ENT:Initialize()
 	self:AddEFlags(EFL_NO_PHYSCANNON_INTERACTION)
 	self:GetPhysicsObject():SetVelocityInstantaneous(self:GetAngles():Forward() * self.Projectile.Speed + Vector(0, 0, self.Projectile.Speed * 0.1))
 	self:GetPhysicsObject():SetBuoyancyRatio(0)
+	mwc_nextbot_hits.Watch(self)
 
 	--[[hook.Add("OnEntityWaterLevelChanged", self, function(self, entity, old, new)
 		if (new > 0 && !self.m_bTrailSpawned) then

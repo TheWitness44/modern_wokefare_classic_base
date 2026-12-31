@@ -216,71 +216,87 @@ local function clampToBox(v, box)
         clamp(v.z, box.mins.z, box.maxs.z))
 end
 
--- A model's hitbox bounds never change, so they're read once per model and set: the history read them, and made four
--- vectors from them, for every hitbox of every player each tick. `false` marks a hitbox without bounds.
-local hitboxBounds = {}
+-- What never changes about a model's hitboxes, read once per model and hitbox set. `false` marks a set with a hitbox
+-- that has no bone or bounds.
+local layouts = {}
 
-local function boundsOf(entity, model, set, index)
-    local bySet = hitboxBounds[model]
-    if not bySet then
-        bySet = {}
-        hitboxBounds[model] = bySet
+local function readLayout(entity, set)
+    local count = entity:GetHitBoxCount(set) or 0
+    if count == 0 then return false end
+    local layout = {}
+    for i = 0, count - 1 do
+        local bone = entity:GetHitBoxBone(i, set)
+        local mins, maxs = entity:GetHitBoxBounds(i, set)
+        if not bone or not mins or not maxs then return false end
+        layout[i + 1] = {bone = bone, mins = mins, maxs = maxs, group = entity:GetHitBoxHitGroup(i, set)}
     end
-    local byIndex = bySet[set]
-    if not byIndex then
-        byIndex = {}
-        bySet[set] = byIndex
-    end
-    local bounds = byIndex[index]
-    if bounds == nil then
-        local mins, maxs = entity:GetHitBoxBounds(index, set)
-        bounds = mins and maxs and {mins, maxs} or false
-        byIndex[index] = bounds
-    end
-    return bounds
+    return layout
 end
 
--- Snapshots an entity's hitboxes in world space
+local function layoutOf(entity)
+    local model, set = entity:GetModel(), entity:GetHitboxSet()
+    if not model or not set then return end
+    local bySet = layouts[model]
+    if not bySet then
+        bySet = {}
+        layouts[model] = bySet
+    end
+    local layout = bySet[set]
+    if layout == nil then
+        layout = readLayout(entity, set)
+        bySet[set] = layout
+    end
+    return layout
+end
+
+-- Snapshots an entity's hitbox bones. This runs for every player each tick and few poses are ever shot at, so the
+-- hitboxes themselves are left to boxed().
 local function capture(entity, time)
-    local set = entity:GetHitboxSet()
-    if set == nil then return end
-    local count = entity:GetHitBoxCount(set) or 0
-    if count == 0 then return end
+    local layout = layoutOf(entity)
+    if not layout then return end
     if CLIENT then
         entity:InvalidateBoneCache()
         entity:SetupBones()
     end
-    local boxes = {}
+    local matrices = {}
     local origin = entity:GetPos()
-    local model = entity:GetModel()
     -- some custom models give the server broken bone matrices; those entities keep the engine's live trace rather
     -- than getting made-up hitboxes
     local maxBoneDistance = math.max(512, entity:BoundingRadius() * 4)
-    for i = 0, count - 1 do
-        local bone = entity:GetHitBoxBone(i, set)
-        local matrix = bone and entity:GetBoneMatrix(bone)
-        local bounds = boundsOf(entity, model, set, i)
-        if not matrix or not bounds then return end
-        local position = matrix:GetTranslation()
-        local distance = position:Distance(origin)
+    for i = 1, #layout do
+        local matrix = entity:GetBoneMatrix(layout[i].bone)
+        if not matrix then return end
+        local distance = matrix:GetTranslation():Distance(origin)
         if distance ~= distance or distance > maxBoneDistance then return end
+        matrices[i] = matrix
+    end
+    return {time = time, origin = origin, layout = layout, scale = entity:GetModelScale(), matrices = matrices}
+end
+
+-- Gives a snapshot its hitboxes in world space
+local function boxed(frame)
+    if frame.boxes then return frame end
+    local boxes = {}
+    for i, part in ipairs(frame.layout) do
+        local matrix = frame.matrices[i]
         -- the bounds scaled by the bone, in plain numbers (a negative scale swaps an axis's ends)
         local sx, sy, sz = matrix:GetScale():Unpack()
-        local ax, ay, az = bounds[1]:Unpack()
-        local bx, by, bz = bounds[2]:Unpack()
+        local ax, ay, az = part.mins:Unpack()
+        local bx, by, bz = part.maxs:Unpack()
         ax, ay, az, bx, by, bz = ax * sx, ay * sy, az * sz, bx * sx, by * sy, bz * sz
-        boxes[i + 1] = {
-            pos = position, ang = matrix:GetAngles(),
+        boxes[i] = {
+            pos = matrix:GetTranslation(), ang = matrix:GetAngles(),
             mins = Vector(math.min(ax, bx), math.min(ay, by), math.min(az, bz)),
             maxs = Vector(math.max(ax, bx), math.max(ay, by), math.max(az, bz)),
-            group = entity:GetHitBoxHitGroup(i, set), bone = bone, index = i
+            group = part.group, bone = part.bone, index = i - 1
         }
     end
-    return {time = time, origin = origin, model = model, set = set, scale = entity:GetModelScale(), boxes = boxes}
+    frame.boxes = boxes
+    return frame
 end
 
 local function compatible(a, b)
-    return a and b and a.model == b.model and a.set == b.set and a.scale == b.scale and #a.boxes == #b.boxes
+    return a and b and a.layout == b.layout and a.scale == b.scale
         and b.time >= a.time and b.time - a.time <= MAX_FRAME_GAP
         and a.origin:DistToSqr(b.origin) <= MAX_FRAME_JUMP * MAX_FRAME_JUMP
 end
@@ -302,15 +318,37 @@ local function sample(records, time, current)
     if not compatible(a, b) then return end
     local f = b.time > a.time and clamp((time - a.time) / (b.time - a.time), 0, 1) or 0
     local boxes = {}
-    for i, first in ipairs(a.boxes) do
-        local last = b.boxes[i]
-        if first.bone ~= last.bone or first.group ~= last.group then return end
+    local ends = boxed(b).boxes
+    for i, first in ipairs(boxed(a).boxes) do
+        local last = ends[i]
         boxes[i] = {pos = LerpVector(f, first.pos, last.pos), ang = LerpAngle(f, first.ang, last.ang),
             mins = LerpVector(f, first.mins, last.mins), maxs = LerpVector(f, first.maxs, last.maxs),
             group = first.group, bone = first.bone, index = first.index}
     end
     return {time = time, origin = LerpVector(f, a.origin, b.origin), boxes = boxes}
 end
+
+local liveNPCs, npcsSeeded = weakTable(), false
+
+local function ensureNPCTracking()
+    if npcsSeeded then return end
+    npcsSeeded = true
+    for _, ent in ents.Iterator() do
+        if IsValid(ent) and (ent:IsNPC() or ent:IsNextBot()) then
+            liveNPCs[ent] = true
+        end
+    end
+end
+
+hook.Add("OnEntityCreated", "MWC_HitregTrackNPCs", function(ent)
+    if IsValid(ent) and (ent:IsNPC() or ent:IsNextBot()) then
+        liveNPCs[ent] = true
+    end
+end)
+
+hook.Add("EntityRemoved", "MWC_HitregTrackNPCs", function(ent)
+    liveNPCs[ent] = nil
+end)
 
 local function rewindsPossible()
     if game.SinglePlayer() then return false end
@@ -350,10 +388,12 @@ if SERVER then
         for _, p in player.Iterator() do
             recordEntityFrame(p, time, oldest)
         end
+        ensureNPCTracking()
+        if next(liveNPCs) == nil then return end
         local npcCount = 0
         for _, ent in ents.Iterator() do
             if npcCount >= MAX_NPC_HISTORIES then break end
-            if IsValid(ent) and (ent:IsNPC() or ent:IsNextBot()) then
+            if liveNPCs[ent] and IsValid(ent) then
                 if recordEntityFrame(ent, time, oldest) then
                     npcCount = npcCount + 1
                 end
@@ -373,7 +413,7 @@ local function makeContext(owner, time)
         local past = current and rewind > 0 and sample(histories[p], time - rewind, current)
         -- near misses also work without a rewind (bots, singleplayer, no latency, no history yet) on the current
         -- pose; a historical pose is never made up
-        if not past and allowance > 0 then past = current end
+        if not past and allowance > 0 then past = current and boxed(current) end
         if past then context.targets[p] = {past = past, current = current} end
     end
     return context
@@ -386,8 +426,6 @@ local NPC_SEARCH_PAD = 32
 local FLESH = util.GetSurfaceIndex("flesh")
 
 local perfState = {
-    liveNPCs = weakTable(),
-    seeded = false,
     traceData = {mask = MASK_SHOT},
     filterList = {},
     coverData = {mask = MASK_SHOT},
@@ -395,30 +433,10 @@ local perfState = {
     cvRange = nil
 }
 
-local function ensureNPCTracking()
-    if perfState.seeded then return end
-    perfState.seeded = true
-    for _, ent in ents.Iterator() do
-        if IsValid(ent) and (ent:IsNPC() or ent:IsNextBot()) then
-            perfState.liveNPCs[ent] = true
-        end
-    end
-end
-
-hook.Add("OnEntityCreated", "MWC_HitregTrackNPCs", function(ent)
-    if IsValid(ent) and (ent:IsNPC() or ent:IsNextBot()) then
-        perfState.liveNPCs[ent] = true
-    end
-end)
-
-hook.Add("EntityRemoved", "MWC_HitregTrackNPCs", function(ent)
-    perfState.liveNPCs[ent] = nil
-end)
-
 -- Populate NPCs/NextBots along the ray using rewound history when available (or current pose for near-miss)
 local function addRayNPCs(context, start, finish, allowance, ignored)
     ensureNPCTracking()
-    if next(perfState.liveNPCs) == nil then return false end
+    if next(liveNPCs) == nil then return false end
     local pad = math.max(allowance, 0) + NPC_SEARCH_PAD + (context.rewind and context.rewind > 0 and 96 or 0)
     local reach = Vector(pad, pad, pad)
     local checked = context.checkedNPCs or {}
@@ -436,7 +454,7 @@ local function addRayNPCs(context, start, finish, allowance, ignored)
                 context.targets[entity] = {past = past, current = current}
                 added = true
             elseif allowance > 0 then
-                context.targets[entity] = {past = current, current = current, nearOnly = true}
+                context.targets[entity] = {past = boxed(current), current = current, nearOnly = true}
                 added = true
             end
         end
@@ -926,7 +944,7 @@ local function validateClaim(record, claim)
     if not context.targets[target] then
         local current = capture(target, time)
         if not current then return nil, "no_hitbox_capture", record.serverHitPos end
-        local past = rewind > 0 and sample(histories[target], record.time - rewind, current) or current
+        local past = rewind > 0 and sample(histories[target], record.time - rewind, current) or boxed(current)
         context.targets[target] = {past = past, current = current}
     end
     local dir = spreadDirection(record.base + Angle(claim.p, claim.y, record.offset.r), record.cone, record.seed)

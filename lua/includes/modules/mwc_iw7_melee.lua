@@ -438,6 +438,8 @@ local function resolve(weapon)
     if context == nil then ply:LagCompensation(true) end
     local tr = meleeTrace(ply, cfg, swingRange, context)
     if context == nil then ply:LagCompensation(false) end
+    local eye = ply:EyePos()
+    hook.Run("MWC_MeleeSwing", ply, eye, tr and tr.HitPos or eye + ply:EyeAngles():Forward() * swingRange)
 
     local result = RESULT_MISS
     local primaryEnt = nil

@@ -29,6 +29,7 @@
 AddCSLuaFile()
 require("mwc_infmap")
 require("mwc_utils")
+require("mwc_soft_sprites")
 module("mwc_ghostsfx", package.seeall)
 
 local NET_FLASH = "mwc_ghostsfx_flash"
@@ -153,7 +154,8 @@ local INHERIT_SPEED_MAX = math.sqrt(2 * GRAVITY * 64)
 local SURFACES = {[MAT_DIRT] = "dirt", [MAT_GRASS] = "grass", [MAT_FOLIAGE] = "grass", [MAT_METAL] = "metalthick",
     [MAT_GRATE] = "metalthin", [MAT_VENT] = "metalthin", [MAT_WOOD] = "wood", [MAT_SAND] = "sand", [MAT_SNOW] = "snow",
     [MAT_SLOSH] = "mud"}
-local EXTRA_DATA = {"sentry.json", "shells_iw4.json", "shells_iw6.json", "shells_iw7.json", "strobe_iw6.json", "minigun_iw6.json"}
+local EXTRA_DATA = {"sentry.json", "shells_iw4.json", "shells_iw6.json", "shells_iw7.json", "strobe_iw6.json", "minigun_iw6.json",
+    "pap_t5.json", "tesla_t4.json", "flame_t4.json"}
 -- one-shot sounds in an effect
 local SOUND_LEVEL, SOUND_VOLUME = 55, 0.35
 
@@ -310,7 +312,7 @@ local function prepare(el)
     el.loopN = band(at[1], ATLAS_LOOP_ONLY_N_TIMES) ~= 0
     el.loops = max(at[4], 1)
     if el.m then
-        el.mats, el.kinds, el.eyeOffsets = {}, {}, {}
+        el.mats, el.kinds, el.eyeOffsets, el.falloffs, el.softs = {}, {}, {}, {}, {}
         for i, name in ipairs(el.m) do
             local path = MATERIAL_ROOT .. name
             local mat = warm.cache[path]
@@ -319,11 +321,13 @@ local function prepare(el)
                 warm.cache[path] = mat
                 warm.mats[#warm.mats + 1] = mat
             end
-            el.mats[i] = mat
             local info = materialInfo[name]
+            el.softs[i] = info and info.soft and mwc_soft_sprites.Create(path, info.soft) or false
+            el.mats[i] = el.softs[i] and el.softs[i].mat or mat
             el.kinds[i] = (ADDITIVE[name] or info and info.kind == "add") and KIND_ADD
                 or (REFRACT[name] or info and info.kind == "refract") and KIND_REFRACT or KIND_BLEND
             el.eyeOffsets[i] = info and info.eyeOffset or 0
+            el.falloffs[i] = info and info.falloff or false
             el.lingers = el.lingers or REFRACT[name] ~= nil
         end
     end
@@ -346,7 +350,8 @@ local function loadDefs()
     defs = raw and util.JSONToTable(raw) or {fx = {}}
     if not raw then ErrorNoHalt("[mwc_ghostsfx] missing " .. DATA_PATH .. "\n") end
     defs.models, defs.sounds = {}, {}
-    -- the sentry's effects, the games' shells and the Ghosts Vector's strobe, each from whichever add-on ships it
+    -- the sentry's effects, the games' shells, the Ghosts Vector's strobe and Black Ops 1's upgraded flashes, each
+    -- from whichever add-on ships it
     for _, name in ipairs(EXTRA_DATA) do
         local extra = file.Read("data_static/mwc_ghostsfx/" .. name, "GAME")
         extra = extra and util.JSONToTable(extra)
@@ -875,6 +880,41 @@ local function offsetOrigin(el, scale)
     return x, y, z
 end
 
+-- Black Ops 1 (T5) elements carry a few things Ghosts' don't: a camera distance range to spawn in (rg), alpha that fades
+-- in away from the camera (nf) and out far from it (ff), a pivot (pv, in half extents), quads turned off the effect's
+-- axes by random angles ("q", sa) and quads stretched ahead of their origin or behind it ("n", lead 1 or -1)
+local t5 = {}
+
+function t5.inRange(inst, fr, range)
+    local eye = inst.view and camOrigin or EyePos()
+    local dx, dy, dz = fr.px - eye.x, fr.py - eye.y, fr.pz - eye.z
+    local dist = sqrt(dx * dx + dy * dy + dz * dz)
+    return dist >= range[1] and dist <= range[1] + range[2]
+end
+
+function t5.distanceFade(el, dist)
+    local near, far = el.nf, el.ff
+    local fade = 1
+    if near then fade = min(fade, max(dist - near[1], 0) / near[2]) end
+    if far then fade = min(fade, 1 - max(dist - far[1], 0) / far[2]) end
+    return max(fade, 0)
+end
+
+-- the turned quad's axes, in the effect's (forward, left, up)
+function t5.spawnAxes(p, angles)
+    local ang = Angle(math.deg(rnd(angles[1])), math.deg(rnd(angles[2])), math.deg(rnd(angles[3])))
+    p.left, p.up = -ang:Right(), ang:Up()
+end
+
+-- the flames whose plane turns away from the camera lose up to half their colour and alpha
+function t5.falloff(parms, ax, ay, az, bx, by, bz, vx, vy, vz)
+    local nx, ny, nz = ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx
+    local dot = nx * vx + ny * vy + nz * vz
+    local len2 = (nx * nx + ny * ny + nz * nz) * (vx * vx + vy * vy + vz * vz)
+    if len2 <= 0 then return 1 end
+    return 0.5 + 0.5 * math.Clamp(dot * dot / len2 * parms[1] + parms[2], 0, 1)
+end
+
 local function spawnElement(inst, el, now, sparkIndex)
     local fr = inst.frame
     if stopped(inst) or not frameValid(fr) then return end
@@ -884,6 +924,7 @@ local function spawnElement(inst, el, now, sparkIndex)
         return
     end
     if el.lingers and not inst.linger then return end
+    if el.rg and not t5.inRange(inst, fr, el.rg) then return end
     local scale = inst.scale
     local ox, oy, oz = offsetOrigin(el, scale)
     if el.extended and not el.motionFlags.spawnRelativeToEffect then
@@ -919,7 +960,10 @@ local function spawnElement(inst, el, now, sparkIndex)
     end
 
     if count >= MAX_PARTICLES then return end
-    local life = max(rnd(el.lf), 1)
+    -- a life that can come out negative is a chance not to show at all (the embers off World at War's flamethrower)
+    local life = rnd(el.lf)
+    if life < 0 then return end
+    life = max(life, 1)
     local p = {
         el = el, born = now, life = life / 1000, lifeMs = life, scale = scale,
         control = inst.control or inst, source = inst.source, sparkIndex = sparkIndex,
@@ -973,6 +1017,9 @@ local function spawnElement(inst, el, now, sparkIndex)
         local pick = random(#el.mats)
         p.mat, p.kind = el.mats[pick], el.kinds[pick]
         p.eyeOffset = el.eyeOffsets[pick]
+        p.falloff = el.falloffs[pick]
+        p.soft = el.softs[pick]
+        if el.t == "q" then t5.spawnAxes(p, el.sa) end
     end
     local frames = el.frames
     p.frame0 = el.startMode == ATLAS_START_RANDOM and random(0, frames - 1)
@@ -1125,19 +1172,35 @@ function Stop(handle, kill)
     handle.stopped, handle.kill = true, kill == true
 end
 
--- velocity: what the effect's physics models start with on top of their own (a shell's resting shell drops in moving)
-function PlayAt(name, pos, ang, scale, source, velocity)
+local function playInWorld(name, fr, scale, source, velocity, anywhere)
     if not cvEnable:GetBool() then return end
     local loaded = loadDefs()
     local def = loaded and loaded.fx and loaded.fx[name]
-    if not def then return end
-    local visible, dist = inFront(pos.x, pos.y, pos.z, def.r or 256)
-    if not visible then return end
-    local inst = {frame = angleFrame(pos, ang or angle_zero), view = false, scale = scale or 1,
-        source = source, linger = true, lit = dist <= LIGHT_RANGE, velocity = velocity}
+    if not def or not frameValid(fr) then return end
+    local visible, dist = inFront(fr.px, fr.py, fr.pz, def.r or 256)
+    if not visible and not anywhere then return end
+    local inst = {frame = fr, view = false, scale = scale or 1, linger = true, lit = dist <= LIGHT_RANGE,
+        velocity = velocity}
     inst.source = source or inst
     startEffect(name, inst, UnPredictedCurTime())
     return inst
+end
+
+-- velocity: what the effect's physics models start with on top of their own (a shell's resting shell drops in moving)
+function PlayAt(name, pos, ang, scale, source, velocity)
+    return playInWorld(name, angleFrame(pos, ang or angle_zero), scale, source, velocity)
+end
+
+local function followUpdate(fr)
+    local pos, ang = fr.follow()
+    if not pos then fr.ok = false return end
+    setFrame(fr, pos, ang)
+end
+
+-- plays `name` on something without an attachment of its own (a bolt in flight, a body's bone): follow() gives its
+-- position and angles now, or nil once it's gone. It may come into view later, so it always starts; Stop ends it
+function PlayFollow(name, follow, scale, source)
+    return playInWorld(name, {follow = follow, update = followUpdate, px = 0, py = 0, pz = 0}, scale, source, nil, true)
 end
 -- clients play world effects where they are
 PlayWorld = PlayAt
@@ -1680,20 +1743,19 @@ end
 local quads = {}      -- this pass's quads, sorted
 local quadPool = {}   -- their tables, kept between frames
 local quadCount = 0
-local C1, C2, C3, C4 = Vector(), Vector(), Vector(), Vector()
 local NRM, TGS, TGT = Vector(), Vector(), Vector()
 
 local function quadOrder(a, b) return a.key < b.key end
 
-local function vertex(pos, u, v, r, g, b, a)
-    meshPos(pos)
+local function vertex(x, y, z, u, v, r, g, b, a)
+    meshPos(x, y, z)
     meshUV(0, u, v)
     meshCol(r, g, b, a)
     meshAdv()
 end
 
-local function vertexRefract(pos, u, v, r, g, b, a)
-    meshPos(pos)
+local function vertexRefract(x, y, z, u, v, r, g, b, a)
+    meshPos(x, y, z)
     meshNrm(NRM)
     meshTanS(TGS)
     meshTanT(TGT)
@@ -1827,13 +1889,20 @@ local function build(list, now, ex, ey, ez, fx, fy, fz, hide)
                     end
                     continue
                 end
-                local r, g, b, a, hdr, rot, s0, s1 = visual(p, el, u)
-                a = a * fade
+                -- out of view first: what a sprite looks like is most of its cost
                 local dx, dy, dz = x - ex, y - ey, z - ez
                 local dist = dx * dx + dy * dy + dz * dz
+                if list == world and dist > 4096 and dx * fx + dy * fy + dz * fz <= -64 then
+                    continue
+                end
+                if el.nf or el.ff then fade = fade * t5.distanceFade(el, sqrt(dist)) end
+                if fade <= 0 then
+                    continue
+                end
+                local r, g, b, a, hdr, rot, s0, s1 = visual(p, el, u)
+                a = a * fade
                 local visible = (p.kind == KIND_ADD and a * hdr or a) > ALPHA_CULL or p.kind == KIND_REFRACT
                 if visible and (s0 > 0 or s1 > 0)
-                    and (list ~= world or dist <= 4096 or dx * fx + dy * fy + dz * fz > -64)
                     and not (p.kind == KIND_REFRACT and (p.control.gun and not cvDistortion:GetBool()
                         or dist > REFRACT_RANGE * REFRACT_RANGE)) then
                     n = n + 1
@@ -1853,7 +1922,7 @@ local function build(list, now, ex, ey, ez, fx, fy, fz, hide)
                             q.tx, q.ty, q.tz = fr.fx, fr.fy, fr.fz
                         end
                         q.s1 = min(el.sf.sparkLength * p.scale * 0.5, vLen * 0.025)
-                    elseif el.t == "t" then
+                    elseif el.t == "t" or el.t == "n" then
                         local tx, ty, tz
                         if el.extended then
                             tx, ty, tz = extendedVelocityXYZ(p, u, age)
@@ -1866,6 +1935,10 @@ local function build(list, now, ex, ey, ez, fx, fy, fz, hide)
                         local len = sqrt(tx * tx + ty * ty + tz * tz)
                         if len < 1e-6 then tx, ty, tz, len = fr.fx, fr.fy, fr.fz, 1 end
                         q.tx, q.ty, q.tz = tx / len, ty / len, tz / len
+                        if el.lead then
+                            local shift = q.s1 * el.lead
+                            q.x, q.y, q.z = x + q.tx * shift, y + q.ty * shift, z + q.tz * shift
+                        end
                     end
                     q.key = el.so * 1e9 - dist
                 end
@@ -1879,6 +1952,9 @@ local function build(list, now, ex, ey, ez, fx, fy, fz, hide)
     if n > 1 then table.sort(quads, quadOrder) end
     return n, nShells
 end
+-- LuaJIT keeps compiling this loop and giving up on it, which takes longer than running it plainly and leaves garbage
+-- behind every frame
+jit.off(build)
 
 local function emit(q, ex, ey, ez, rx, ry, rz, ux, uy, uz)
     local p = q.p
@@ -1900,6 +1976,26 @@ local function emit(q, ex, ey, ez, rx, ry, rz, ux, uy, uz)
         if len < 1e-6 then sx, sy, sz, len = rx, ry, rz, 1 end
         ax, ay, az = sx / len * s0, sy / len * s0, sz / len * s0
         bx, by, bz = tx * s1, ty * s1, tz * s1
+    elseif el.t == "n" then
+        -- the same, but turned by its rotation too
+        local tx, ty, tz = q.tx, q.ty, q.tz
+        local vx, vy, vz = ex - q.x, ey - q.y, ez - q.z
+        local sx, sy, sz = ty * vz - tz * vy, tz * vx - tx * vz, tx * vy - ty * vx
+        local len = sqrt(sx * sx + sy * sy + sz * sz)
+        if len < 1e-6 then sx, sy, sz, len = rx, ry, rz, 1 end
+        sx, sy, sz = sx / len, sy / len, sz / len
+        local c, s = cos(q.rot), sin(q.rot)
+        ax, ay, az = (sx * c + tx * s) * s0, (sy * c + ty * s) * s0, (sz * c + tz * s) * s0
+        bx, by, bz = (tx * c - sx * s) * s1, (ty * c - sy * s) * s1, (tz * c - sz * s) * s1
+    elseif el.t == "q" then
+        local fr, l, u = p.frame, p.left, p.up
+        local lx, ly, lz = fr.fx * l.x + fr.lx * l.y + fr.ux * l.z, fr.fy * l.x + fr.ly * l.y + fr.uy * l.z,
+            fr.fz * l.x + fr.lz * l.y + fr.uz * l.z
+        local wx, wy, wz = fr.fx * u.x + fr.lx * u.y + fr.ux * u.z, fr.fy * u.x + fr.ly * u.y + fr.uy * u.z,
+            fr.fz * u.x + fr.lz * u.y + fr.uz * u.z
+        local c, s = cos(q.rot), sin(q.rot)
+        ax, ay, az = (lx * c + wx * s) * s0, (ly * c + wy * s) * s0, (lz * c + wz * s) * s0
+        bx, by, bz = (wx * c - lx * s) * s1, (wy * c - ly * s) * s1, (wz * c - lz * s) * s1
     elseif el.t == "o" then
         local fr = p.frame
         local c, s = cos(q.rot), sin(q.rot)
@@ -1922,16 +2018,21 @@ local function emit(q, ex, ey, ez, rx, ry, rz, ux, uy, uz)
     a = (a < 0 and 0 or a > 1 and 1 or a) * 255
 
     local x, y, z = q.x, q.y, q.z
+    local pivot = el.pv
+    if pivot then
+        local px, py = pivot[1], pivot[2]
+        x, y, z = x + ax * px - bx * py, y + ay * px - by * py, z + az * px - bz * py
+    end
+    if p.falloff then
+        local k = t5.falloff(p.falloff, ax, ay, az, bx, by, bz, ex - x, ey - y, ez - z)
+        r, g, b, a = r * k, g * k, b * k, a * k
+    end
     if p.eyeOffset and p.eyeOffset > 0 then
         local dx, dy, dz = ex - x, ey - y, ez - z
         local len = sqrt(dx * dx + dy * dy + dz * dz)
         local k = min(p.eyeOffset * p.scale / max(len, 0.001), 1)
         x, y, z = x + dx * k, y + dy * k, z + dz * k
     end
-    C1:SetUnpacked(x - ax + bx, y - ay + by, z - az + bz)
-    C2:SetUnpacked(x + ax + bx, y + ay + by, z + az + bz)
-    C3:SetUnpacked(x + ax - bx, y + ay - by, z + az - bz)
-    C4:SetUnpacked(x - ax - bx, y - ay - by, z - az - bz)
 
     if p.kind == KIND_REFRACT then
         -- tangent frame for Refract: s along "across", t down "along", normal toward the viewer
@@ -1942,15 +2043,57 @@ local function emit(q, ex, ey, ez, rx, ry, rz, ux, uy, uz)
             TGT:SetUnpacked(-bx / lb, -by / lb, -bz / lb)
             NRM:SetUnpacked(TGT.y * TGS.z - TGT.z * TGS.y, TGT.z * TGS.x - TGT.x * TGS.z, TGT.x * TGS.y - TGT.y * TGS.x)
         end
-        vertexRefract(C1, u0, v0, r, g, b, a)
-        vertexRefract(C2, u1, v0, r, g, b, a)
-        vertexRefract(C3, u1, v1, r, g, b, a)
-        vertexRefract(C4, u0, v1, r, g, b, a)
+        vertexRefract(x - ax + bx, y - ay + by, z - az + bz, u0, v0, r, g, b, a)
+        vertexRefract(x + ax + bx, y + ay + by, z + az + bz, u1, v0, r, g, b, a)
+        vertexRefract(x + ax - bx, y + ay - by, z + az - bz, u1, v1, r, g, b, a)
+        vertexRefract(x - ax - bx, y - ay - by, z - az - bz, u0, v1, r, g, b, a)
     else
-        vertex(C1, u0, v0, r, g, b, a)
-        vertex(C2, u1, v0, r, g, b, a)
-        vertex(C3, u1, v1, r, g, b, a)
-        vertex(C4, u0, v1, r, g, b, a)
+        vertex(x - ax + bx, y - ay + by, z - az + bz, u0, v0, r, g, b, a)
+        vertex(x + ax + bx, y + ay + by, z + az + bz, u1, v0, r, g, b, a)
+        vertex(x + ax - bx, y + ay - by, z + az - bz, u1, v1, r, g, b, a)
+        vertex(x - ax - bx, y - ay - by, z - az - bz, u0, v1, r, g, b, a)
+    end
+end
+
+-- Sprites that only add light come out the same in any order, so between two that don't they are put together by
+-- material, which draws a field of fires in a handful of batches
+local groupSums
+do
+    local groups, sizes = {}, {}
+
+    local function flush(first, last, materials)
+        if materials > 1 then
+            local k = first
+            for m = 1, materials do
+                local group = groups[m]
+                for i = 1, sizes[m] do quads[k], k = group[i], k + 1 end
+            end
+        end
+        for m = 1, materials do groups[groups[m].mat] = nil end
+    end
+
+    function groupSums(n)
+        local first, materials = 1, 0
+        for i = 1, n do
+            local q = quads[i]
+            local soft = q.p.soft
+            if soft and soft.sums then
+                local mat = q.p.mat
+                local m = groups[mat]
+                if not m then
+                    materials = materials + 1
+                    m = materials
+                    groups[m] = groups[m] or {}
+                    groups[m].mat, groups[mat], sizes[m] = mat, m, 0
+                end
+                sizes[m] = sizes[m] + 1
+                groups[m][sizes[m]] = q
+            else
+                flush(first, i - 1, materials)
+                first, materials = i + 1, 0
+            end
+        end
+        flush(first, n, materials)
     end
 end
 
@@ -1965,19 +2108,21 @@ local function draw(list, hide)
     local ux, uy, uz = ang:Up():Unpack()
     local n, nShells = build(list, now, ex, ey, ez, fx, fy, fz, hide)
     if nShells > 0 then shellOpt.drawBatch(nShells) end
+    groupSums(n)
     local i = 1
     while i <= n do
-        local mat, kind = quads[i].p.mat, quads[i].p.kind
+        local mat, kind, soft = quads[i].p.mat, quads[i].p.kind, quads[i].p.soft
         local j = i
         while j < n and quads[j + 1].p.mat == mat do j = j + 1 end
         if kind == KIND_REFRACT and refractFrame ~= getFrameNum() then
             refractFrame = getFrameNum()
             render.UpdateRefractTexture()
         end
-        renderSetMat(mat)
+        if soft then mwc_soft_sprites.Begin(soft) else renderSetMat(mat) end
         meshBegin(MATERIAL_QUADS, j - i + 1)
         for k = i, j do emit(quads[k], ex, ey, ez, rx, ry, rz, ux, uy, uz) end
         meshEnd()
+        if soft then mwc_soft_sprites.End(soft) end
         i = j + 1
     end
 end
@@ -2062,27 +2207,28 @@ hook.Add("PostDrawTranslucentRenderables", "mwc_ghostsfx", function(depth, skybo
     draw(world, false)
 end)
 
-local function stepExtendedList(list, now)
-    for i = #list, 1, -1 do
-        local p = list[i]
-        if p.el.extended then
-            if p.died or now >= p.born + p.life or not frameValid(p.frame) or p.control.kill
-                or p.follows and not p.followTrace and p.control.landed or not cvEnable:GetBool() then
-                expireParticle(p, now)
-                table.remove(list, i)
-                count = count - 1
-            else
-                extendedStep(p, now)
+local lightState = {
+    pos = Vector(),
+    cands = {},
+    pool = {},
+    count = 0,
+    order = function(a, b) return a.prio < b.prio end,
+    stepExtended = function(list, now)
+        for i = #list, 1, -1 do
+            local p = list[i]
+            if p.el.extended then
+                if p.died or now >= p.born + p.life or not frameValid(p.frame) or p.control.kill
+                    or p.follows and not p.followTrace and p.control.landed or not cvEnable:GetBool() then
+                    expireParticle(p, now)
+                    table.remove(list, i)
+                    count = count - 1
+                else
+                    extendedStep(p, now)
+                end
             end
         end
     end
-end
-
-local lightPosScratch = Vector()
-local lightCandidates = {}
-local lightCandidatePool = {}
-local lightCandidateCount = 0
-local function lightCandidateOrder(a, b) return a.prio < b.prio end
+}
 
 hook.Add("Think", "mwc_ghostsfx", function()
     local models = warm.models
@@ -2120,8 +2266,8 @@ hook.Add("Think", "mwc_ghostsfx", function()
         end
     end
     -- Extended particles expire even when no world draw pass runs (PVS, menus, culling).
-    if #view > 0 then stepExtendedList(view, now) end
-    if #world > 0 then stepExtendedList(world, now) end
+    if #view > 0 then lightState.stepExtended(view, now) end
+    if #world > 0 then lightState.stepExtended(world, now) end
 
     -- delayed spawns
     if #pending > 0 then
@@ -2150,6 +2296,8 @@ hook.Add("Think", "mwc_ghostsfx", function()
         local eye = EyePos()
         local ex, ey, ez = eye:Unpack()
         local nCand = 0
+        local cands = lightState.cands
+        local pool = lightState.pool
         for src, p in pairs(lights) do
             local u = max(now - p.born, 0) / p.life
             local fr = p.frame
@@ -2167,24 +2315,24 @@ hook.Add("Think", "mwc_ghostsfx", function()
                 if p.view then x, y, z = viewToWorld(x, y, z) end
                 local dx, dy, dz = x - ex, y - ey, z - ez
                 nCand = nCand + 1
-                local c = lightCandidatePool[nCand]
+                local c = pool[nCand]
                 if not c then
                     c = {}
-                    lightCandidatePool[nCand] = c
+                    pool[nCand] = c
                 end
                 c.p, c.u, c.x, c.y, c.z = p, u, x, y, z
                 c.prio = p.view and -1 or (dx * dx + dy * dy + dz * dz)
-                lightCandidates[nCand] = c
+                cands[nCand] = c
             end
         end
-        for j = nCand + 1, lightCandidateCount do
-            lightCandidates[j] = nil
+        for j = nCand + 1, lightState.count do
+            cands[j] = nil
         end
-        lightCandidateCount = nCand
+        lightState.count = nCand
         if maxLights > 0 and nCand > maxLights then
-            table.sort(lightCandidates, lightCandidateOrder)
+            table.sort(cands, lightState.order)
             for i = maxLights + 1, nCand do
-                local cp = lightCandidates[i].p
+                local cp = cands[i].p
                 if cp.lightActive then
                     local dl = DynamicLight(cp.lightId)
                     if dl then dl.dietime = curT end
@@ -2194,13 +2342,13 @@ hook.Add("Think", "mwc_ghostsfx", function()
             nCand = maxLights
         end
         for i = 1, nCand do
-            local c = lightCandidates[i]
+            local c = cands[i]
             local p = c.p
             local r, g, b, _, hdr, _, radius, _, intensity = visual(p, p.el, c.u)
             local dl = DynamicLight(p.lightId)
             if dl then
-                lightPosScratch:SetUnpacked(c.x, c.y, c.z)
-                dl.pos = lightPosScratch
+                lightState.pos:SetUnpacked(c.x, c.y, c.z)
+                dl.pos = lightState.pos
                 dl.r, dl.g, dl.b = min(r, 1) * 255, min(g, 1) * 255, min(b, 1) * 255
                 dl.brightness = intensity * hdr
                 dl.size = min(radius * p.scale, cap)
@@ -2212,7 +2360,7 @@ hook.Add("Think", "mwc_ghostsfx", function()
     end
 end)
 
-local function clear()
+lightState.clear = function()
     for _, list in ipairs({view, world}) do
         for _, p in ipairs(list) do releaseParticle(p) end
     end
@@ -2235,5 +2383,5 @@ local function clear()
     warm.models = {}
     queueShellModels()
 end
-hook.Add("PostCleanupMap", "mwc_ghostsfx", clear)
-hook.Add("ShutDown", "mwc_ghostsfx", clear)
+hook.Add("PostCleanupMap", "mwc_ghostsfx", lightState.clear)
+hook.Add("ShutDown", "mwc_ghostsfx", lightState.clear)
